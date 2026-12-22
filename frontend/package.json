@@ -28,7 +28,7 @@
         "db:schema": "bash scripts/build-schema.sh"
     },
     "dependencies": {
-        "@creit.tech/stellar-wallets-kit": "^2.7.0",
+        "@creit.tech/stellar-wallets-kit": "2.7.0",
         "@hookform/resolvers": "^5.4.0",
         "@playwright/test": "^1.51.1",
         "@radix-ui/react-avatar": "^1.1.11",

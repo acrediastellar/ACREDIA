@@ -6,6 +6,7 @@ const webServerEnv = {
     SUPABASE_SERVICE_ROLE_KEY: 'placeholder-service-role-key',
     NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT: 'CARWFW27MJ3OJADAUAHI3TDFHIL62YMLVEKTUTMSNXOMH7JJTNZKC3DK',
     NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT: 'CARWFW27MJ3OJADAUAHI3TDFHIL62YMLVEKTUTMSNXOMH7JJTNZKC3DK',
+    NEXT_PUBLIC_STELLAR_NETWORK: 'testnet',
     NEXT_PUBLIC_CHAIN_ID: 'testnet',
     NEXT_PUBLIC_NETWORK_NAME: 'testnet',
     NEXT_PUBLIC_HORIZON_URL: 'https://horizon-testnet.stellar.org',
@@ -21,6 +22,9 @@ const webServerEnv = {
     // local copy of .env.local.example cannot change what is tested: its
     // site URL sends the widget's popup to port 3000 instead of this server,
     // and its placeholder Upstash URL makes every rate-limited request fail.
+    // The network and explorer are pinned too: a local `custom` network would
+    // conflict with the testnet settings above and break every page.
+    NEXT_PUBLIC_STELLAR_EXPLORER_BASE_URL: '',
     NEXT_PUBLIC_SITE_URL: '',
     UPSTASH_REDIS_REST_URL: '',
     UPSTASH_REDIS_REST_TOKEN: '',
