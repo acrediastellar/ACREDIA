@@ -14,7 +14,7 @@
 --   • DROP POLICY / TRIGGER IF EXISTS before each CREATE
 -- Existing objects are skipped; missing ones are created. No data is dropped.
 --
--- Generated: 2026-12-22T15:31:25Z
+-- Generated: 2026-12-22T16:01:28Z
 -- ============================================================================
 
 
@@ -3779,4 +3779,32 @@ REVOKE ALL ON public.institutions FROM anon, authenticated;
 -- Never add internal_notes, email, poc_name or created_by_admin_id here.
 GRANT SELECT (id, name, wallet_address, verified, status, authorization_tx_hash, created_at)
   ON public.institutions TO anon, authenticated;
+
+
+-- ============================================================================
+-- migration: 20261222000100_link_claimed_student_credentials.sql
+-- ============================================================================
+
+-- ============================================================================
+-- Link credentials to students who had already claimed their wallet
+-- ============================================================================
+-- Issuance matched students only within the issuing institution, so a
+-- credential issued after a student claimed their account was saved without a
+-- student_id and never appeared in that account. The app now links these at
+-- issuance; this repairs the rows saved before.
+--
+-- Only wallets proven by signature (claimed_at) or listed by the issuing
+-- institution itself are linked. Safe to run again.
+-- ============================================================================
+
+BEGIN;
+
+UPDATE public.credentials c
+SET student_id = s.id
+FROM public.students s
+WHERE c.student_id IS NULL
+  AND s.wallet_address = c.student_wallet_address
+  AND (s.claimed_at IS NOT NULL OR s.institution_id = c.institution_id);
+
+COMMIT;
 

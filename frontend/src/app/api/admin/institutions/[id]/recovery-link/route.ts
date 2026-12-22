@@ -17,6 +17,8 @@ const idSchema = z.string().uuid();
 
 /** Matches the invite lifetime used when an institution is first provisioned. */
 const INVITE_TTL_DAYS = 7;
+/** Supabase caps any emailed or generated link at 24 hours (`otp_expiry`). */
+const LINK_VALID_HOURS = 24;
 
 const requestSchema = z.object({
     type: z.enum(['recovery', 'invite']).default('recovery'),
@@ -244,7 +246,7 @@ export async function POST(
                 linkType,
                 singleUse: true,
                 regenerated: isRegeneration,
-                expiresInHours: linkType === 'invite' ? INVITE_TTL_DAYS * 24 : 24,
+                expiresInHours: LINK_VALID_HOURS,
                 inviteExpiresAt,
             },
         });
@@ -267,7 +269,7 @@ export async function POST(
             link: actionLink,
             type: linkType,
             email: institution.email,
-            expiresInHours: linkType === 'invite' ? INVITE_TTL_DAYS * 24 : 24,
+            expiresInHours: LINK_VALID_HOURS,
             inviteExpiresAt,
             message: `Single-use ${linkType} link generated. Any previously generated link has been invalidated.`,
         });

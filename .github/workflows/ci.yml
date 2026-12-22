@@ -256,7 +256,7 @@ jobs:
         run: cargo fmt -- --check
 
       - name: Compile to optimized WASM
-        run: cargo build --target wasm32v1-none --release
+        run: ./scripts/build-wasm.sh
 
       - name: Run Contract Tests
         run: cargo test --lib

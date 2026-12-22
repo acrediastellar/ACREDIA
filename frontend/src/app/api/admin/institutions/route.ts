@@ -452,10 +452,27 @@ export async function POST(request: NextRequest) {
         );
 
         if (linkError) {
-            structuredLog('WARN', 'Failed to link the POC to the institution', requestId, {
+            structuredLog('ERROR', 'Failed to link the POC to the institution', requestId, {
                 error: linkError,
                 institutionId: institution.id,
             });
+            // Without an owner nobody could ever open it, and its email and
+            // wallet would block a second attempt. Undo it so the admin can retry.
+            const { error: undoError } = await supabase
+                .from('institutions')
+                .delete()
+                .eq('id', institution.id);
+            if (undoError) {
+                captureException(undoError, {
+                    context: 'createInstitution.undo',
+                    requestId,
+                    institutionId: institution.id,
+                });
+            }
+            return NextResponse.json(
+                { success: false, error: 'Failed to create the institution. Please try again.' },
+                { status: 500 },
+            );
         }
 
         // 6. Single-use invite link. Supabase mails it as well, but an admin

@@ -34,6 +34,9 @@ vi.mock('../src/lib/serverAuth', () => ({
 }));
 
 import { POST } from '../src/app/api/institution/link-wallet/route';
+import { buildClaimMessage, buildInstitutionWalletMessage } from '../src/lib/walletOwnership';
+
+const NONCE = 'n'.repeat(64);
 
 function request(body: unknown): NextRequest {
     return new NextRequest('http://localhost:3000/api/institution/link-wallet', {
@@ -47,12 +50,22 @@ function request(body: unknown): NextRequest {
 }
 
 describe('institution link wallet route', () => {
-    const walletAddress = Keypair.random().publicKey();
+    const wallet = Keypair.random();
+    const walletAddress = wallet.publicKey();
+    const sign = (message: string, signer = wallet) =>
+        Buffer.from(signer.sign(Buffer.from(message, 'utf8'))).toString('base64');
+    const proof = {
+        nonce: NONCE,
+        signature: sign(buildInstitutionWalletMessage(walletAddress, NONCE)),
+    };
+    /** The unspent challenge rows, as the database would match them. */
+    let nonceRow: { id: string } | null;
 
     let membershipRow: Record<string, unknown> | null;
 
     beforeEach(() => {
         vi.clearAllMocks();
+        nonceRow = { id: 'nonce-1' };
         membershipRow = {
             institution_id: 'institution-1',
             role: 'owner',
@@ -89,6 +102,15 @@ describe('institution link wallet route', () => {
                     return builder;
                 }
 
+                if (table === 'wallet_claim_nonces') {
+                    const builder: Record<string, unknown> = {};
+                    for (const method of ['update', 'eq', 'is', 'gt', 'select']) {
+                        builder[method] = () => builder;
+                    }
+                    builder.maybeSingle = async () => ({ data: nonceRow, error: null });
+                    return builder;
+                }
+
                 return {
                     select: vi.fn(() => ({
                         eq: mockEqAfterFind,
@@ -100,7 +122,7 @@ describe('institution link wallet route', () => {
     });
 
     it('links the authenticated institution wallet and clears stale authorization', async () => {
-        const response = await POST(request({ walletAddress }));
+        const response = await POST(request({ walletAddress, ...proof }));
         const payload = await response.json();
 
         expect(response.status).toBe(200);
@@ -117,6 +139,23 @@ describe('institution link wallet route', () => {
             authorization_tx_hash: null,
         });
         expect(mockFirstEqAfterUpdate).toHaveBeenCalledWith('id', 'institution-1');
+    });
+
+    it.each([
+        ['no signature', {}, 400],
+        ['a signature from another wallet', { nonce: NONCE, signature: sign(buildInstitutionWalletMessage(walletAddress, NONCE), Keypair.random()) }, 422],
+        ['a signature given for a student claim', { nonce: NONCE, signature: sign(buildClaimMessage(walletAddress, NONCE)) }, 422],
+    ])('refuses to link a wallet on %s', async (_case, body, status) => {
+        const response = await POST(request({ walletAddress, ...body }));
+        expect(response.status).toBe(status);
+        expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses a challenge that was used, expired or never issued', async () => {
+        nonceRow = null;
+        const response = await POST(request({ walletAddress, ...proof }));
+        expect(response.status).toBe(409);
+        expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it('does not reset authorization when the same wallet is already linked', async () => {
@@ -148,7 +187,7 @@ describe('institution link wallet route', () => {
         expect((await refused.json()).code).toBe('wallet_already_linked');
         expect(mockUpdate).not.toHaveBeenCalled();
 
-        const confirmed = await POST(request({ walletAddress, replace: true }));
+        const confirmed = await POST(request({ walletAddress, ...proof, replace: true }));
         expect(confirmed.status).toBe(200);
         expect(mockUpdate).toHaveBeenCalledTimes(1);
     });

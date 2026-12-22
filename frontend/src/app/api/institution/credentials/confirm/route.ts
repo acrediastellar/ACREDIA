@@ -5,6 +5,7 @@ import { getServiceRoleClient, requireInstitutionRequest } from '@/lib/serverAut
 import { canWrite } from '@/lib/institutionMembership';
 import { captureException, structuredLog } from '@/lib/debug';
 import { verifyIssuedCredentialsTransaction } from '@/lib/credentialConfirmation';
+import { findStudentIdsByWallet } from '@/lib/studentWalletLink';
 import { documentEvidenceId } from '@/lib/credentialDocuments';
 import type { AcrediaVerifiableCredential } from '@/lib/verifiableCredential';
 
@@ -221,22 +222,11 @@ export async function POST(request: NextRequest) {
         const studentWallets = Array.from(
             new Set(rowsToWrite.map((row) => row.studentWalletAddress)),
         );
-        const { data: students, error: studentError } = await supabase
-            .from('students')
-            .select('id, wallet_address')
-            .eq('institution_id', authCheck.institutionId)
-            .in('wallet_address', studentWallets);
-
-        if (studentError) {
-            throw studentError;
-        }
-
-        const studentIdByWallet = new Map<string, string>();
-        for (const student of students ?? []) {
-            if (student.wallet_address) {
-                studentIdByWallet.set(student.wallet_address, student.id);
-            }
-        }
+        const studentIdByWallet = await findStudentIdsByWallet(
+            supabase,
+            studentWallets,
+            authCheck.institutionId,
+        );
 
         // Upsert on token_id so any status-only row the indexer inserted first
         // is completed with the verified content. The DB defaults new rows to

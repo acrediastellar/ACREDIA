@@ -79,9 +79,6 @@ export function ConnectWallet() {
         <Button
             onClick={connect}
             disabled={isConnecting}
-            aria-label={
-                isConnecting ? 'Connecting wallet…' : 'Connect a Stellar wallet'
-            }
         >
             <Wallet className="h-4 w-4" />
             {isConnecting ? 'Connecting…' : 'Connect Wallet'}

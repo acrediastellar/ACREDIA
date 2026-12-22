@@ -163,10 +163,12 @@ failed IDs, reconciles the database count, and records outcomes/cursor in
 `/api/admin/stats`. A run is marked unhealthy above 4,500 credentials.
 
 **Measured 2026-11-21** ([mainnet-latency baselines](./testing/mainnet-rpc-baselines.md), #314):
-a credential lives **~180 days**, not a year (the network clamps the contract's
-bump to `max_entry_ttl`). A keeper step takes p50 4.0 s / p95 6.4 s, so a page of
-50 takes **320 s at p95, over the 300 s function limit**. The keeper bids a fixed
-100-stroop inclusion fee while mainnet's is 200. Above 4,500 credentials the
+a bumped credential lives **~180 days**, not a year (the network clamps the
+contract's bump to `max_entry_ttl`); a new one starts with ~120. A keeper step takes
+p50 4.0 s / p95 6.4 s, so a run stops starting new bumps after 240 s and the next
+one resumes there. It bids the network's p90 inclusion fee, and also renews the
+contract's own instance and code (**~92 XLM/year**, [deploy cost](./testing/deploy-cost.md)),
+which nothing else does. Above 4,500 credentials the
 one-transaction-per-credential design cannot keep up; a batched
 `ExtendFootprintTTL` keeper (up to 200 credentials per transaction) can. Storage
 rent, not transactions, is the cost: **~0.31 XLM per credential per year**
@@ -174,7 +176,6 @@ rent, not transactions, is the cost: **~0.31 XLM per credential per year**
 
 **Remaining gates before mainnet:** apply the keeper SQL migration; provision and
 fund the keeper account and cron secret (budget from the measured rent above);
-fit a keeper page inside 300 s and bid the inclusion fee from `getFeeStats`;
 configure an independent missed-run/failure/low-balance alert; and record a
 real testnet sweep plus archived-entry restore rehearsal. See the
 [keeper runbook](./ops/ttl-keeper-runbook.md). A timestamp in the admin console
@@ -296,6 +297,7 @@ Once every blocker above is cleared:
 
 1. **Deploy the contract to mainnet** with the audited source.
    ```bash
+   ./scripts/build-wasm.sh   # in contracts/; expect ~31 XLM, re-quote first
    stellar contract deploy --network public --source <funded-mainnet-account> ...
    ```
 2. **Initialise ownership** to the custody solution chosen in §3.2 — not a

@@ -88,6 +88,8 @@ The ceilings the old comment cited ("write ledger entries 53 > 50, footprint 109
 
 ## Storage and TTL: ~180 days, not a year
 
+> **Changed 2026-12-22.** Issuing no longer buys ~180 days: only `bump_credential` does. Testnet's rent rate and `min_persistent_ttl` (now 120,960) have also moved since these measurements. See [deploy-cost.md](./deploy-cost.md).
+
 - One credential stores **528 bytes**: `Credential` (396 B) and `HashIndex` (132 B).
 - Both networks report `max_entry_ttl = 3,110,400` and `min_persistent_ttl = 2,073,600` ledgers. The contract's `PERSISTENT_BUMP_AMOUNT = 6,312,000` ("~1 year") was written for an older limit. The host clamps it: a fresh credential measured `live_until = issue + 3,110,399` ledgers, **~180 days** at the measured 5.0 s per ledger.
 - `PERSISTENT_THRESHOLD = 3,110,400` is above any reachable TTL, so **every `bump_credential` re-extends to the maximum**. That is safe: rent is charged per ledger of life whoever extends. But the keeper must reach every credential well within ~180 days, which is what its 90-day coverage window provides. The contract comments now say this. The constants are left unchanged, because changing them needs a redeploy.

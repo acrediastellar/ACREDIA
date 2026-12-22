@@ -107,6 +107,21 @@ describe('invokeContractMethod with a keypair signer', () => {
         expect(result.returnValue).toBe(BigInt(7));
     });
 
+    it('explains a fee no transaction can pay, before asking for a signature', async () => {
+        rpc.simulateTransaction.mockResolvedValue({ result: { retval: null }, minResourceFee: '5894155157' } as never);
+        const { invokeContractMethod } = await loadContracts();
+        const signTransaction = vi.fn();
+
+        await expect(
+            invokeContractMethod(CONTRACT_ID, 'issue_credential', [], {
+                address: issuerKeypair.publicKey(),
+                signTransaction,
+            } as never),
+        ).rejects.toThrow(/too high right now \(about 590 XLM\).*Nothing was submitted/);
+        expect(signTransaction).not.toHaveBeenCalled();
+        expect(rpc.sendTransaction).not.toHaveBeenCalled();
+    });
+
     it('reports progress stages (simulating, awaiting-signature, submitting, confirming) with txHash', async () => {
         const { invokeContractMethod } = await loadContracts();
         const { createKeypairSigner } = await import('../src/lib/stellarSigner');

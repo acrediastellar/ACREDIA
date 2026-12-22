@@ -152,6 +152,8 @@ export async function PATCH(
             }
 
             patch.wallet_address = wallet;
+            // The student proved control of the old wallet, not of this one.
+            if (wallet !== student.wallet_address) patch.claimed_at = null;
         }
 
         if (updates.status !== undefined) {

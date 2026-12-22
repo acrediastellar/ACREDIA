@@ -6,7 +6,7 @@ WASM_PATH := target/wasm32v1-none/release/acredia_stellar.wasm
 TESTNET_NETWORK := testnet
 MAINNET_NETWORK := mainnet
 
-.PHONY: all build test test-auth deploy-testnet deploy-mainnet clean format bindings setup
+.PHONY: all require-owner build test test-auth deploy-testnet deploy-mainnet clean format bindings setup
 
 all: build
 
@@ -20,30 +20,34 @@ format:
 
 # Build the smart contract and optimize for WASM
 build: setup
-	cargo build --target wasm32v1-none --release
-	stellar contract optimize --wasm $(WASM_PATH)
-	@echo "Build successful! Optimized WASM located at $(WASM_PATH)"
+	./scripts/build-wasm.sh
 
-# Run tests
-test:
+# Run tests (they load the built WASM)
+test: build
 	cargo test
 
+# The contract's constructor needs the owner: make deploy-testnet OWNER=G...
+require-owner:
+	@test -n "$(OWNER)" || { echo "Set OWNER to the owner's public address (G...)"; exit 1; }
+
 # Deploy to testnet using a testnet account
-deploy-testnet: build
+deploy-testnet: require-owner build
 	@echo "Deploying to Testnet..."
 	# Ensure you have set up a stellar CLI identity first: stellar keys generate test-deployer --network testnet
 	stellar contract deploy \
 		--wasm $(WASM_PATH) \
 		--network $(TESTNET_NETWORK) \
-		--source test-deployer
+		--source test-deployer \
+		-- --owner $(OWNER)
 
 # Deploy to mainnet using a real account
-deploy-mainnet: build
+deploy-mainnet: require-owner build
 	@echo "Deploying to Mainnet..."
 	stellar contract deploy \
 		--wasm $(WASM_PATH) \
 		--network $(MAINNET_NETWORK) \
-		--source mainnet-deployer
+		--source mainnet-deployer \
+		-- --owner $(OWNER)
 
 # Clean build artifacts
 clean:

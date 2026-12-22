@@ -7,14 +7,16 @@
 
 `/api/cron/ttl-keeper` is scheduled daily at 02:00 UTC in `frontend/vercel.json`. It reads `total_credentials` from the contract, rotates through up to 50 sequential token IDs per run, and includes revoked credentials so their historical revocation remains verifiable. It reads each credential's persistent-storage TTL and submits `bump_credential` only when 3,110,400 ledgers or fewer remain. Transactions use one funded signer and run sequentially. A failed token is retried in the next run (up to ten retries before the next page). The job checks the database credential count against the chain total, persists its cursor and outcome in `cron_run_log`, and rejects overlapping runs with a database lease.
 
-The page size covers at most about 4,500 credentials in a 90-day rotation, leaving a buffer against the contract's approximately six-month extension threshold. Above that count, `capacityExceeded` marks the run unhealthy; increase throughput and prove the new duration/fee budget before relying on it. `indexGap` means the database count differs from chain total. It does not repair the index.
+Each run first renews the contract's own instance and code when fewer than 518,400 ledgers (~30 days) remain, to 1,036,800 (~60 days). On mainnet that is about 7.5 XLM a month. It refuses a renewal above `TTL_KEEPER_MAX_PROGRAM_RENT_XLM` (default 25). The contract no longer does this on ordinary calls, so **a stopped keeper puts the whole contract at risk, not just old credentials**. A run stops starting new bumps after 240 seconds and the next one resumes there (`timeBudgetReached`).
+
+The page size covers at most about 4,500 credentials in a 90-day rotation, inside the ~120 days a new mainnet credential starts with. Above that count, `capacityExceeded` marks the run unhealthy; increase throughput and prove the new duration/fee budget before relying on it. `indexGap` means the database count differs from chain total. It does not repair the index.
 
 ## Required deployment setup
 
 1. Apply `frontend/supabase/migrations/20261002000000_ttl_keeper_run_log.sql` and confirm the existing revocation-source migration is applied.
 2. In the production server environment set `TTL_KEEPER_ACCOUNT_PUBLIC`, `TTL_KEEPER_ACCOUNT_SECRET`, and `CRON_SECRET`. The public key must match the secret and the account must be funded on the configured Stellar network. Keep the secret in the deployment secret store.
 3. Confirm canonical `NEXT_PUBLIC_STELLAR_NETWORK`, contract ID, RPC, and Horizon settings point to the intended network. Invoke the cron with its bearer secret and inspect the response and `cron_run_log` row. A successful empty-chain run is not proof of credential coverage.
-4. Fund against measured transaction fees and actual credential count. The current low-balance threshold is 5 XLM; it is an alert threshold, not a fee estimate.
+4. Fund against measured transaction fees and actual credential count. The current low-balance threshold is 20 XLM; it is an alert threshold, not a fee estimate.
 5. Configure an **independent** monitor to check for a missing run after 25 hours, HTTP 5xx/timeout, `partial` or `failed` rows, low balance, `indexGap`, `capacityExceeded`, `bumpFailed`, and a low `minRemainingTtlLedgers`. The app records these states and emits capture/structured logs, but no external paging service is provisioned by this repository.
 
 The latest keeper status is visible to admins at `/api/admin/stats` → `stats.ttlKeeper`. A failed run recorded in `cron_run_log` should be investigated before the next daily cycle. If the function times out, the six-minute lease expires; the next run may retry the same page. The contract operation is safe to repeat, but monitor duplicate fee spend.
@@ -23,6 +25,8 @@ The latest keeper status is visible to admins at `/api/admin/stats` → `stats.t
 
 - `bumpFailed > 0`: inspect `failedTokenIds`, RPC transaction outcomes, and the on-chain entry. The next run retries up to ten IDs. Manually bump urgent entries before expiry.
 - `indexGap`: compare contract `total_credentials` with indexed credential rows. Repair/replay the indexer; the keeper still enumerates chain token IDs, so the gap does not exclude an entry from its sweep.
+- `program.renewal: too_expensive`: rent is above the cap. On testnet this is expected while the network is over its storage target. On mainnet, check the quoted `costXlm` and the network's rent rate before raising the cap; `program.remainingLedgers` × 5 s is the time left.
+- `program.renewal: failed`: treat as urgent if `remainingLedgers` was low in the previous run. Check RPC health and the keeper's balance, then run the job again.
 - `lowBalance`: top up the configured signer on the correct network and rerun the job. Record the transaction hash and post-run balance.
 - `capacityExceeded`: expand the per-run throughput or run frequency after measuring RPC latency, 300-second function duration, fees, and minimum TTL margin.
 - Missed run: check deployment cron configuration, cron secret, function logs, lease, RPC/Horizon availability, and database migration status. Manually invoke once the fault is fixed, then confirm a new successful row.

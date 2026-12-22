@@ -5,12 +5,27 @@ import { authorizeCronRequest } from '@/lib/cronAuth';
 import { captureException, structuredLog, recordMetric } from '@/lib/debug';
 import { allowHttpRpc } from '@/lib/rpcTransport';
 import { runtimeConfig } from '@/lib/runtimeConfig';
-import { planCredentialSweep } from '@/lib/ttlKeeper';
+import { inclusionFee } from '@/lib/inclusionFee';
+import { KEEPER_COVERAGE_WINDOW_DAYS, planCredentialSweep } from '@/lib/ttlKeeper';
+import {
+    DEFAULT_MAX_PROGRAM_RENT_XLM,
+    renewProgramTtl,
+    submitAndConfirm,
+    type ProgramTtlResult,
+} from '@/lib/programTtl';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 const TTL_THRESHOLD_LEDGERS = 3_110_400;
-const KEEPER_MIN_BALANCE_XLM = 5;
+// Enough for two program renewals (about 7 XLM each on mainnet) plus bumps.
+const KEEPER_MIN_BALANCE_XLM = 20;
+// Stop starting new bumps here, so one slow bump still ends inside maxDuration.
+const SWEEP_BUDGET_MS = 240_000;
+
+function maxProgramRentXlm(): number {
+    const configured = Number(process.env.TTL_KEEPER_MAX_PROGRAM_RENT_XLM);
+    return configured > 0 ? configured : DEFAULT_MAX_PROGRAM_RENT_XLM;
+}
 
 interface KeeperRunSummary {
     runId: string;
@@ -28,6 +43,9 @@ interface KeeperRunSummary {
     lowBalance: boolean;
     durationMs: number;
     failedTokenIds: string[];
+    /** The run stopped early; the next one resumes at `nextTokenId`. */
+    timeBudgetReached: boolean;
+    program: ProgramTtlResult;
 }
 
 function credentialStorageKey(tokenId: string): xdr.ScVal {
@@ -66,26 +84,18 @@ async function remainingTtl(server: rpc.Server, contractId: string, tokenId: str
     return entry.liveUntilLedgerSeq - latestLedger;
 }
 
-async function bumpCredential(server: rpc.Server, contractId: string, tokenId: string, signer: Keypair): Promise<void> {
+async function bumpCredential(server: rpc.Server, contractId: string, tokenId: string, signer: Keypair, fee: string): Promise<void> {
     // Sequential calls always load the latest account sequence before submitting.
     const account = await server.getAccount(signer.publicKey());
     const tx = new TransactionBuilder(account, {
-        fee: '100', networkPassphrase: runtimeConfig.stellar.networkPassphrase,
+        fee, networkPassphrase: runtimeConfig.stellar.networkPassphrase,
     }).addOperation(new Contract(contractId).call('bump_credential', nativeToScVal(BigInt(tokenId), { type: 'u64' })))
         .setTimeout(60).build();
     const simulation = await server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(simulation)) throw new Error(`Simulation failed for token ${tokenId}`);
     const prepared = rpc.assembleTransaction(tx, simulation).build();
     prepared.sign(signer);
-    const sent = await server.sendTransaction(prepared);
-    if (sent.status === 'ERROR') throw new Error(`Submission failed for token ${tokenId}`);
-    for (let attempt = 0; attempt < 10; attempt++) {
-        const confirmed = await server.getTransaction(sent.hash);
-        if (confirmed.status === rpc.Api.GetTransactionStatus.SUCCESS) return;
-        if (confirmed.status === rpc.Api.GetTransactionStatus.FAILED) break;
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
-    }
-    throw new Error(`Transaction ${sent.hash} did not confirm for token ${tokenId}`);
+    await submitAndConfirm(server, prepared, `token ${tokenId}`);
 }
 
 export async function GET(request: NextRequest) {
@@ -132,7 +142,21 @@ export async function GET(request: NextRequest) {
             .slice(0, 10);
         const page = planCredentialSweep(totalCredentials, cursor, 50 - retryIds.length);
         const tokenIds = [...new Set([...retryIds, ...page.tokenIds])];
-        const { nextTokenId, capacityExceeded } = page;
+        let { nextTokenId, capacityExceeded } = page;
+        const fee = await inclusionFee(server);
+
+        // The program first: if it is archived, no credential can be read.
+        let program: ProgramTtlResult;
+        try {
+            program = await renewProgramTtl({
+                server, contractId, signer, fee,
+                networkPassphrase: runtimeConfig.stellar.networkPassphrase,
+                maxCostXlm: maxProgramRentXlm(),
+            });
+        } catch (error) {
+            program = { remainingLedgers: null, renewal: 'failed', costXlm: null };
+            captureException(error, { context: 'ttlKeeper.program', runId });
+        }
         const { count: indexedCredentials, error: countError } = await supabase.from('credentials')
             .select('*', { count: 'exact', head: true });
         if (countError) throw new Error(`Credential index count failed: ${countError.message}`);
@@ -142,7 +166,18 @@ export async function GET(request: NextRequest) {
         let bumpSkipped = 0;
         let minRemainingTtlLedgers: number | null = null;
         const failedTokenIds: string[] = [];
-        for (const tokenId of tokenIds) {
+        let timeBudgetReached = false;
+        for (const [index, tokenId] of tokenIds.entries()) {
+            if (Date.now() - startedAt > SWEEP_BUDGET_MS) {
+                timeBudgetReached = true;
+                const skipped = tokenIds.slice(index);
+                // Unprocessed retries stay queued; the sweep resumes where it stopped.
+                failedTokenIds.push(...skipped.filter((id) => retryIds.includes(id)));
+                const resumeAt = skipped.find((id) => !retryIds.includes(id));
+                if (resumeAt) nextTokenId = Number(resumeAt);
+                capacityExceeded ||= totalCredentials > index * KEEPER_COVERAGE_WINDOW_DAYS;
+                break;
+            }
             try {
                 const remaining = await remainingTtl(server, contractId, tokenId, latest.sequence);
                 minRemainingTtlLedgers = Math.min(minRemainingTtlLedgers ?? remaining, remaining);
@@ -150,7 +185,7 @@ export async function GET(request: NextRequest) {
                     bumpSkipped++;
                     continue;
                 }
-                await bumpCredential(server, contractId, tokenId, signer);
+                await bumpCredential(server, contractId, tokenId, signer, fee);
                 bumpSucceeded++;
             } catch (error) {
                 failedTokenIds.push(tokenId);
@@ -162,9 +197,10 @@ export async function GET(request: NextRequest) {
             nextTokenId, bumpAttempted: bumpSucceeded + failedTokenIds.length,
             bumpSucceeded, bumpFailed: failedTokenIds.length, bumpSkipped,
             minRemainingTtlLedgers, keeperBalanceXlm, lowBalance,
-            durationMs: Date.now() - startedAt, failedTokenIds,
+            durationMs: Date.now() - startedAt, failedTokenIds, timeBudgetReached, program,
         };
-        const healthy = !lowBalance && !indexGap && !capacityExceeded && failedTokenIds.length === 0;
+        const programHealthy = program.renewal === 'not_needed' || program.renewal === 'renewed';
+        const healthy = !lowBalance && !indexGap && !capacityExceeded && failedTokenIds.length === 0 && programHealthy;
         const { error: persistenceError } = await supabase.from('cron_run_log').insert({
             job_name: 'ttl-keeper', run_id: runId, status: healthy ? 'succeeded' : 'partial',
             summary: summary as unknown as Record<string, unknown>, completed_at: new Date().toISOString(),

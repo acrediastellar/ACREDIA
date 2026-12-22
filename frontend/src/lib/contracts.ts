@@ -1,3 +1,4 @@
+import { inclusionFee } from './inclusionFee';
 import {
     Account,
     Address,
@@ -96,6 +97,8 @@ export const CONTRACT_PAUSED_MESSAGE =
     'Existing credentials remain verifiable, and nothing was submitted. ' +
     'Please try again once Acredia confirms service has resumed.';
 
+const MAX_TRANSACTION_FEE_STROOPS = 4_294_967_295;
+
 /**
  * Builds, simulates, signs and submits one contract call.
  *
@@ -112,10 +115,13 @@ export async function invokeContractMethod(
 ): Promise<ContractInvocationResult> {
     const signerAddress = signer.address;
     const contract = new Contract(contractId);
-    const sourceAccount = await sorobanServer.getAccount(signerAddress);
+    const [sourceAccount, fee] = await Promise.all([
+        sorobanServer.getAccount(signerAddress),
+        inclusionFee(sorobanServer),
+    ]);
 
     const txBuilder = new TransactionBuilder(sourceAccount, {
-        fee: '100',
+        fee,
         networkPassphrase: activeNetwork.networkPassphrase,
     })
         .addOperation(contract.call(method, ...args))
@@ -142,6 +148,15 @@ export async function invokeContractMethod(
         }
 
         throw new Error(`Simulation failed: ${errStr}`);
+    }
+
+    // A transaction's fee is a 32-bit number, so a higher one cannot be paid.
+    const resourceFee = Number((simResult as { minResourceFee?: string }).minResourceFee ?? 0);
+    if (resourceFee + Number(fee) > MAX_TRANSACTION_FEE_STROOPS) {
+        throw new Error(
+            `The Stellar network fee for this is too high right now (about ${Math.ceil(resourceFee / 10_000_000)} XLM), ` +
+                'more than one transaction can pay. Nothing was submitted. Try again later, or issue fewer credentials at once.',
+        );
     }
 
     debugLog(`Preparing contract method "${method}".`);

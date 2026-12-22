@@ -231,17 +231,15 @@ Acredia uses a single unified Soroban smart contract, `AcrediaCredential`, writt
 
 ### ✅ AcrediaCredential Contract — Live on Testnet
 
-> **Contract ID**: `CD3NAUTBD5JXFNJVB7DGJW2ALLLEEYBYC5PQ3IQIL7JSSGBDL2VZOY4U`
+> **Contract ID**: `CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL`
 > **Network**: Stellar Testnet  
-> **Owner**: `GDKEG4EDTV3PPSQ7T7QNPYFHAEYRVYGQ665DYKKNI6ACE3HZCD6COCRO` (2-of-3 multisig account)  
-> **Deployed**: 2026-10-30 (Phase 0 contract: hash-only storage, optional expiry, typed events)
-> **Explorer**: [View on Stellar Expert ↗](https://stellar.expert/explorer/testnet/contract/CD3NAUTBD5JXFNJVB7DGJW2ALLLEEYBYC5PQ3IQIL7JSSGBDL2VZOY4U)
+> **Owner**: `GDZDXR5QXQKH5DKXTFOFITO2NS6JWSRVEYSY4R7TWHW2J63BURMA6EUV` (single test key; mainnet will use a multisig)  
+> **Deployed**: 2026-12-22
+> **Explorer**: [View on Stellar Expert ↗](https://stellar.expert/explorer/testnet/contract/CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL)
 
-The owner was set atomically by the contract's constructor at deployment. Any
-owner action needs two of its three signers. See the
-[deployment record](docs/deployments/2026-10-30-testnet.md) for the WASM hash
-and transaction evidence. The previous testnet contract (`CD7WU5XRV4KDGKMLDB2IYSCRMMH5FEM45XI235XEFAO6AS2TS7BPSIZH`) is retired:
-its owner key was lost.
+The owner was set atomically by the contract's constructor at deployment. See the
+[deployment record](docs/deployments/2026-12-22-testnet.md) for the WASM hash
+and transaction evidence, and [what deployment costs](docs/testing/deploy-cost.md).
 
 This single contract replaces two separate EVM contracts (CredentialNFT + CredentialRegistry) with one unified Soroban contract written in Rust. Additionally, it features upgraded Next.js boundary protection to bypass `@stellar/stellar-sdk` object coercions on the browser.
 
@@ -319,7 +317,7 @@ Mainnet endpoints, for reference:
 
 All deployments, metadata hashes, and transaction executions can be publicly verified directly on the Stellar ledger explorer:
 
-1. **Main Contract Viewer**: [AcrediaCredential Testnet Explorer ↗](https://stellar.expert/explorer/testnet/contract/CD3NAUTBD5JXFNJVB7DGJW2ALLLEEYBYC5PQ3IQIL7JSSGBDL2VZOY4U)
+1. **Main Contract Viewer**: [AcrediaCredential Testnet Explorer ↗](https://stellar.expert/explorer/testnet/contract/CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL)
 2. **Owner Account (multisig)**: [Stellar Account Overview ↗](https://stellar.expert/explorer/testnet/account/GDKEG4EDTV3PPSQ7T7QNPYFHAEYRVYGQ665DYKKNI6ACE3HZCD6COCRO)
 3. **Soroban RPC Instance**: `https://soroban-testnet.stellar.org`
 
@@ -654,8 +652,8 @@ Edit `frontend\.env.local` and replace placeholder values:
 ```env
 # Smart Contract Addresses — Stellar Testnet (deployed 2026-10-30)
 # Single unified AcrediaCredential contract (replaces separate NFT + Registry)
-NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=CD3NAUTBD5JXFNJVB7DGJW2ALLLEEYBYC5PQ3IQIL7JSSGBDL2VZOY4U
-NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=CD3NAUTBD5JXFNJVB7DGJW2ALLLEEYBYC5PQ3IQIL7JSSGBDL2VZOY4U
+NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL
+NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL
 
 # Stellar Network Configuration
 NEXT_PUBLIC_STELLAR_NETWORK=testnet
@@ -735,23 +733,23 @@ stellar keys address deployer
 ```powershell
 cd contracts
 
-# Step 1: Build the WASM binary
-cargo build --target wasm32v1-none --release
+# Step 1: Build and optimize the WASM (needs Node.js; in Git Bash or WSL on Windows)
+./scripts/build-wasm.sh
 
-# Step 2: Deploy to Stellar Testnet
+# Step 2: Deploy to Stellar Testnet. The constructor sets the owner.
 stellar contract deploy \
   --wasm target/wasm32v1-none/release/acredia_stellar.wasm \
   --source deployer \
-  --network testnet
+  --network testnet \
+  -- --owner $(stellar keys address deployer)
 # => Returns: <NEW_CONTRACT_ID>
 
-# Step 3: Initialize the contract with your admin address
+# Step 3: Check the owner
 stellar contract invoke \
   --id <NEW_CONTRACT_ID> \
   --source deployer \
   --network testnet \
-  -- initialize \
-  --owner $(stellar keys address deployer)
+  -- get_owner
 
 # Step 4: Authorize an institution to issue credentials
 stellar contract invoke \
@@ -1180,8 +1178,8 @@ Acredia follows modern web design principles:
 cd contracts
 cargo test
 
-# Build WASM
-cargo build --target wasm32v1-none --release
+# Build and optimize the WASM
+./scripts/build-wasm.sh
 
 # Frontend tests (if configured)
 cd frontend

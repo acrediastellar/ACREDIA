@@ -118,6 +118,43 @@ describe('POST /api/admin/institutions — provisioning record', () => {
     });
 });
 
+describe('POST /api/admin/institutions — failed owner link', () => {
+    it('undoes the institution so the admin can retry', async () => {
+        const db = createFakeSupabase(tables);
+        (db.client.auth.admin as unknown as Record<string, unknown>).createUser = vi.fn(async () => ({
+            data: { user: { id: 'poc-user' } },
+            error: null,
+        }));
+        const deleted = vi.fn(async () => ({ error: null }));
+        const from = db.client.from.bind(db.client);
+        mockGetServiceRoleClient.mockReturnValue({
+            ...db.client,
+            from: (table: string) => {
+                const real = from(table as never) as unknown as Record<string, unknown>;
+                if (table === 'institution_users') real.upsert = async () => ({ error: { message: 'down' } });
+                if (table === 'institutions') real.delete = () => ({ eq: deleted });
+                return real;
+            },
+        });
+
+        const response = await POST(
+            new NextRequest('https://acredia.test/api/admin/institutions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: 'New University',
+                    pocName: 'Pat Contact',
+                    pocEmail: 'pat@new.test',
+                    walletAddress: 'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU',
+                }),
+            }),
+        );
+
+        expect(response.status).toBe(500);
+        expect(deleted).toHaveBeenCalledWith('id', tables.institutions.at(-1)?.id);
+    });
+});
+
 describe('migration 20261017000000_institution_member_continuity', () => {
     const migrationsDir = path.resolve(__dirname, '../supabase/migrations');
     const read = (name: string) => readFileSync(path.join(migrationsDir, name), 'utf8');

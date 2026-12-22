@@ -7,30 +7,37 @@ use soroban_sdk::{
 // ---------------------------------------------------------------------------
 // TTL / archival constants
 //
-// Network limits as read from both networks' config settings on 2026-11-21
-// (mainnet protocol 29, testnet 30; issue #314,
-// docs/testing/mainnet-rpc-baselines.md):
-//   max_entry_ttl            = 3_110_400 ledgers  (~180 days at 5 s/ledger)
-//   min_persistent_ttl       = 2_073_600 ledgers
-// The host clamps an extension to max_entry_ttl - 1, so PERSISTENT_BUMP_AMOUNT
-// below (written for an older 6_312_000 limit) yields ~180 days, not a year:
-// a credential issued on testnet measured live_until = issue + 3_110_399. And
-// since no TTL can reach PERSISTENT_THRESHOLD, every `bump_credential` call
-// re-extends to the maximum. That is safe (rent is charged per ledger of life,
-// whoever extends), but the keeper must reach every credential well within
-// ~180 days. Leave these values unchanged unless the contract is redeployed.
+// Network limits, read from both networks' config settings on 2026-12-22:
+//   max_entry_ttl       3_110_400 ledgers (~180 days at 5 s/ledger), both
+//   min_persistent_ttl  2_073_600 (~120 days) mainnet, 120_960 (~7 days) testnet
 //
-// Strategy (as originally intended):
-//   • PERSISTENT_BUMP_AMOUNT   – extend to 1 year every write / bump call.
-//   • PERSISTENT_THRESHOLD     – only re-extend when fewer than ~6 months remain,
-//                                so a bump call costs a fee only when it matters.
-//   • INSTANCE_BUMP_AMOUNT     – keep instance storage alive for 1 year.
-//   • INSTANCE_THRESHOLD       – re-extend instance when < 6 months remain.
+// Rent is charged per byte per ledger of life, to whoever's transaction adds
+// that life. Two kinds of entry are treated differently:
+//
+//   • Issuer authorizations, profiles and the counter are few and small, so
+//     each use extends them to the network maximum. The host clamps the bump
+//     to max_entry_ttl - 1, and no TTL can reach the threshold, so each call
+//     tops the entry back up. `bump_credential` does the same for a credential.
+//
+//   • Issuing, revoking or reading a credential only guarantees it ~30 days.
+//     On mainnet a new credential already gets ~120, so issuing adds no rent
+//     and the keeper, which reaches every credential within 90 days, extends
+//     it. Buying the maximum at issuance cost more than a transaction is
+//     allowed to pay (2^32 stroops, ~429 XLM) when testnet rent spiked.
+//
+//   • The instance carries the contract's code with it, and code is billed at
+//     its in-memory size (hundreds of KB). Extending that on every call made
+//     deployment and ordinary calls pay for up to ~180 days of program storage.
+//     The off-chain TTL keeper pays that rent instead. INSTANCE_* is only the
+//     safety net if the keeper stops: a call made in the program's last 3 days
+//     extends it to 7. The threshold is below both networks' min_persistent_ttl,
+//     so a fresh deployment never triggers it.
 // ---------------------------------------------------------------------------
-const PERSISTENT_BUMP_AMOUNT: u32 = 6_312_000; // ~1 year
-const PERSISTENT_THRESHOLD: u32 = 3_110_400; // ~6 months  (re-extend trigger)
-const INSTANCE_BUMP_AMOUNT: u32 = 6_312_000;
-const INSTANCE_THRESHOLD: u32 = 3_110_400;
+const PERSISTENT_BUMP_AMOUNT: u32 = 6_312_000; // clamped to max_entry_ttl - 1
+const PERSISTENT_THRESHOLD: u32 = 3_110_400;
+const CREDENTIAL_MIN_TTL: u32 = 518_400; // ~30 days
+const INSTANCE_BUMP_AMOUNT: u32 = 120_960; // ~7 days
+const INSTANCE_THRESHOLD: u32 = 51_840; // ~3 days
 
 // Maximum number of credentials accepted per `batch_issue_credential` call.
 // Each successful row writes two persistent entries (Credential + HashIndex),
@@ -331,27 +338,37 @@ fn read_owner(env: &Env) -> Address {
         .unwrap_or_else(|| panic_with_error!(env, ContractError::NotInitialized))
 }
 
-/// Extend the instance storage TTL so Owner/Authorized/NextTokenId are never
-/// archived.  Called at the top of every public entry point.
+/// Safety net for the instance and code TTL; a no-op unless the program is
+/// within INSTANCE_THRESHOLD of archival. The TTL keeper does the routine
+/// extension. Called by every public entry point.
 fn extend_instance_ttl(env: &Env) {
     env.storage()
         .instance()
         .extend_ttl(INSTANCE_THRESHOLD, INSTANCE_BUMP_AMOUNT);
 }
 
-/// Extend the TTL for a single persistent `Credential` entry and its
-/// corresponding `HashIndex` entry (looked-up by token_id via the credential).
+/// Guarantee a credential and its hash index at least CREDENTIAL_MIN_TTL.
+fn ensure_credential_ttl(env: &Env, token_id: u64, credential_hash: &BytesN<32>) {
+    for key in [
+        DataKey::Credential(token_id),
+        DataKey::HashIndex(credential_hash.clone()),
+    ] {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, CREDENTIAL_MIN_TTL, CREDENTIAL_MIN_TTL);
+    }
+}
+
+/// Extend a credential and its hash index to the network maximum.
 fn extend_credential_ttl(env: &Env, token_id: u64, credential_hash: &BytesN<32>) {
-    env.storage().persistent().extend_ttl(
-        &DataKey::Credential(token_id),
-        PERSISTENT_THRESHOLD,
-        PERSISTENT_BUMP_AMOUNT,
-    );
-    env.storage().persistent().extend_ttl(
-        &DataKey::HashIndex(credential_hash.clone()),
-        PERSISTENT_THRESHOLD,
-        PERSISTENT_BUMP_AMOUNT,
-    );
+    for key in [
+        DataKey::Credential(token_id),
+        DataKey::HashIndex(credential_hash.clone()),
+    ] {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, PERSISTENT_THRESHOLD, PERSISTENT_BUMP_AMOUNT);
+    }
 }
 
 /// Extend the TTL of the TotalCredentials counter.
@@ -428,7 +445,8 @@ impl AcrediaCredential {
     pub fn __constructor(env: Env, owner: Address) {
         env.storage().instance().set(&DataKey::Owner, &owner);
         env.storage().instance().set(&DataKey::NextTokenId, &1u64);
-        extend_instance_ttl(&env);
+        // No TTL extension: a new entry already gets the network's minimum
+        // lifetime, and extending here would bill the deployer for the code.
         Initialized { owner }.publish(&env);
     }
 
@@ -656,7 +674,7 @@ impl AcrediaCredential {
             .set(&DataKey::HashIndex(credential_hash.clone()), &token_id);
 
         // Extend TTL on every write so credentials survive long-term.
-        extend_credential_ttl(&env, token_id, &credential_hash);
+        ensure_credential_ttl(&env, token_id, &credential_hash);
 
         env.storage()
             .instance()
@@ -784,7 +802,7 @@ impl AcrediaCredential {
                 &DataKey::HashIndex(input.credential_hash.clone()),
                 &token_id,
             );
-            extend_credential_ttl(&env, token_id, &input.credential_hash);
+            ensure_credential_ttl(&env, token_id, &input.credential_hash);
 
             seen_hashes.push_back(input.credential_hash.clone());
             next_token_id += 1;
@@ -866,7 +884,7 @@ impl AcrediaCredential {
 
         // Extend TTL even on revocation — a revoked credential must remain
         // readable so verifiers know it was revoked (not just missing).
-        extend_credential_ttl(&env, token_id, &credential.credential_hash);
+        ensure_credential_ttl(&env, token_id, &credential.credential_hash);
         extend_instance_ttl(&env);
 
         CredentialRevoked { token_id, issuer }.publish(&env);
@@ -897,7 +915,7 @@ impl AcrediaCredential {
             .persistent()
             .set(&DataKey::Credential(token_id), &credential);
 
-        extend_credential_ttl(&env, token_id, &credential.credential_hash);
+        ensure_credential_ttl(&env, token_id, &credential.credential_hash);
         extend_instance_ttl(&env);
 
         CredentialRevokedByOwner { token_id, owner }.publish(&env);
@@ -913,7 +931,7 @@ impl AcrediaCredential {
             .ok_or(ContractError::CredentialNotFound)?;
         // Extend on every read — anyone requesting a credential implicitly
         // signals it is still needed.
-        extend_credential_ttl(&env, token_id, &credential.credential_hash);
+        ensure_credential_ttl(&env, token_id, &credential.credential_hash);
         extend_instance_ttl(&env);
         Ok(credential)
     }
@@ -927,7 +945,7 @@ impl AcrediaCredential {
             .storage()
             .persistent()
             .get(&DataKey::Credential(token_id))?;
-        extend_credential_ttl(&env, token_id, &credential_hash);
+        ensure_credential_ttl(&env, token_id, &credential_hash);
         extend_instance_ttl(&env);
         Some(credential)
     }
@@ -941,8 +959,8 @@ impl AcrediaCredential {
         if let Some(ref c) = maybe {
             env.storage().persistent().extend_ttl(
                 &DataKey::Credential(token_id),
-                PERSISTENT_THRESHOLD,
-                PERSISTENT_BUMP_AMOUNT,
+                CREDENTIAL_MIN_TTL,
+                CREDENTIAL_MIN_TTL,
             );
             c.revoked
         } else {
@@ -960,7 +978,7 @@ impl AcrediaCredential {
         };
         env.storage()
             .persistent()
-            .extend_ttl(&key, PERSISTENT_THRESHOLD, PERSISTENT_BUMP_AMOUNT);
+            .extend_ttl(&key, CREDENTIAL_MIN_TTL, CREDENTIAL_MIN_TTL);
 
         if credential.revoked {
             CredentialStatus::Revoked
@@ -2306,6 +2324,141 @@ mod tests {
             assert_eq!(
                 AcrediaCredential::bump_credential(env.clone(), 9999),
                 Err(ContractError::CredentialNotFound)
+            );
+        });
+    }
+
+    // ---------------------------------------------------------------------------
+    // Program (instance + code) rent
+    // ---------------------------------------------------------------------------
+
+    const MAX_ENTRY_TTL: u32 = 3_110_400;
+    const MAINNET_MIN_PERSISTENT_TTL: u32 = 2_073_600;
+    const TESTNET_MIN_PERSISTENT_TTL: u32 = 120_960;
+
+    /// The built WASM, deployed under a real network's TTL limits.
+    fn deploy_wasm(min_persistent_ttl: u32) -> (Env, Address, Address) {
+        use soroban_sdk::testutils::Ledger;
+        let env = Env::default();
+        env.mock_all_auths();
+        // The SDK's setter adds 1; the network's limit counts the current ledger.
+        env.ledger().set_max_entry_ttl(MAX_ENTRY_TTL - 1);
+        env.ledger()
+            .set_min_persistent_entry_ttl(min_persistent_ttl);
+        let owner = Address::generate(&env);
+        let wasm: &[u8] = include_bytes!("../target/wasm32v1-none/release/acredia_stellar.wasm");
+        let contract = env.register(wasm, (owner.clone(),));
+        (env, contract, owner)
+    }
+
+    fn program_ttl(env: &Env, contract: &Address) -> (u32, u32) {
+        use soroban_sdk::testutils::Deployer;
+        (
+            env.deployer().get_contract_instance_ttl(contract),
+            env.deployer().get_contract_code_ttl(contract),
+        )
+    }
+
+    /// Deploying, and then using, the contract must not buy program lifetime:
+    /// that rent is charged on the code's in-memory size.
+    #[test]
+    fn test_deploy_and_calls_do_not_extend_program_ttl() {
+        for min_ttl in [MAINNET_MIN_PERSISTENT_TTL, TESTNET_MIN_PERSISTENT_TTL] {
+            let (env, contract, owner) = deploy_wasm(min_ttl);
+            let fresh = program_ttl(&env, &contract);
+            assert_eq!(fresh, (min_ttl - 1, min_ttl - 1));
+
+            let client = AcrediaCredentialClient::new(&env, &contract);
+            let issuer = Address::generate(&env);
+            let student = Address::generate(&env);
+            client.authorize_issuer(&issuer);
+            let id = client.issue_credential(&student, &issuer, &dummy_hash(&env, 1), &None);
+            client.bump_credential(&id);
+            client.revoke_credential(&id, &issuer);
+            assert_eq!(client.get_owner(), owner);
+            assert_eq!(client.total_credentials(), 1);
+            assert_eq!(program_ttl(&env, &contract), fresh);
+        }
+    }
+
+    /// If the keeper stops, use of the contract alone keeps the program alive,
+    /// and the call that does so pays for days, not months.
+    #[test]
+    fn test_calls_near_expiry_extend_program_ttl_by_days() {
+        use soroban_sdk::testutils::Ledger;
+        for min_ttl in [MAINNET_MIN_PERSISTENT_TTL, TESTNET_MIN_PERSISTENT_TTL] {
+            let (env, contract, _) = deploy_wasm(min_ttl);
+            let client = AcrediaCredentialClient::new(&env, &contract);
+            let start = env.ledger().sequence();
+
+            // One ledger before the threshold: still nothing to pay.
+            env.ledger()
+                .set_sequence_number(start + min_ttl - 1 - INSTANCE_THRESHOLD - 1);
+            client.total_credentials();
+            assert_eq!(program_ttl(&env, &contract).1, INSTANCE_THRESHOLD + 1);
+
+            env.ledger()
+                .set_sequence_number(start + min_ttl - 1 - INSTANCE_THRESHOLD + 1);
+            client.total_credentials();
+            assert_eq!(
+                program_ttl(&env, &contract),
+                (INSTANCE_BUMP_AMOUNT, INSTANCE_BUMP_AMOUNT)
+            );
+        }
+    }
+
+    /// Issuing and using a credential buys at most ~30 days: nothing extra on
+    /// mainnet, where a new entry gets longer than that. Only a bump, which the
+    /// keeper sends, buys the maximum.
+    #[test]
+    fn test_only_bump_extends_credential_to_maximum() {
+        use soroban_sdk::testutils::storage::Persistent;
+        for (min_ttl, issued_ttl) in [
+            (MAINNET_MIN_PERSISTENT_TTL, MAINNET_MIN_PERSISTENT_TTL - 1),
+            (TESTNET_MIN_PERSISTENT_TTL, CREDENTIAL_MIN_TTL),
+        ] {
+            let (env, contract, _) = deploy_wasm(min_ttl);
+            let client = AcrediaCredentialClient::new(&env, &contract);
+            let issuer = Address::generate(&env);
+            client.authorize_issuer(&issuer);
+            let hash = dummy_hash(&env, 1);
+            let id = client.issue_credential(&Address::generate(&env), &issuer, &hash, &None);
+            let assert_ttl = |expected: u32| {
+                env.as_contract(&contract, || {
+                    for key in [DataKey::Credential(id), DataKey::HashIndex(hash.clone())] {
+                        assert_eq!(env.storage().persistent().get_ttl(&key), expected);
+                    }
+                });
+            };
+            assert_ttl(issued_ttl);
+            client.verify_credential(&hash);
+            client.get_credential(&id);
+            client.is_revoked(&id);
+            client.credential_status(&id);
+            client.revoke_credential(&id, &issuer);
+            assert_ttl(issued_ttl);
+            client.bump_credential(&id);
+            assert_ttl(MAX_ENTRY_TTL - 1);
+        }
+    }
+
+    /// A credential used near its end is kept alive without the keeper.
+    #[test]
+    fn test_use_near_expiry_keeps_credential_alive() {
+        use soroban_sdk::testutils::{storage::Persistent, Ledger};
+        let (env, contract, _) = deploy_wasm(MAINNET_MIN_PERSISTENT_TTL);
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        let issuer = Address::generate(&env);
+        client.authorize_issuer(&issuer);
+        let hash = dummy_hash(&env, 1);
+        let id = client.issue_credential(&Address::generate(&env), &issuer, &hash, &None);
+        env.ledger()
+            .set_sequence_number(MAINNET_MIN_PERSISTENT_TTL - 100);
+        assert!(client.verify_credential(&hash).is_some());
+        env.as_contract(&contract, || {
+            assert_eq!(
+                env.storage().persistent().get_ttl(&DataKey::Credential(id)),
+                CREDENTIAL_MIN_TTL
             );
         });
     }

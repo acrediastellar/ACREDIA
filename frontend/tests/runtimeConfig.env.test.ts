@@ -92,6 +92,8 @@ describe('runtime config environment validation', () => {
         'CARWFW27MJ3OJADAUAHI3TDFHIL62YMLVEKTUTMSNXOMH7JJTNZKC3DK',
         'CD7WU5XRV4KDGKMLDB2IYSCRMMH5FEM45XI235XEFAO6AS2TS7BPSIZH',
         'CD3NAUTBD5JXFNJVB7DGJW2ALLLEEYBYC5PQ3IQIL7JSSGBDL2VZOY4U',
+        'CAAUY5BMDYVYKM3UXFB7I2XT27NEX4Q7YCTPEXRVEITNYE6JLYN6DJLH',
+        'CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL',
     ])('refuses to boot on mainnet with known testnet contract %s', async (contractId) => {
         // Degrading past this would let the app issue and verify real
         // credentials against a testnet contract while appearing healthy —

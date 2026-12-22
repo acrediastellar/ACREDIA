@@ -1,14 +1,13 @@
 import { StrKey } from '@stellar/stellar-sdk';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-    createUserScopedServerClient,
     getServiceRoleClient,
-    hasServiceRoleEnv,
     requireAuthenticatedRequest,
 } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
+import { buildInstitutionWalletMessage, verifyWalletSignature } from '@/lib/walletOwnership';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +33,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const { walletAddress, replace } = await request.json();
+        const { walletAddress, replace, nonce, signature } = await request.json();
         const normalizedWallet =
             typeof walletAddress === 'string' ? walletAddress.trim() : '';
 
@@ -52,9 +51,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const supabase = hasServiceRoleEnv()
-            ? getServiceRoleClient()
-            : createUserScopedServerClient(authCheck.accessToken);
+        const supabase = getServiceRoleClient();
 
         const membership = await resolveInstitutionForUser(supabase, authCheck.userId);
 
@@ -113,6 +110,52 @@ export async function POST(request: NextRequest) {
                     code: 'wallet_already_linked',
                     error: 'Your institution already uses a different wallet. Confirm the change to replace it.',
                 },
+                { status: 409 },
+            );
+        }
+
+        // An address is public, so typing one in proves nothing. The wallet has
+        // to sign a challenge this server issued for it.
+        if (typeof nonce !== 'string' || typeof signature !== 'string' || !nonce || !signature) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'wallet_proof_required',
+                    error: 'Sign the message in your wallet to prove your institution controls it.',
+                },
+                { status: 400 },
+            );
+        }
+
+        if (
+            !verifyWalletSignature(
+                normalizedWallet,
+                buildInstitutionWalletMessage(normalizedWallet, nonce),
+                signature,
+            )
+        ) {
+            return NextResponse.json(
+                { success: false, error: 'We could not verify that you control this wallet.' },
+                // Not 401: the browser client reads that as an expired session.
+                { status: 422 },
+            );
+        }
+
+        // Spend the challenge in one step, so a repeated request cannot reuse it.
+        const { data: consumed, error: consumeError } = await supabase
+            .from('wallet_claim_nonces')
+            .update({ consumed_at: new Date().toISOString() })
+            .eq('nonce', nonce)
+            .eq('wallet_address', normalizedWallet)
+            .is('consumed_at', null)
+            .gt('expires_at', new Date().toISOString())
+            .select('id')
+            .maybeSingle();
+
+        if (consumeError) throw consumeError;
+        if (!consumed) {
+            return NextResponse.json(
+                { success: false, error: 'This request has expired. Please try again.' },
                 { status: 409 },
             );
         }

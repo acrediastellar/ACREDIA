@@ -268,11 +268,15 @@ export async function POST(request: NextRequest) {
 
         // Backfill the credential's student_id where issuance only ever knew a
         // wallet address, so the student's dashboard can find it.
-        await supabase
+        const { error: backfillError } = await supabase
             .from('credentials')
             .update({ student_id: studentId })
             .eq('student_wallet_address', walletAddress)
             .is('student_id', null);
+        if (backfillError) {
+            // The account exists and works; only its older credentials are missing.
+            captureException(backfillError, { context: 'claimVerify.linkCredentials', requestId, studentId });
+        }
 
         await audit('claim_wallet_success', 'claimed', {
             studentId,

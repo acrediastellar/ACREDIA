@@ -96,4 +96,13 @@ describe('credential notification links', () => {
         // The old link's route never existed.
         expect(existsSync(join(process.cwd(), 'src/app/verify/[token]'))).toBe(false);
     });
+
+    it('treats a student with no known email as nothing to send, not an error', async () => {
+        state.credential = { share_token: SHARE, students: null, metadata: {} };
+        state.jobInsert.mockClear();
+        const response = await notify('issued');
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ success: true, sent: false, reason: 'no_student_email' });
+        expect(state.jobInsert).not.toHaveBeenCalled();
+    });
 });

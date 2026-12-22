@@ -8,6 +8,42 @@ import { api } from '@/lib/client/apiClient';
 import { useStellarAccount } from '@/contexts/StellarContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { resolveInstitutionIdForUser } from '@/lib/institutionMembership';
+import { walletAdapter, WalletCapabilityError, WalletUserRejectedError } from '@/lib/wallet';
+import { normalizeSignedMessage } from '@/lib/walletOwnership';
+import { activeNetwork } from '@/lib/stellar';
+
+/** Proves control of the wallet by signing a server challenge, then links it. */
+async function linkInstitutionWallet(address: string, replace = false) {
+    const { nonce, message } = await api.post<{ nonce: string; message: string }>(
+        '/api/institution/link-wallet/challenge',
+        { walletAddress: address },
+    );
+    const signature = normalizeSignedMessage(
+        await walletAdapter.signMessage(message, {
+            address,
+            networkPassphrase: activeNetwork.networkPassphrase,
+        }),
+    );
+    return api.post<{ success: true; walletAddress?: string | null; changed?: boolean }>(
+        '/api/institution/link-wallet',
+        { walletAddress: address, nonce, signature, ...(replace && { replace }) },
+    );
+}
+
+function reportLinkError(error: unknown, context: string, fallback: string) {
+    if (error instanceof WalletUserRejectedError) {
+        toast.error('You need to sign the message to link this wallet. Reconnect it to try again.');
+        return;
+    }
+    if (error instanceof WalletCapabilityError) {
+        toast.error(
+            `${error.walletName} cannot sign messages, which is how your institution proves it owns the wallet. Use Freighter, xBull, Lobstr or Hana.`,
+        );
+        return;
+    }
+    captureException(error, { context });
+    toast.error(fallback);
+}
 
 export interface InstitutionProfile {
     /** Empty until the institution row has been loaded or created. */
@@ -139,11 +175,7 @@ export function useInstitutionProfile(): InstitutionProfile {
             setLinkingInstitutionWallet(true);
 
             try {
-                const payload = await api.post<{
-                    success: true;
-                    walletAddress?: string | null;
-                    changed?: boolean;
-                }>('/api/institution/link-wallet', { walletAddress: address });
+                const payload = await linkInstitutionWallet(address);
 
                 // Always sync local state with the persisted wallet address so
                 // the mismatch guard does not keep re-triggering on re-renders,
@@ -154,8 +186,7 @@ export function useInstitutionProfile(): InstitutionProfile {
                     toast.success('Institution wallet linked');
                 }
             } catch (error) {
-                captureException(error, { context: 'linkConnectedWallet' });
-                toast.error('Failed to link connected wallet to your institution');
+                reportLinkError(error, 'linkConnectedWallet', 'Failed to link connected wallet to your institution');
             } finally {
                 // Always clear the in-flight guard so a failed or interrupted
                 // attempt never permanently blocks future link attempts
@@ -172,18 +203,14 @@ export function useInstitutionProfile(): InstitutionProfile {
         if (!address) return;
         setLinkingInstitutionWallet(true);
         try {
-            const payload = await api.post<{ success: true; walletAddress?: string | null; changed?: boolean }>(
-                '/api/institution/link-wallet',
-                { walletAddress: address, replace: true },
-            );
+            const payload = await linkInstitutionWallet(address, true);
             setInstitutionWalletAddress(payload.walletAddress ?? address);
             if (payload.changed) {
                 setInstitutionStatus('pending');
                 toast.success('Institution wallet changed. Acredia must authorize it before you can issue.');
             }
         } catch (error) {
-            captureException(error, { context: 'replaceInstitutionWallet' });
-            toast.error('Failed to change your institution wallet');
+            reportLinkError(error, 'replaceInstitutionWallet', 'Failed to change your institution wallet');
         } finally {
             setLinkingInstitutionWallet(false);
         }

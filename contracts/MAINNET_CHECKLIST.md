@@ -62,9 +62,9 @@ section is the operational go-live gate for it.
 - [ ] The keeper enumerates all issued token IDs and calls `bump_credential(token_id)` on a
       recurring schedule (README recommends weekly; confirm the chosen interval leaves comfortable
       margin under the ~6-month re-extend threshold).
-- [ ] The keeper (or a separate monitor) also periodically touches instance storage (e.g. calls
-      `total_credentials()`) so `Owner`/`Authorized`/`NextTokenId`/`Paused`/`StorageVersion` never
-      lapse.
+- [ ] The keeper's run summary shows `program.renewal` as `not_needed` or `renewed`. Ordinary calls
+      no longer extend the contract's instance and code, so the keeper is what keeps them alive.
+- [ ] The deployed WASM came from `scripts/build-wasm.sh`, and its SHA-256 is recorded.
 - [ ] Alerting is wired up for any credential whose live-until ledger falls below the ~60-day
       threshold noted in the README, so a keeper outage is caught with time to spare.
 - [ ] Someone on the team knows the manual recovery path (`RestoreFootprintOp` via Stellar CLI/

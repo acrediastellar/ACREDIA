@@ -40,7 +40,23 @@ export function buildClaimMessage(walletAddress: string, nonce: string): string 
 }
 
 /**
- * Verifies a signature over {@link buildClaimMessage} against a Stellar
+ * What an institution signs to link its wallet. The text differs from the claim
+ * message, so a signature given for one can never be used for the other.
+ */
+export function buildInstitutionWalletMessage(walletAddress: string, nonce: string): string {
+    return [
+        'Acredia — link institution wallet',
+        '',
+        'Signing this message proves your institution controls this wallet, so',
+        'it can issue credentials with it. It authorises no payment and no transfer.',
+        '',
+        `Wallet: ${walletAddress}`,
+        `Challenge: ${nonce}`,
+    ].join('\n');
+}
+
+/**
+ * Verifies a signature over one of the messages above against a Stellar
  * address.
  *
  * Checks the SEP-53 format first, which is what Freighter signs, then the plain

@@ -28,7 +28,9 @@ inherits = "release"
 debug-assertions = true
 
 [profile.release]
-opt-level = "z"
+# Rent is billed on the program's in-memory size, not the file size. Measured
+# with `make build`, 3 gives a smaller one than "z" or "s" (docs/testing/deploy-cost.md).
+opt-level = 3
 # Integer overflow traps instead of wrapping (review §3.8a). Token ids and
 # counters use u64 and cannot realistically overflow, but a trap is the safe
 # failure if they ever did; the size cost is negligible.

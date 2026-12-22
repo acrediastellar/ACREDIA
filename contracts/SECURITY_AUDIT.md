@@ -283,10 +283,10 @@ expose the classic EVM-style re-entrancy surface here. No action needed.
   simply passing a different `caller` argument.
 - **Two-step ownership transfer** (`transfer_owner` / `accept_owner`) prevents an irreversible
   mistake from a single mistyped address.
-- **TTL/archival handling**: every write and read path extends TTL on the affected entries
-  (`extend_credential_ttl`, `extend_instance_ttl`, `extend_total_credentials_ttl`), and this is
-  now covered by tests that advance the simulated ledger sequence well past the default minimum
-  TTL and assert data survives. See the "Storage Archival & TTL Strategy" section of
+- **TTL/archival handling**: `bump_credential` extends a credential to the network maximum; other
+  paths guarantee it ~30 days. The instance and code are extended by the off-chain keeper, and by
+  the contract only in their last ~3 days (changed 2026-12-22; it previously bought ~180 days on
+  every call). Tests run the built WASM under both networks' real TTL limits. See the "Storage Archival & TTL Strategy" section of
   [README.md](./README.md).
 - **Emergency pause**: `pause`/`unpause` gate all state-changing entrypoints while leaving
   `verify_credential`/`get_credential` readable, so verification keeps working during an incident.

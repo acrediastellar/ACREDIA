@@ -81,7 +81,7 @@ contracts/
 
 ```bash
 cd contracts
-cargo build --target wasm32v1-none --release
+./scripts/build-wasm.sh
 ```
 
 **Output**: `target/wasm32v1-none/release/acredia_stellar.wasm`
@@ -118,7 +118,7 @@ stellar keys address admin
 ### Step 2: Build Contract
 
 ```bash
-cargo build --target wasm32v1-none --release
+./scripts/build-wasm.sh
 ```
 
 ### Step 3: Deploy to Stellar Testnet (sets the owner)
@@ -199,7 +199,7 @@ NEXT_PUBLIC_SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
 
 ```bash
 # Build with optimizations (same command)
-cargo build --target wasm32v1-none --release
+./scripts/build-wasm.sh
 
 # Deploy to Stellar Mainnet. The owner MUST be the multisig account
 # (docs/owner-key-custody.md); verify it with get_owner right after (Step 4).
@@ -407,7 +407,7 @@ testnet deployment is the safer route for testing this checkout.
 1. **Build and upload the new WASM without creating another contract instance**:
    ```bash
    cd contracts
-   cargo build --target wasm32v1-none --release
+   ./scripts/build-wasm.sh
    stellar contract upload \
      --wasm target/wasm32v1-none/release/acredia_stellar.wasm \
      --source admin \
@@ -459,25 +459,15 @@ Soroban persistent storage entries have a finite TTL (Time-To-Live) measured in 
 
 ### How this contract prevents archival
 
-Every write and read operation calls `extend_ttl` on all affected entries:
+| Entry | Who keeps it alive |
+|---|---|
+| `Credential`, `HashIndex` | The keeper, through `bump_credential`, to the network maximum (~180 days). Any other use guarantees at least ~30 days. New entries start with ~120 days on mainnet, ~30 on testnet. |
+| `Authorized`, `IssuerProfile`, `TotalCredentials` | Extended to the maximum each time they are used |
+| Instance (`Owner`, `NextTokenId`, …) and the contract's code | The keeper, with `ExtendFootprintTTL`. The contract itself only extends them in their last ~3 days, to ~7 |
 
-| Entry type | Storage kind | TTL strategy |
-|---|---|---|
-| `Credential(token_id)` | Persistent | Extended to **6,312,000 ledgers (~1 year)** on every write and read |
-| `HashIndex(hash)` | Persistent | Same as above (co-extended with Credential) |
-| `TotalCredentials` | Persistent | Extended to 1 year on every write and read |
-| Instance (`Owner`, `Authorized`, `NextTokenId`, …) | Instance | Extended to 1 year on every entry point |
-
-The threshold to re-extend is set at **3,110,400 ledgers (~6 months)**. An `extend_ttl` call is a no-op when the current TTL is already above the threshold, so the cost is zero on most reads.
-
-### Constants (in `src/lib.rs`)
-
-```rust
-const PERSISTENT_BUMP_AMOUNT: u32 = 6_312_000; // max_entry_ttl (protocol 26)
-const PERSISTENT_THRESHOLD:   u32 = 3_110_400; // re-extend when < 6 months remain
-const INSTANCE_BUMP_AMOUNT:   u32 = 6_312_000;
-const INSTANCE_THRESHOLD:     u32 = 3_110_400;
-```
+Rent for the code is by far the largest cost, which is why ordinary calls do not
+pay it. The constants and the reasoning are at the top of `src/lib.rs`; measured
+costs are in [deploy-cost.md](../docs/testing/deploy-cost.md).
 
 ### Public bump entry-point
 
@@ -506,7 +496,7 @@ Restoration is an off-chain operation performed via the Stellar CLI or Horizon A
 
 For production deployments:
 1. Run a keeper bot that queries all issued token IDs and calls `bump_credential` for each one on a weekly basis.
-2. Monitor contract instance TTL and call `total_credentials` (which also bumps instance storage) periodically.
+2. Extend the contract's instance and code with `ExtendFootprintTTL`. Ordinary calls do not do this. The app's keeper (`/api/cron/ttl-keeper`) does both jobs.
 3. Set alerts when a credential's live-until ledger falls below 1,000,000 (≈ 60 days).
 
 > **Note:** the on-chain record holds only the credential hash; there is no
