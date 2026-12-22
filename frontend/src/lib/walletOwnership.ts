@@ -1,4 +1,12 @@
-import { Keypair, StrKey } from '@stellar/stellar-sdk';
+import { hash, Keypair, StrKey } from '@stellar/stellar-sdk';
+
+/** SEP-53 prefix, which keeps a signed message from ever being a valid transaction. */
+const SEP53_PREFIX = 'Stellar Signed Message:\n';
+
+/** What a SEP-53 wallet (Freighter and others) signs for a text message. */
+function sep53Digest(message: string) {
+    return hash(Buffer.from(SEP53_PREFIX + message, 'utf8'));
+}
 
 /**
  * Server-side proof of Stellar wallet ownership (Issue #243).
@@ -35,6 +43,10 @@ export function buildClaimMessage(walletAddress: string, nonce: string): string 
  * Verifies a signature over {@link buildClaimMessage} against a Stellar
  * address.
  *
+ * Checks the SEP-53 format first, which is what Freighter signs, then the plain
+ * message bytes, which wallets that predate the standard sign. Both cover the
+ * same text, with its wallet address and single-use challenge.
+ *
  * Accepts the signature as base64; {@link normalizeSignedMessage} is what
  * every wallet's response is funnelled through to get there. Any malformed input —
  * a bad address, undecodable base64, a wrong-length signature — is a failed
@@ -70,7 +82,10 @@ export function verifyWalletSignature(
 
     try {
         const keypair = Keypair.fromPublicKey(walletAddress);
-        return keypair.verify(Buffer.from(message, 'utf8'), signature);
+        return (
+            keypair.verify(sep53Digest(message), signature) ||
+            keypair.verify(Buffer.from(message, 'utf8'), signature)
+        );
     } catch {
         return false;
     }

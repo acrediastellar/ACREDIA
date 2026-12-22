@@ -16,6 +16,7 @@ import {
     contract as sorobanContract,
 } from '@stellar/stellar-sdk';
 import { credentialHashBytesToHex } from './credentialHashEncoding';
+import { allowHttpRpc } from './rpcTransport';
 import { runtimeConfig, serverRuntimeConfig } from './runtimeConfig';
 import { captureException, recordMetric } from './debug';
 import { getE2eState } from './e2e';
@@ -64,9 +65,7 @@ let endpoints: RpcEndpoint[] | null = null;
 function createServer(url: string): rpc.Server {
     return new rpc.Server(url, {
         timeout: RPC_REQUEST_TIMEOUT_MS,
-        // A local RPC in development only. In production every endpoint must
-        // be HTTPS (runtimeConfig rejects an HTTP fallback there too).
-        allowHttp: url.startsWith('http:') && !runtimeConfig.isProduction,
+        allowHttp: allowHttpRpc(url),
     });
 }
 

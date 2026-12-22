@@ -226,7 +226,10 @@ describe('POST /api/admin/institutions/[id]/recovery-link', () => {
         const json = await response.json();
         expect(response.status).toBe(200);
         expect(json.success).toBe(true);
-        expect(json.link).toContain('single-use-invite');
+        // An invite is delivered as a recovery link: the POC's account already
+        // exists, and Supabase refuses `invite` links for existing accounts.
+        expect(json.link).toContain('single-use-recovery');
+        expect(json.type).toBe('invite');
 
         // The POC's pending membership, found via institution_users (#308), moves
         // to the new invite window, so the regenerated link is not refused.

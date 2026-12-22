@@ -9,6 +9,7 @@ import {
     scValToNative,
     xdr,
 } from '@stellar/stellar-sdk';
+import { allowHttpRpc } from './rpcTransport';
 import { activeNetwork, getContractAddress } from './stellar';
 
 const TX_HASH_PATTERN = /^[a-fA-F0-9]{64}$/;
@@ -52,7 +53,9 @@ export interface AuthorizationVerificationDeps {
     isAuthorizedIssuerOnChain?: (walletAddress: string) => Promise<boolean>;
 }
 
-const defaultServer = new rpc.Server(activeNetwork.sorobanRpcUrl);
+const defaultServer = new rpc.Server(activeNetwork.sorobanRpcUrl, {
+    allowHttp: allowHttpRpc(activeNetwork.sorobanRpcUrl),
+});
 
 export function normalizeTransactionHash(transactionHash: unknown): string | null {
     if (typeof transactionHash !== 'string') {

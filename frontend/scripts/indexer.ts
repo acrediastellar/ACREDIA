@@ -17,7 +17,10 @@ if (!RPC_URL || !CONTRACT_ID || !SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
 // Narrowed after the env guard above so nested closures see a definite string.
 const contractId: string = CONTRACT_ID;
 
-const server = new rpc.Server(RPC_URL);
+const server = new rpc.Server(RPC_URL, {
+    // A local RPC in development only; production endpoints must be HTTPS.
+    allowHttp: RPC_URL.startsWith('http:') && process.env.NODE_ENV !== 'production',
+});
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
     auth: { persistSession: false },
 });

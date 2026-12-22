@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { WalletMismatchCard } from '@/components/console/WalletMismatchCard';
 import { ConsolePage } from '@/components/console/ConsoleShell';
 import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import {
@@ -64,6 +65,7 @@ export function InstitutionConsolePage({
                 {walletPrompt && profile.institutionId && !profile.address && (
                     <WalletPromptCard message={walletPrompt} />
                 )}
+                <WalletMismatchCard profile={profile} />
                 {body()}
             </div>
         </ConsolePage>

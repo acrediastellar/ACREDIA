@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { generateAccountSetupLink } from '@/lib/accountSetupLink';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -167,11 +168,12 @@ export async function POST(
         }
 
         const origin = request.nextUrl.origin || 'http://localhost:3000';
-        const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-            type: 'invite',
-            email: student.email,
-            options: { redirectTo: `${origin}/auth/accept-invite?next=/dashboard` },
-        });
+        const redirectTo = `${origin}/auth/accept-invite?next=/dashboard`;
+        const { data: linkData, error: linkError } = await generateAccountSetupLink(
+            supabase,
+            student.email,
+            redirectTo,
+        );
 
         const inviteLink = linkData?.properties?.action_link ?? null;
 

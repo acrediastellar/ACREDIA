@@ -106,6 +106,9 @@ describe('POST /api/admin/institutions — provisioning record', () => {
 
         expect(response.status).toBe(201);
         expect(tables.institutions.at(-1)).toMatchObject({ provisioning_origin: 'admin' });
+        // The column was dropped (#308); writing it makes every insert fail on
+        // the real database, which this in-memory fake does not check.
+        expect(tables.institutions.at(-1)).not.toHaveProperty('auth_user_id');
         expect(tables.institution_users.at(-1)).toMatchObject({
             auth_user_id: 'poc-user',
             role: 'owner',

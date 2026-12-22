@@ -9,6 +9,7 @@ import {
     WalletPromptCard,
     WalletStatus,
 } from '@/components/console/ConsoleCards';
+import { WalletMismatchCard } from '@/components/console/WalletMismatchCard';
 import { ConsoleQuickLink } from '@/components/console/overview/ConsoleQuickLink';
 import { useInstitutionProfile } from '@/hooks/useInstitutionProfile';
 import { useAuth } from '@/contexts/AuthContext';
@@ -56,6 +57,8 @@ export function InstitutionOverview() {
                     </InfoField>
                 </div>
             </Card>
+
+            <WalletMismatchCard profile={profile} />
 
             {!profile.address && (
                 <WalletPromptCard message="Connect your wallet to issue credentials on the blockchain — use the “Connect Wallet” button in the sidebar." />

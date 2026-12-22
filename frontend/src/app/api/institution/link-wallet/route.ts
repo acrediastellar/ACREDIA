@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const { walletAddress } = await request.json();
+        const { walletAddress, replace } = await request.json();
         const normalizedWallet =
             typeof walletAddress === 'string' ? walletAddress.trim() : '';
 
@@ -101,6 +101,20 @@ export async function POST(request: NextRequest) {
                 walletAddress: institution.wallet_address,
                 changed: false,
             });
+        }
+
+        // Replacing the wallet revokes the institution's verification until
+        // Acredia authorizes the new one, so it must be asked for. Merely
+        // connecting another wallet must never do it.
+        if (institution.wallet_address && replace !== true) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'wallet_already_linked',
+                    error: 'Your institution already uses a different wallet. Confirm the change to replace it.',
+                },
+                { status: 409 },
+            );
         }
 
         const { data: updatedInstitution, error: updateError } = await supabase
