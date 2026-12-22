@@ -1,0 +1,290 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+    
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  lint-and-test:
+    name: Frontend Lint, Tests & Coverage
+    needs: secret-scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      # Blocks on critical advisories in the production dependency tree.
+      # Tighten to --audit-level=high once the wallet-kit chain is patched
+      # upstream (see "Known transitive advisories" in SECURITY.md).
+      - name: Audit Production Dependencies
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run Vitest Unit Tests with Coverage
+        run: npm run test -- --coverage
+
+      - name: Enforce Minimum Coverage
+        run: |
+          node -e "const fs=require('fs'); const path='coverage/coverage-summary.json'; if(!fs.existsSync(path)){console.error('Coverage summary missing'); process.exit(1);} const summary=JSON.parse(fs.readFileSync(path,'utf8')); const lines=summary.total.lines.pct; const statements=summary.total.statements.pct; const branches=summary.total.branches.pct; const functions=summary.total.functions.pct; console.log('Coverage summary:', { lines, statements, branches, functions }); const threshold=55; if(lines < threshold || statements < threshold || branches < threshold || functions < threshold){ console.error('Coverage below minimum threshold of 55%'); process.exit(1);}"
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+          if-no-files-found: warn
+
+  rls-tests:
+    name: Database RLS Tests
+    needs: secret-scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    # Real Postgres for tests/rls/. Keep the image digest in sync with
+    # POSTGRES_IMAGE in frontend/tests/rls/globalSetup.ts.
+    services:
+      postgres:
+        image: postgres:16@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run RLS Tests Against Postgres
+        run: npm run test:rls
+        env:
+          RLS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+
+  build:
+    name: Frontend Build
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+    # Job-level, so `next start` in the Lighthouse step runs with the
+    # configuration the build was made with.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: "https://placeholder.supabase.co"
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "placeholder"
+      SUPABASE_SERVICE_ROLE_KEY: "placeholder-service-role-key"
+      NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT: "CARWFW27MJ3OJADAUAHI3TDFHIL62YMLVEKTUTMSNXOMH7JJTNZKC3DK"
+      NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT: "CARWFW27MJ3OJADAUAHI3TDFHIL62YMLVEKTUTMSNXOMH7JJTNZKC3DK"
+      NEXT_PUBLIC_CHAIN_ID: "testnet"
+      NEXT_PUBLIC_NETWORK_NAME: "testnet"
+      NEXT_PUBLIC_HORIZON_URL: "https://horizon-testnet.stellar.org"
+      NEXT_PUBLIC_SOROBAN_RPC_URL: "https://soroban-testnet.stellar.org"
+      NEXT_PUBLIC_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015"
+      NEXT_PUBLIC_ENABLE_DEBUG_LOGS: "false"
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Next.js Build
+        run: npm run build
+
+      - name: Check production server excludes the test session cookie
+        run: node --import tsx scripts/check-e2e-server-build.ts
+
+      # A prerendered page has no CSP nonce, so its scripts are blocked in
+      # production; only the production build shows it (ADR 0007).
+      - name: Check every page renders per request (CSP nonce)
+        run: node scripts/check-dynamic-pages.mjs
+
+      # Initial client JS per page, gzipped, against its group's budget
+      # (review §4.1). Code loaded on demand is not counted.
+      - name: Check bundle budgets
+        run: node scripts/check-bundle-budget.mjs
+
+      # Mobile Lighthouse, median of 3 runs, on /, /verify, /auth/login and a
+      # share page (review §6.7). Thresholds are in lighthouserc.json. Pinned,
+      # and run with npx rather than installed: it is 160 MB of packages that
+      # no other job needs.
+      - name: Lighthouse CI
+        run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.json
+
+      - name: Upload Lighthouse reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lighthouse-reports
+          path: frontend/.lighthouseci-reports/
+          retention-days: 14
+
+  browser-e2e:
+    name: Browser E2E & A11y
+    needs: build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E and A11y
+        run: npm run test:browser
+
+      - name: Upload Playwright Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          if-no-files-found: ignore
+
+  smart-contracts:
+    name: Soroban Contract Checks
+    needs: secret-scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./contracts
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Rust Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustup target add wasm32v1-none
+
+      - name: Cache Cargo Dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            contracts/target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('contracts/Cargo.toml', 'contracts/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Check Formatting
+        run: cargo fmt -- --check
+
+      - name: Compile to optimized WASM
+        run: cargo build --target wasm32v1-none --release
+
+      - name: Run Contract Tests
+        run: cargo test --lib
+
+      - name: Run Clippy Linter
+        run: cargo clippy --target wasm32v1-none
+
+  # Separate from smart-contracts so a new advisory fails this job only and
+  # the WASM build and contract tests still run (#379).
+  contract-audit:
+    name: Soroban Dependency Audit
+    needs: secret-scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./contracts
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install cargo-audit and cargo-deny
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        with:
+          tool: cargo-audit,cargo-deny
+
+      - name: Security Audit (cargo-audit)
+        run: cargo audit
+
+      - name: Supply Chain & Policy Checks (cargo-deny)
+        run: cargo deny check
