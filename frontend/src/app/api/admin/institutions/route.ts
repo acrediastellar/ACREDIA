@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { generateAccountSetupLink } from '@/lib/accountSetupLink';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
@@ -405,7 +406,6 @@ export async function POST(request: NextRequest) {
                 email: normalizedEmail,
                 poc_name: pocName,
                 wallet_address: walletAddress,
-                auth_user_id: authUserId,
                 status: 'pending',
                 verified: false,
                 country: country || null,
@@ -465,11 +465,7 @@ export async function POST(request: NextRequest) {
         const redirectTo = `${origin}/auth/accept-invite?next=/dashboard`;
 
         const { data: linkData, error: linkGenerationError } =
-            await supabase.auth.admin.generateLink({
-                type: 'invite',
-                email: normalizedEmail,
-                options: { redirectTo },
-            });
+            await generateAccountSetupLink(supabase, normalizedEmail, redirectTo);
 
         const inviteLink = linkData?.properties?.action_link ?? null;
 

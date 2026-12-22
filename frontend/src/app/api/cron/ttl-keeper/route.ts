@@ -3,6 +3,7 @@ import { Account, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, scV
 import { getServiceRoleClient } from '@/lib/serverAuth';
 import { authorizeCronRequest } from '@/lib/cronAuth';
 import { captureException, structuredLog, recordMetric } from '@/lib/debug';
+import { allowHttpRpc } from '@/lib/rpcTransport';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { planCredentialSweep } from '@/lib/ttlKeeper';
 
@@ -110,7 +111,9 @@ export async function GET(request: NextRequest) {
         const signer = Keypair.fromSecret(secret);
         if (signer.publicKey() !== address) throw new Error('TTL keeper public and secret keys disagree');
         const contractId = runtimeConfig.contracts.CREDENTIAL_NFT;
-        const server = new rpc.Server(runtimeConfig.stellar.sorobanRpcUrl);
+        const server = new rpc.Server(runtimeConfig.stellar.sorobanRpcUrl, {
+            allowHttp: allowHttpRpc(runtimeConfig.stellar.sorobanRpcUrl),
+        });
         const keeperBalanceXlm = await getBalance(address);
         const lowBalance = keeperBalanceXlm < KEEPER_MIN_BALANCE_XLM;
         const supabase = lockClient;

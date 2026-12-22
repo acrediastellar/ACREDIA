@@ -137,6 +137,22 @@ describe('institution link wallet route', () => {
         expect(mockUpdate).not.toHaveBeenCalled();
     });
 
+    it('never replaces a linked wallet unless the change is confirmed', async () => {
+        mockMaybeSingle.mockResolvedValue({
+            data: { id: 'institution-1', wallet_address: Keypair.random().publicKey() },
+            error: null,
+        });
+
+        const refused = await POST(request({ walletAddress }));
+        expect(refused.status).toBe(409);
+        expect((await refused.json()).code).toBe('wallet_already_linked');
+        expect(mockUpdate).not.toHaveBeenCalled();
+
+        const confirmed = await POST(request({ walletAddress, replace: true }));
+        expect(confirmed.status).toBe(200);
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+    });
+
     it('rejects invalid Stellar wallet addresses', async () => {
         const response = await POST(request({ walletAddress: 'not-a-stellar-key' }));
         const payload = await response.json();

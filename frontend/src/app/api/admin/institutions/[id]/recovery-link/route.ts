@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { generateAccountSetupLink } from '@/lib/accountSetupLink';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -123,13 +124,11 @@ export async function POST(
                 : `${origin}/auth/reset-password?next=/dashboard`;
 
         // 3. Generate single-use link via Supabase Auth Admin API
-        const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
-            type: linkType,
-            email: institution.email,
-            options: {
-                redirectTo,
-            },
-        });
+        const { data: linkData, error: linkError } = await generateAccountSetupLink(
+            supabase,
+            institution.email,
+            redirectTo,
+        );
 
         if (linkError || !linkData?.properties?.action_link) {
             structuredLog('ERROR', 'Supabase link generation failed', requestId, {

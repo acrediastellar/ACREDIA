@@ -12,6 +12,8 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 /.lighthouseci/
 /.lighthouseci-reports/
 
@@ -44,3 +46,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Supabase CLI local state
+/supabase/.temp/
+/supabase/.branches/

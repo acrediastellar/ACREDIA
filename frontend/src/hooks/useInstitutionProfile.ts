@@ -12,6 +12,7 @@ import { resolveInstitutionIdForUser } from '@/lib/institutionMembership';
 export interface InstitutionProfile {
     /** Empty until the institution row has been loaded or created. */
     institutionId: string;
+    /** The institution's own name, never the signed-in member's: it is written into every credential. */
     institutionName: string;
     /** The connected wallet, which is what issuance signs with. */
     institutionWallet: string;
@@ -23,6 +24,13 @@ export interface InstitutionProfile {
     address: string | null;
     loading: boolean;
     linkingWallet: boolean;
+    /** The connected wallet is not the one the institution issues with. */
+    walletMismatch: boolean;
+    /**
+     * Makes the connected wallet the institution's own. Issuing stops until
+     * Acredia authorizes it, so call this only after the user confirms.
+     */
+    replaceWallet: () => Promise<void>;
     /**
      * True when the signed-in user has an institution role but no institution
      * record. Since Issue #239 this is a provisioning error to surface, not a
@@ -32,8 +40,9 @@ export interface InstitutionProfile {
 }
 
 /**
- * Loads the signed-in user's institution row and keeps the connected wallet
- * linked to it.
+ * Loads the signed-in user's institution row, and links the connected wallet
+ * to it if it has none yet. A different wallet never replaces a linked one
+ * here; see `replaceWallet`.
  *
  * Never creates the row: institutions are provisioned by an Acredia admin
  * (Issue #239), so a user with no institution is reported through `unlinked`
@@ -47,6 +56,7 @@ export function useInstitutionProfile(): InstitutionProfile {
     const { address } = useStellarAccount();
 
     const [institutionId, setInstitutionId] = useState('');
+    const [institutionName, setInstitutionName] = useState('Institution');
     const [institutionWalletAddress, setInstitutionWalletAddress] = useState<string | null>(null);
     const [institutionStatus, setInstitutionStatus] = useState<string>('pending');
     const [loadingInstitution, setLoadingInstitution] = useState(true);
@@ -74,7 +84,7 @@ export function useInstitutionProfile(): InstitutionProfile {
                 const { data, error } = institutionId
                     ? await supabase
                           .from('institutions')
-                          .select('id, wallet_address, status')
+                          .select('id, name, wallet_address, status')
                           .eq('id', institutionId)
                           .maybeSingle()
                     : { data: null, error: null };
@@ -87,6 +97,7 @@ export function useInstitutionProfile(): InstitutionProfile {
 
                 if (data) {
                     setInstitutionId(data.id);
+                    setInstitutionName(data.name || 'Institution');
                     setInstitutionWalletAddress(data.wallet_address ?? null);
                     setInstitutionStatus(data.status || 'pending');
                     debugLog('Institution profile loaded for dashboard.');
@@ -116,7 +127,7 @@ export function useInstitutionProfile(): InstitutionProfile {
                 return;
             }
 
-            if (institutionWalletAddress?.toLowerCase() === address.toLowerCase()) {
+            if (institutionWalletAddress) {
                 return;
             }
 
@@ -157,15 +168,40 @@ export function useInstitutionProfile(): InstitutionProfile {
         linkConnectedWallet();
     }, [address, institutionId, institutionWalletAddress, user?.id, userRole]);
 
+    const replaceWallet = async () => {
+        if (!address) return;
+        setLinkingInstitutionWallet(true);
+        try {
+            const payload = await api.post<{ success: true; walletAddress?: string | null; changed?: boolean }>(
+                '/api/institution/link-wallet',
+                { walletAddress: address, replace: true },
+            );
+            setInstitutionWalletAddress(payload.walletAddress ?? address);
+            if (payload.changed) {
+                setInstitutionStatus('pending');
+                toast.success('Institution wallet changed. Acredia must authorize it before you can issue.');
+            }
+        } catch (error) {
+            captureException(error, { context: 'replaceInstitutionWallet' });
+            toast.error('Failed to change your institution wallet');
+        } finally {
+            setLinkingInstitutionWallet(false);
+        }
+    };
+
     return {
         institutionId,
-        institutionName: user?.user_metadata?.name || 'Institution',
+        institutionName,
         institutionWallet: address || '',
         status: institutionStatus,
         linkedWalletAddress: institutionWalletAddress,
         address,
         loading: loadingInstitution,
         linkingWallet: linkingInstitutionWallet,
+        walletMismatch: Boolean(
+            address && institutionWalletAddress && address.toLowerCase() !== institutionWalletAddress.toLowerCase(),
+        ),
+        replaceWallet,
         unlinked,
     };
 }
