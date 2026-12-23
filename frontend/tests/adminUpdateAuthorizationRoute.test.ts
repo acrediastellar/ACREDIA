@@ -9,7 +9,6 @@ const {
     mockUpdate,
     mockEqAfterUpdate,
     mockAuditInsert,
-    mockIsAuthorized,
 } = vi.hoisted(() => ({
     mockGetServiceRoleClient: vi.fn(),
     mockRequireAdminRequest: vi.fn(),
@@ -18,7 +17,6 @@ const {
     mockUpdate: vi.fn(),
     mockEqAfterUpdate: vi.fn(),
     mockAuditInsert: vi.fn(),
-    mockIsAuthorized: vi.fn(),
 }));
 
 vi.mock('../src/lib/serverAuth', () => ({
@@ -28,10 +26,7 @@ vi.mock('../src/lib/serverAuth', () => ({
 
 vi.mock('../src/lib/adminAuthorizationVerification', () => ({
     verifyAdminAuthorizationTransaction: mockVerifyAdminAuthorizationTransaction,
-    isValidIssuerWallet: (value: unknown) => typeof value === 'string' && value.startsWith('G'),
 }));
-
-vi.mock('../src/lib/contractReads', () => ({ isAuthorizedIssuerOnChain: mockIsAuthorized }));
 
 import { POST } from '../src/app/api/admin/update-authorization/route';
 
@@ -148,24 +143,17 @@ describe('admin update authorization route', () => {
     });
 
     it('brings the record up to date for a wallet the contract already authorizes', async () => {
-        mockIsAuthorized.mockResolvedValue(true);
+        mockVerifyAdminAuthorizationTransaction.mockResolvedValue({
+            ok: true,
+            walletAddress: 'GVERIFIEDWALLET',
+            transactionHash: null,
+            contractId: 'CCONTRACT',
+        });
 
         const response = await POST(request({ walletAddress: 'GVERIFIEDWALLET' }));
 
         expect(response.status).toBe(200);
         // No transaction happened, so none is recorded over an earlier one.
         expect(mockUpdate).toHaveBeenCalledWith({ verified: true, status: 'verified' });
-    });
-
-    it.each([
-        ['the contract does not authorize the wallet', async () => false, 422],
-        ['the network cannot be asked', async () => { throw new Error('down'); }, 503],
-    ])('without a transaction, changes nothing when %s', async (_name, answer, status) => {
-        mockIsAuthorized.mockImplementation(answer);
-
-        const response = await POST(request({ walletAddress: 'GVERIFIEDWALLET' }));
-
-        expect(response.status).toBe(status);
-        expect(mockUpdate).not.toHaveBeenCalled();
     });
 });

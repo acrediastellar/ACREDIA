@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
-import { isValidIssuerWallet, verifyAdminAuthorizationTransaction } from '@/lib/adminAuthorizationVerification';
+import { verifyAdminAuthorizationTransaction } from '@/lib/adminAuthorizationVerification';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { resolveInstitutionOwnerId } from '@/lib/institutionMembership';
 import { recordAdminAction } from '@/lib/adminAudit';
-import { isAuthorizedIssuerOnChain } from '@/lib/contractReads';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,36 +13,6 @@ const ADMIN_UPDATE_AUTHORIZATION_RATE_LIMIT = {
     maxRequests: 60,
     prefix: 'admin-update-authorization',
 } as const;
-
-async function verifyCurrentAuthorization(walletInput: unknown) {
-    if (!isValidIssuerWallet(walletInput)) {
-        return {
-            ok: false as const,
-            code: 'invalid-wallet',
-            message: 'Wallet address must be a valid Stellar public key.',
-            status: 400,
-        };
-    }
-    const walletAddress = walletInput.trim();
-    try {
-        if (await isAuthorizedIssuerOnChain(walletAddress)) {
-            return { ok: true as const, walletAddress, transactionHash: null };
-        }
-    } catch {
-        return {
-            ok: false as const,
-            code: 'rpc-unavailable',
-            message: 'Could not reach the Stellar network. Try again.',
-            status: 503,
-        };
-    }
-    return {
-        ok: false as const,
-        code: 'not-authorized',
-        message: 'The contract does not authorize this wallet.',
-        status: 422,
-    };
-}
 
 export async function POST(request: NextRequest) {
     const requestId = request.headers.get('x-request-id') || 'unknown';
@@ -65,18 +34,10 @@ export async function POST(request: NextRequest) {
 
         const { walletAddress, transactionHash } = await request.json();
 
-        if (!walletAddress) {
-            return NextResponse.json(
-                { success: false, error: 'Wallet address is required' },
-                { status: 400 },
-            );
-        }
-
-        // Authorizing an already authorized wallet emits no event, so there is
-        // no transaction to prove. The contract's current state is the proof.
-        const verification = transactionHash
-            ? await verifyAdminAuthorizationTransaction(walletAddress, transactionHash)
-            : await verifyCurrentAuthorization(walletAddress);
+        const verification = await verifyAdminAuthorizationTransaction(
+            walletAddress,
+            transactionHash,
+        );
         if (!verification.ok) {
             return NextResponse.json(
                 {

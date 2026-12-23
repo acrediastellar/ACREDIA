@@ -126,6 +126,39 @@ describe('admin authorization transaction verification', () => {
         expect(server.getTransaction).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['authorizes the wallet', async () => true, { ok: true, transactionHash: null }],
+        ['does not authorize it', async () => false, { ok: false, code: 'not-authorized' }],
+        [
+            'cannot be asked',
+            async () => {
+                throw new Error('down');
+            },
+            { ok: false, code: 'rpc-unavailable' },
+        ],
+    ])('without a transaction, relies on the contract, which %s', async (_name, answer, expected) => {
+        const server = fakeServer(null);
+
+        const result = await verifyAdminAuthorizationTransaction(walletAddress, null, {
+            contractId,
+            server,
+            isAuthorizedIssuerOnChain: vi.fn(answer),
+        });
+
+        expect(result).toMatchObject(expected);
+        expect(server.getTransaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses an old transaction once the wallet has been revoked', async () => {
+        const result = await verifyAdminAuthorizationTransaction(walletAddress, transactionHash, {
+            contractId,
+            server: fakeServer(successTransaction()),
+            isAuthorizedIssuerOnChain: vi.fn(async () => false),
+        });
+
+        expect(result).toMatchObject({ ok: false, code: 'not-authorized' });
+    });
+
     it('rejects invalid transaction hash formats before fetching Stellar RPC', async () => {
         const server = fakeServer(successTransaction());
 
