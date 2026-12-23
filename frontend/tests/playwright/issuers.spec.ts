@@ -50,7 +50,7 @@ test('lists verified issuers and filters them by name or wallet', async ({ page 
     await expect(page.getByText('No verified issuers matching "nobody".')).toBeVisible();
 
     // The server-rendered guidance stays below the list.
-    await expect(page.getByText('How to cross-check on-chain')).toBeVisible();
+    await expect(page.getByText('How to check an issuer yourself')).toBeVisible();
 });
 
 test('offers a retry when the registry cannot be loaded', async ({ page }) => {

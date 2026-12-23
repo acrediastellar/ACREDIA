@@ -1,14 +1,10 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { pageMetadata } from '@/lib/pageMetadata';
 
+// Not for search engines, so no canonical URL or social card of its own.
 export const metadata: Metadata = {
-    ...pageMetadata({
-        title: 'Accept your invitation',
-        description: 'Set up your Acredia account from an invitation.',
-        path: '/auth/accept-invite',
-        card: 'site',
-    }),
+    title: 'Accept your invitation',
+    description: 'Set up your Acredia account from an invitation.',
     robots: { index: false },
 };
 

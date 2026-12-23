@@ -1,14 +1,10 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { pageMetadata } from '@/lib/pageMetadata';
 
+// Not for search engines, so no canonical URL or social card of its own.
 export const metadata: Metadata = {
-    ...pageMetadata({
-        title: 'Create a new password',
-        description: 'Choose a new Acredia password.',
-        path: '/auth/reset-password',
-        card: 'site',
-    }),
+    title: 'Create a new password',
+    description: 'Choose a new Acredia password.',
     robots: { index: false },
 };
 

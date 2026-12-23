@@ -25,8 +25,8 @@ test.describe('institution team and continuity', () => {
 
         await banner.getByRole('link', { name: 'Add a member' }).click();
         await expect(page).toHaveURL(/\/dashboard\/team$/);
-        await expect(page.getByRole('heading', { name: 'Continuity' })).toBeVisible();
-        await expect(page.getByText('Single point of contact')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Backup cover' })).toBeVisible();
+        await expect(page.getByText('One issuer', { exact: true })).toBeVisible();
     });
 
     test('lets an owner invite a colleague without an Acredia admin', async ({ page }) => {

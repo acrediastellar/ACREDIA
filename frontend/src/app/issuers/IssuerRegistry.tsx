@@ -20,7 +20,7 @@ function IssuerCard({ issuer }: { issuer: PublicIssuer }) {
         : null;
     // In UTC: the server renders this too, and a date formatted in the
     // server's time zone and again in the viewer's can differ by a day.
-    const verifiedDate = new Date(issuer.verified_at).toLocaleDateString('en-GB', {
+    const verifiedDate = new Date(issuer.verified_at).toLocaleDateString('en-US', {
         timeZone: 'UTC',
         day: 'numeric',
         month: 'short',

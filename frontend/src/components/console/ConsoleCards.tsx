@@ -50,20 +50,35 @@ export function WalletPromptCard({ message }: { message: string }) {
     );
 }
 
+const NOT_ISSUING_NOTICES: Record<string, { title: string; message: string }> = {
+    suspended: {
+        title: 'Issuing is suspended',
+        message:
+            'Acredia has suspended your institution, so it cannot issue or revoke credentials. Credentials you already issued stay valid. Contact Acredia to resolve this.',
+    },
+    rejected: {
+        title: 'Your institution was not approved',
+        message: 'It cannot issue credentials. Contact Acredia if you think this is a mistake.',
+    },
+};
+
+const WAITING_NOTICE = {
+    title: 'Waiting for approval',
+    message:
+        'You can issue credentials once Acredia has approved your institution and authorized its wallet.',
+};
+
 /**
- * Shown instead of the issuance UI until an administrator has approved the
- * institution and authorized it on-chain.
+ * Says why an institution cannot issue: on the overview, and instead of the
+ * issuance UI, until an administrator has approved it and authorized its wallet.
  */
 export function VerificationRequiredCard({ status }: { status: string }) {
+    const { title, message } = NOT_ISSUING_NOTICES[status] ?? WAITING_NOTICE;
     return (
         <Card className="border-warning/25 bg-warning/8 p-8 text-center">
             <Shield className="mx-auto mb-4 h-12 w-12 text-warning" />
-            <h3 className="text-lg font-bold text-foreground">{status === 'suspended' ? 'Issuing is suspended' : 'Waiting for approval'}</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                {status === 'suspended'
-                    ? 'Acredia has suspended your institution, so it cannot issue or revoke credentials. Credentials you already issued stay valid. Contact Acredia to resolve this.'
-                    : 'You can issue credentials once Acredia has approved your institution and authorized its wallet.'}
-            </p>
+            <h2 className="text-lg font-bold text-foreground">{title}</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">{message}</p>
         </Card>
     );
 }

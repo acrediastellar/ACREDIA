@@ -6,6 +6,7 @@ import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
 import {
     InfoField,
     InstitutionUnavailableCard,
+    VerificationRequiredCard,
     WalletPromptCard,
     WalletStatus,
 } from '@/components/console/ConsoleCards';
@@ -54,6 +55,10 @@ export function InstitutionOverview() {
                     </InfoField>
                 </div>
             </Card>
+
+            {profile.status !== 'verified' && (
+                <VerificationRequiredCard status={profile.status} />
+            )}
 
             <WalletMismatchCard profile={profile} />
 

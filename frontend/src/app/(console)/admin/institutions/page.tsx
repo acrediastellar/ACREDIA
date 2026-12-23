@@ -102,11 +102,11 @@ function ContinuityRiskPanel({ institutions }: { institutions: AdminInstitutionS
                 <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
                 <div>
                     <h2 id="continuity-risk-heading" className="text-base font-semibold text-foreground">
-                        Continuity risk ({atRisk.length})
+                        Needs backup cover ({atRisk.length})
                     </h2>
                     <p className="text-sm text-muted-foreground">
-                        Institutions where one person being locked out or leaving stops issuance. Owners
-                        can fix this themselves from their Team page; nudge them before it matters.
+                        If one person leaves or is locked out, these institutions cannot issue or manage
+                        their team. Ask an owner to add a second member from their Team page.
                     </p>
                 </div>
             </div>

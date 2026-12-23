@@ -61,7 +61,7 @@ function formatDate(value: string | null): string {
     const date = new Date(value);
     return Number.isNaN(date.getTime())
         ? '—'
-        : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+        : date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function StatusBadge({ member }: { member: InstitutionMemberView }) {

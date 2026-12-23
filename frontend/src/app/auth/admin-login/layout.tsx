@@ -1,14 +1,10 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { pageMetadata } from '@/lib/pageMetadata';
 
+// Not for search engines, so no canonical URL or social card of its own.
 export const metadata: Metadata = {
-    ...pageMetadata({
-        title: 'Administrator sign-in',
-        description: 'Sign in to the Acredia administrator console.',
-        path: '/auth/admin-login',
-        card: 'site',
-    }),
+    title: 'Administrator sign-in',
+    description: 'Sign in to the Acredia administrator console.',
     robots: { index: false },
 };
 

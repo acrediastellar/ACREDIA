@@ -48,7 +48,7 @@ describe('/issuers page', () => {
         process.env.TZ = 'Asia/Kolkata';
         try {
             loadVerifiedIssuersForPage.mockResolvedValue([issuer('inst-1', 'Acredia Academy')]);
-            expect(await render()).toContain('Verified on 1 Oct 2026');
+            expect(await render()).toContain('Verified on Oct 1, 2026');
         } finally {
             if (timeZone === undefined) delete process.env.TZ;
             else process.env.TZ = timeZone;

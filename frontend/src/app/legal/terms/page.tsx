@@ -166,7 +166,8 @@ export default function TermsOfServicePage() {
                     <section aria-labelledby="termination">
                         <h2 id="termination" className="text-2xl font-semibold">11. Termination</h2>
                         <p className="mt-4 leading-7 text-muted-foreground">
-                            You may delete your account at any time via Dashboard → Settings → Delete my account.
+                            Students may delete their account at any time via Dashboard → Settings → Delete my
+                            account. Institution staff can ask us to remove theirs by email.
                             Acredia reserves the right to suspend or terminate accounts that violate these
                             Terms. On-chain data cannot be removed upon termination (see §5).
                         </p>

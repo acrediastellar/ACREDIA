@@ -178,7 +178,7 @@ export function ApiKeysManager() {
                                     <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
                                         <code className="font-mono">{apiKey.key_prefix}</code>
                                         <span>•</span>
-                                        <span>Created {new Date(apiKey.created_at).toLocaleDateString()}</span>
+                                        <span>Created {new Date(apiKey.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                                     </div>
                                 </div>
                                 {!apiKey.revoked && (

@@ -41,7 +41,7 @@ export const AT_RISK_LEVELS: ReadonlySet<ContinuityLevel> = new Set(['no_issuers
 /** Short labels, shared by the institution and admin consoles so both say the same thing. */
 export const CONTINUITY_LABELS: Record<ContinuityLevel, string> = {
     no_issuers: 'No one can issue',
-    single_issuer: 'Single point of contact',
+    single_issuer: 'One issuer',
     single_owner: 'One owner',
     healthy: 'Covered',
 };
