@@ -127,7 +127,7 @@ describe('issueBatchCredentials', () => {
         expect(summary.failed).toBe(1);
         const failedRow = summary.rows.find((r) => r.rowNumber === 1);
         expect(failedRow?.status).toBe('failed');
-        expect(failedRow?.errorMessage).toContain('Please enter student name');
+        expect(failedRow?.errorMessage).toContain('Enter the student’s name');
         // Only the valid row should have reached the contract.
         expect(batchIssueCredentialOnStellar).toHaveBeenCalledTimes(1);
         expect((batchIssueCredentialOnStellar as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(1);

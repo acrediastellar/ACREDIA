@@ -51,7 +51,7 @@ export function ChangePasswordPanel() {
             setConfirm('');
         } catch (error) {
             captureException(error, { context: 'ChangePasswordPanel' });
-            toast.error('An unexpected error occurred. Please try again.');
+            toast.error('Something went wrong. Try again.');
         } finally {
             setSaving(false);
         }
@@ -66,7 +66,7 @@ export function ChangePasswordPanel() {
                 <div>
                     <h2 className="text-lg font-semibold text-foreground">Change password</h2>
                     <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                        Sets a new password for this account immediately — no email required.
+                        The new password works right away.
                     </p>
                 </div>
             </div>

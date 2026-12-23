@@ -27,8 +27,8 @@ export default async function IssuersPage() {
                             </h1>
                             <p className="mt-4 text-lg text-muted-foreground">
                                 Every institution listed here has been vetted by Acredia and
-                                authorised on the Stellar blockchain. Cross-check any issuer's
-                                wallet address against their on-chain authorization record.
+                                authorized on the Stellar blockchain. Check that a credential
+                                really comes from the institution it names.
                             </p>
                         </div>
                     </div>
@@ -40,11 +40,11 @@ export default async function IssuersPage() {
 
                     {/* How to verify note */}
                     <div className="mx-auto mt-12 max-w-2xl rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-                        <p className="font-semibold text-foreground">How to cross-check on-chain</p>
+                        <p className="font-semibold text-foreground">How to check an issuer yourself</p>
                         <ol className="mt-2 list-decimal space-y-1 pl-5 leading-6">
-                            <li>Click the wallet address link to open the issuer's account on Stellar Expert.</li>
-                            <li>Click the on-chain authorization link to view the exact transaction that granted this institution credential-issuance rights.</li>
-                            <li>Compare the wallet address shown here with the <code className="rounded bg-secondary px-1">issuer_wallet_address</code> on any credential's verification page.</li>
+                            <li>Open the wallet address to see the institution’s account on Stellar Expert, a public blockchain explorer.</li>
+                            <li>Open the on-chain authorization to see the transaction that gave it the right to issue.</li>
+                            <li>Compare the wallet address here with the issuer wallet shown when you verify a credential.</li>
                         </ol>
                         <p className="mt-3">
                             To verify a specific credential, visit the{' '}

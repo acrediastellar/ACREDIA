@@ -16,6 +16,7 @@ import {
     User,
     XCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -26,6 +27,7 @@ import { formatUtcDateTime, formatValidThrough, type CredentialStatus } from '@/
 import { shareUrl as buildShareUrl } from '@/lib/sharedCredential';
 import type { SharedCredentialDetails } from '@/lib/sharedCredential';
 import { captureException } from '@/lib/debug';
+import { formatIssueDate } from '@/lib/credentialValidation';
 
 /**
  * A credential as its holder's share link shows it (review §3.11b). Only
@@ -86,7 +88,7 @@ function StatusBadge({ credential }: { credential: PublicCredentialCardData }) {
     }
     return (
         <Badge variant="outline" className="flex items-center gap-1 text-success border-success/30 bg-success/10">
-            <CheckCircle2 className="h-3.5 w-3.5" /> Blockchain Verified
+            <CheckCircle2 className="h-3.5 w-3.5" /> Verified on Stellar
         </Badge>
     );
 }
@@ -165,7 +167,7 @@ export function PublicCredentialCard({ credential }: { credential: PublicCredent
             downloadJsonFile(document, `credential-${credential.tokenId}-verifiable-credential.json`);
         } catch (err) {
             captureException(err, { context: 'PublicCredentialCard_downloadVc' });
-            alert('Failed to build the Verifiable Credential export. Please try again.');
+            toast.error('Could not prepare the download. Try again.');
         } finally {
             setDownloading(false);
         }
@@ -191,10 +193,10 @@ export function PublicCredentialCard({ credential }: { credential: PublicCredent
                 {/* Grid Info */}
                 <div className="grid md:grid-cols-2 gap-6 pt-2">
                     <Field icon={User} label="Awarded to" value={details.studentName} />
-                    <Field icon={Building2} label="Issuing Institution" value={credential.institutionName} />
+                    <Field icon={Building2} label="Issued by" value={credential.institutionName} />
                     {details.major && <Field icon={Award} label="Field of study" value={details.major} />}
                     {details.gpa && <Field icon={Award} label="GPA" value={details.gpa} />}
-                    <Field icon={Calendar} label="Issue Date" value={details.issueDate} />
+                    <Field icon={Calendar} label="Issue date" value={formatIssueDate(details.issueDate)} />
                     <Field
                         icon={Clock}
                         label="Valid through"
@@ -244,12 +246,12 @@ export function PublicCredentialCard({ credential }: { credential: PublicCredent
                 <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
                     <Button asChild variant="default" size="sm">
                         <Link href={`/verify?token=${credential.tokenId}`}>
-                            <Shield className="mr-2 h-4 w-4" /> Verify Credential
+                            <Shield className="mr-2 h-4 w-4" /> Verify credential
                         </Link>
                     </Button>
 
                     <Button onClick={() => setQrOpen(true)} variant="outline" size="sm">
-                        <QrCode className="mr-2 h-4 w-4" /> QR Code
+                        <QrCode className="mr-2 h-4 w-4" /> QR code
                     </Button>
 
                     <Button asChild variant="outline" size="sm">
@@ -259,12 +261,12 @@ export function PublicCredentialCard({ credential }: { credential: PublicCredent
                     </Button>
 
                     <Button onClick={handleCopyLink} variant="secondary" size="sm">
-                        <Share2 className="mr-2 h-4 w-4" /> {copied ? 'Copied Link!' : 'Copy Share Link'}
+                        <Share2 className="mr-2 h-4 w-4" /> {copied ? 'Link copied' : 'Copy share link'}
                     </Button>
 
                     <Button onClick={handleDownloadVc} variant="outline" size="sm" disabled={downloading}>
                         <Download className="mr-2 h-4 w-4" />
-                        {downloading ? 'Preparing...' : 'Download Verifiable Credential (.json)'}
+                        {downloading ? 'Preparing…' : 'Download verifiable credential (.json)'}
                     </Button>
                 </div>
             </Card>

@@ -50,7 +50,11 @@ export function AuditEntryList({ entries }: { entries: AuditListEntry[] }) {
                                 </p>
                             )}
                             <p className="mt-1 text-xs break-words text-muted-foreground">
-                                {entry.actorEmail ? `By ${entry.actorEmail}` : 'Account not recorded'}
+                                {entry.actorEmail
+                                    ? `By ${entry.actorEmail}`
+                                    : entry.action === 'accept_invite'
+                                      ? 'By the invited person'
+                                      : 'Account not recorded'}
                                 {entry.requesterEmail && ` · requested by ${entry.requesterEmail}`}
                                 {hash && (
                                     <>

@@ -226,8 +226,8 @@ const INVITE_TTL_DAYS = 7;
 
 const createInstitutionSchema = z.object({
     name: z.string().trim().min(2, 'Institution name must be at least 2 characters').max(200),
-    pocName: z.string().trim().min(2, 'POC name must be at least 2 characters').max(100),
-    pocEmail: z.string().trim().email('Invalid POC email address').max(254),
+    pocName: z.string().trim().min(2, 'Contact name must be at least 2 characters').max(100),
+    pocEmail: z.string().trim().email('Enter a valid contact email address').max(254),
     walletAddress: z
         .string()
         .trim()
@@ -482,7 +482,7 @@ export async function POST(request: NextRequest) {
                 inviteExpiresAt: inviteExpiresAt.toISOString(),
                 linkValidHours: SETUP_LINK_VALID_HOURS,
                 message: inviteLink
-                    ? 'Institution provisioned. Copy the single-use invite link for the POC.'
+                    ? 'Institution added. Copy the invite link and send it to the contact person.'
                     : 'Institution provisioned, but the invite link could not be generated. Regenerate it from the institution page.',
             },
             { status: 201 },

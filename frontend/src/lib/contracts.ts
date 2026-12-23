@@ -401,6 +401,10 @@ export async function getContractOwner(callerAddress: string): Promise<string> {
 }
 
 /** Reads an issuer's authorization. Read-only, so it takes an address, not a signer. */
+/**
+ * Throws when the contract could not be read: "unknown" must never be shown as
+ * "not authorized", which would send an institution to fix a problem it lacks.
+ */
 export async function isAuthorizedIssuer(
     issuerAddress: string,
     callerAddress: string,
@@ -415,11 +419,13 @@ export async function isAuthorizedIssuer(
                 [new Address(issuerAddress).toScVal()],
                 callerAddress,
             );
-            return result === true;
+            if (typeof result === 'boolean') return result;
         } catch (error) {
             debugWarn('Failed to check issuer authorization.', error);
-            return false;
         }
+        throw new Error(
+            'Could not reach the Stellar network to check issuing rights. Nothing was signed. Try again in a moment.',
+        );
     });
 }
 
@@ -552,9 +558,7 @@ export async function issueCredentialOnStellar(
         const authorized = await isAuthorizedIssuer(issuerAddress, issuerAddress);
         if (!authorized) {
             throw new Error(
-                `Your wallet ("${issuerAddress}") is not authorized to issue credentials.\n\n` +
-                    `The contract admin must authorize your wallet first via:\n` +
-                    `Admin Dashboard -> "Authorize Wallet" -> enter your Stellar address.`,
+                'This wallet is not authorized to issue credentials. Connect the wallet Acredia authorized for your institution, or contact Acredia.',
             );
         }
 
@@ -693,9 +697,7 @@ export async function batchIssueCredentialOnStellar(
         const authorized = await isAuthorizedIssuer(issuerAddress, issuerAddress);
         if (!authorized) {
             throw new Error(
-                `Your wallet ("${issuerAddress}") is not authorized to issue credentials.\n\n` +
-                    `The contract admin must authorize your wallet first via:\n` +
-                    `Admin Dashboard -> "Authorize Wallet" -> enter your Stellar address.`,
+                'This wallet is not authorized to issue credentials. Connect the wallet Acredia authorized for your institution, or contact Acredia.',
             );
         }
 

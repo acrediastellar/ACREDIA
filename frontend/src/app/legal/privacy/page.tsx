@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
     card: 'site',
 });
 
-const LAST_UPDATED = '30 October 2026';
+const LAST_UPDATED = '23 December 2026';
 
 export default function PrivacyPolicyPage() {
     return (
@@ -136,6 +136,11 @@ export default function PrivacyPolicyPage() {
                                 <strong className="text-foreground">Asia-Pacific region</strong>.
                                 Supabase&apos;s Data Processing Addendum, which incorporates the EU
                                 Standard Contractual Clauses, governs this processing (see §5).
+                            </li>
+                            <li>
+                                <strong className="text-foreground">Upstash</strong> — a short-lived cache,
+                                hosted in India. It holds IP addresses for up to an hour, to limit abusive
+                                traffic, and verification results for up to seven days.
                             </li>
                             <li>
                                 <strong className="text-foreground">Stellar Network</strong> — public, permissionless
@@ -295,8 +300,8 @@ export default function PrivacyPolicyPage() {
                     <section aria-labelledby="cookies">
                         <h2 id="cookies" className="text-2xl font-semibold">9. Cookies &amp; analytics</h2>
                         <p className="mt-4 text-muted-foreground leading-7">
-                            Acredia uses only strictly-necessary session cookies required for authentication
-                            (Supabase auth tokens stored in browser localStorage). No third-party analytics
+                            Acredia uses only strictly necessary cookies, which keep you signed in. Your browser
+                            also remembers which wallet app you last connected, in its local storage. No third-party analytics
                             or advertising cookies are currently deployed. If analytics are added in future,
                             this policy will be updated and a consent banner will be displayed.
                         </p>

@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import { format } from 'date-fns';
 import {
     AlertCircle,
     Award,
@@ -17,6 +16,7 @@ import {
     Search,
     Share2,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -31,6 +31,8 @@ import { getExplorerTxUrl } from '@/lib/stellar';
 import { buildStandardsExportDocument, downloadJsonFile } from '@/lib/standardsExport';
 import { debugLog, captureException } from '@/lib/debug';
 import { api, ApiAuthError } from '@/lib/client/apiClient';
+import { formatIssueDate } from '@/lib/credentialValidation';
+import { formatCredentialType } from '@/lib/utils';
 
 interface Credential {
     id: string;
@@ -204,7 +206,7 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         key={search}
-                        placeholder="Search by type, degree, institution..."
+                        placeholder="Search by type, degree or institution"
                         defaultValue={search}
                         onKeyDown={e => {
                             if (e.key === 'Enter')
@@ -338,7 +340,7 @@ function CredentialCard({ credential }: { credential: Credential }) {
             ? shareUrl(window.location.origin, credential.share_token)
             : `${window.location.origin}/verify?token=${credential.token_id}`;
         navigator.clipboard.writeText(link);
-        alert('Share link copied to clipboard!');
+        toast.success('Share link copied');
     };
 
     const handleDownloadVc = async () => {
@@ -355,7 +357,7 @@ function CredentialCard({ credential }: { credential: Credential }) {
             downloadJsonFile(document, `credential-${credential.token_id}-verifiable-credential.json`);
         } catch (err) {
             captureException(err, { context: 'StudentCredentialsList_downloadVc' });
-            alert('Failed to build the Verifiable Credential export. Please try again.');
+            toast.error('Could not prepare the download. Try again.');
         } finally {
             setDownloading(false);
         }
@@ -365,11 +367,11 @@ function CredentialCard({ credential }: { credential: Credential }) {
         <>
             <QRCodeModal open={showQRModal} onClose={() => setShowQRModal(false)} credential={credential} />
             <div className="rounded-xl border border-border p-5 transition-all hover:border-primary/30 hover:shadow-sm">
-                <div className="flex items-start justify-between">
-                    <div className="flex-1 space-y-3">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-3">
                         <div className="flex items-center space-x-3">
                             <Award className="h-5 w-5 text-primary" />
-                            <h3 className="font-semibold text-foreground">{metadata.credentialType || 'Credential'}</h3>
+                            <h3 className="font-semibold text-foreground">{formatCredentialType(metadata.credentialType || 'credential')}</h3>
                             {credential.revoked ? (
                                 <Badge variant="destructive">Revoked</Badge>
                             ) : expired ? (
@@ -407,7 +409,7 @@ function CredentialCard({ credential }: { credential: Credential }) {
                                 <Calendar className="h-4 w-4" />
                                 <span>
                                     {metadata.issueDate
-                                        ? format(new Date(metadata.issueDate), 'MMM d, yyyy')
+                                        ? formatIssueDate(metadata.issueDate)
                                         : 'Unknown date'}
                                 </span>
                             </div>
@@ -417,7 +419,7 @@ function CredentialCard({ credential }: { credential: Credential }) {
                                 Valid through {formatValidThrough(credential.expires_at)} (UTC)
                             </div>
                         )}
-                        <div className="font-mono text-xs text-muted-foreground">Token ID: {credential.token_id || 'Pending...'}</div>
+                        <div className="font-mono text-xs text-muted-foreground">Token ID: {credential.token_id || 'Pending'}</div>
                         {credential.document_sha256 && (
                             <CredentialDocumentCheck
                                 loadUrl={() => getCredentialDocumentUrl(credential.id)}
@@ -427,26 +429,26 @@ function CredentialCard({ credential }: { credential: Credential }) {
                             />
                         )}
                     </div>
-                    <div className="ml-4 flex flex-col space-y-2">
+                    <div className="flex flex-col gap-2 sm:ml-4">
                         <Button onClick={() => setShowQRModal(true)} variant="outline" size="sm">
-                            <QrCode className="mr-1 h-4 w-4" />QR Code
+                            <QrCode className="mr-1 h-4 w-4" />QR code
                         </Button>
                         <Button asChild variant="default" size="sm">
                             <Link href={showcasePath}>
-                                <Share2 className="mr-1 h-4 w-4" />Public Showcase
+                                <Share2 className="mr-1 h-4 w-4" />View public page
                             </Link>
                         </Button>
                         <Button onClick={handleShare} variant="outline" size="sm">
-                            <Share2 className="mr-1 h-4 w-4" />Copy Link
+                            <Share2 className="mr-1 h-4 w-4" />Copy link
                         </Button>
                         <Button onClick={handleDownloadVc} variant="outline" size="sm" disabled={downloading}>
                             <Download className="mr-1 h-4 w-4" />
-                            {downloading ? 'Preparing...' : 'Download VC (.json)'}
+                            {downloading ? 'Preparing…' : 'Download (.json)'}
                         </Button>
                         {blockchainUrl && (
                             <a href={blockchainUrl} target="_blank" rel="noopener noreferrer">
                                 <Button variant="outline" size="sm" className="w-full">
-                                    <ExternalLink className="mr-1 h-4 w-4" />Blockchain
+                                    <ExternalLink className="mr-1 h-4 w-4" />View on Stellar
                                 </Button>
                             </a>
                         )}

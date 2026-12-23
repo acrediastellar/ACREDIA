@@ -98,7 +98,7 @@ function ContinuitySummary({
         no_issuers:
             'Nobody active can issue or revoke credentials. Contact Acredia support to restore access.',
         single_issuer:
-            "Only one person can issue credentials. If they're locked out or leave, issuing and revoking stop until Acredia steps in. Add a second member — ideally as an owner.",
+            "Only one person can issue credentials. If they're locked out or leave, issuing and revoking stop until Acredia steps in. Add a second member, ideally as an owner.",
         single_owner:
             'More than one person can issue, but only one can manage the team. Consider making a second member an owner, so adding or removing people never needs Acredia.',
         healthy: 'At least two people can issue credentials and manage the team. No single absence stops your institution.',
@@ -115,7 +115,7 @@ function ContinuitySummary({
                     )}
                     <div className="text-sm">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-base font-semibold text-foreground">Continuity</h2>
+                            <h2 className="text-base font-semibold text-foreground">Backup cover</h2>
                             <span
                                 className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${continuityBadgeClass(level)}`}
                             >
@@ -129,8 +129,8 @@ function ContinuitySummary({
                             {pendingInvites > 0 && ` · ${pendingInvites} pending ${pendingInvites === 1 ? 'invitation' : 'invitations'} (counted once accepted)`}
                         </p>
                         <p className="mt-2 text-xs text-muted-foreground">
-                            Issuing on-chain also needs your institution&apos;s Stellar wallet. Make sure a
-                            second person can sign with it too — Acredia can neither see nor recover it.
+                            Issuing also needs your institution&apos;s Stellar wallet. Make sure a second person
+                            can sign with it too. Acredia cannot see or recover it.
                         </p>
                     </div>
                 </div>
@@ -396,8 +396,7 @@ export function TeamManager() {
                         <DialogHeader>
                             <DialogTitle>Invite a team member</DialogTitle>
                             <DialogDescription>
-                                We email them a link to set their own password. Nobody else — including you —
-                                ever sees it.
+                                We email them a link to choose their own password. Only they receive it.
                             </DialogDescription>
                         </DialogHeader>
 
@@ -455,7 +454,7 @@ export function TeamManager() {
                                             className="cursor-pointer font-semibold text-foreground"
                                         >
                                             {option.label}
-                                            {option.value === 'owner' ? ' — recommended for continuity' : ''}
+                                            {option.value === 'owner' ? ' (recommended, so you have a backup)' : ''}
                                         </label>
                                         <p
                                             id={`member-role-${option.value}-description`}
@@ -521,8 +520,8 @@ export function TeamManager() {
 
                             {pendingIsLastRisk && continuity.level !== 'healthy' && (
                                 <p className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">
-                                    Your team is already thin. Acredia will refuse this if it would leave nobody
-                                    who can issue or manage the team.
+                                    You have little backup. This is refused if it would leave nobody who can issue
+                                    credentials or manage the team.
                                 </p>
                             )}
 

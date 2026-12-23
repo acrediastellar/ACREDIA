@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Eye, EyeOff, Lock, Mail, Shield, Wallet } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,7 +46,9 @@ export default function AdminLoginPage() {
 
             if (error) {
                 toast.error(
-                    'Login failed: ' + (error instanceof Error ? error.message : String(error)),
+                    error.message === 'Invalid login credentials'
+                        ? 'The email or password is not correct.'
+                        : `Could not sign in: ${error.message}`,
                 );
                 return;
             }
@@ -68,37 +70,24 @@ export default function AdminLoginPage() {
         <AuthShell
             variant="admin"
             title="Admin portal"
-            subtitle="Contract owner access only."
+            subtitle="For Acredia administrators."
             footer={
                 <div className="space-y-2 text-center">
                     <Link
                         href="/auth/admin-setup"
                         className="text-sm font-medium text-primary hover:underline"
                     >
-                        First time? View the admin setup guide
+                        How do I get an administrator account?
                     </Link>
                     <p className="text-sm text-muted-foreground">
                         Not an admin?{' '}
                         <Link href="/auth/login" className="font-semibold text-primary hover:underline">
-                            User sign in
+                            Sign in here
                         </Link>
                     </p>
                 </div>
             }
         >
-            <div className="mb-6 flex items-start gap-3 rounded-xl border border-warning/25 bg-warning/8 p-4">
-                <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
-                <div>
-                    <p className="text-sm font-semibold text-foreground">
-                        Wallet verification required
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        After login, you must connect the contract owner wallet to access admin
-                        features.
-                    </p>
-                </div>
-            </div>
-
             <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="space-y-2">
                     <Label htmlFor="email">Admin email</Label>
@@ -144,11 +133,11 @@ export default function AdminLoginPage() {
 
                 <Button type="submit" size="lg" className="w-full" disabled={loading}>
                     {loading ? (
-                        'Authenticating…'
+                        'Signing in…'
                     ) : (
                         <>
                             <Shield className="h-4 w-4" />
-                            Access admin portal
+                            Sign in
                         </>
                     )}
                 </Button>

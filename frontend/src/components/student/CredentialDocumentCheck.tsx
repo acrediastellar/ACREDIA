@@ -86,8 +86,8 @@ export function CredentialDocumentCheck({
 
             {state.kind === 'checking' && (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Checking the document against the
-                    ledger…
+                    <Loader2 className="h-4 w-4 animate-spin" /> Checking that the document has not
+                    been changed…
                 </p>
             )}
 
@@ -126,7 +126,7 @@ export function CredentialDocumentCheck({
             {state.kind === 'error' && (
                 <div className="space-y-2" role="alert">
                     <p className="text-sm text-muted-foreground">
-                        The document could not be loaded. Please try again.
+                        The document could not be loaded.
                     </p>
                     <Button variant="outline" size="sm" onClick={check}>
                         Try again

@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, Shield, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { ConnectWallet } from '@/components/ui/ConnectWallet';
 
 /** Label / value pair used by the account-information cards. */
 export function InfoField({ label, children }: { label: string; children: ReactNode }) {
@@ -31,13 +32,18 @@ export function WalletStatus({ address, linking }: { address: string | null; lin
 export function WalletPromptCard({ message }: { message: string }) {
     return (
         <Card className="border-warning/25 bg-warning/8 p-6">
-            <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
-                    <Wallet className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                    <h3 className="text-base font-semibold text-foreground">Connect your wallet</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
+                        <Wallet className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                        <h2 className="text-base font-semibold text-foreground">Connect your wallet</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+                    </div>
+                </div>
+                <div className="shrink-0">
+                    <ConnectWallet />
                 </div>
             </div>
         </Card>
@@ -52,11 +58,10 @@ export function VerificationRequiredCard({ status }: { status: string }) {
     return (
         <Card className="border-warning/25 bg-warning/8 p-8 text-center">
             <Shield className="mx-auto mb-4 h-12 w-12 text-warning" />
-            <h3 className="text-lg font-bold text-foreground">Verification Required</h3>
+            <h3 className="text-lg font-bold text-foreground">Waiting for approval</h3>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                Your institution account status is currently <strong>{status}</strong>. You must be
-                approved by an administrator and verified on-chain before you can issue academic
-                credentials.
+                Your institution&apos;s status is <strong>{status}</strong>. You can issue credentials
+                once Acredia has approved your institution and authorized its wallet.
             </p>
         </Card>
     );

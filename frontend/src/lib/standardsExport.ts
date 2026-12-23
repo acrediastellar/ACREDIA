@@ -1,5 +1,6 @@
 import { getContractAddress } from './stellar';
 import { shareUrl } from './sharedCredential';
+import { parseIssueDate } from './credentialValidation';
 import { runtimeConfig } from './runtimeConfig';
 import {
     CREDENTIAL_HASH_ALGORITHM_V1,
@@ -174,7 +175,9 @@ export function getLinkedInShareUrl(credential: {
     tokenId: string;
     certUrl: string;
 }): string {
-    const issueDateObj = credential.issueDate ? new Date(credential.issueDate) : new Date();
+    const issueDateObj = credential.issueDate
+        ? (parseIssueDate(credential.issueDate) ?? new Date(credential.issueDate))
+        : new Date();
     const issueYear = issueDateObj.getFullYear();
     const issueMonth = issueDateObj.getMonth() + 1;
 

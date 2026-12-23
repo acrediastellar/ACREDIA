@@ -9,7 +9,7 @@ function AnalyticsContent() {
     return (
         <InstitutionConsolePage
             title="Analytics"
-            subtitle="Issuance volume and verification activity"
+            subtitle="Credentials issued, and how often they are checked"
         >
             {() => <InstitutionAnalytics />}
         </InstitutionConsolePage>

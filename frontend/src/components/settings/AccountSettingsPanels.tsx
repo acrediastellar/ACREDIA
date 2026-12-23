@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/card';
 import { useAuth } from '@/contexts/AuthContext';
 import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 import { ApiKeysManager } from '@/app/(console)/dashboard/settings/ApiKeysManager';
+import { ChangePasswordPanel } from '@/components/settings/ChangePasswordPanel';
 import { AccountInformationPanel } from '@/components/settings/AccountInformationPanel';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '@/lib/contact';
 
@@ -72,6 +73,9 @@ export function AccountSettingsPanels() {
         <div className="mx-auto max-w-2xl space-y-8">
             <AccountInformationPanel />
 
+            {/* The admin settings page places this panel itself. */}
+            {userRole !== 'admin' && <ChangePasswordPanel />}
+
             {/* API Keys (for institutions) */}
             {user?.user_metadata?.role === 'institution' && <ApiKeysManager />}
 
@@ -120,7 +124,7 @@ export function AccountSettingsPanels() {
                             </h2>
                             <p className="mt-1 text-sm leading-6 text-muted-foreground">
                                 Permanently delete your Acredia account and the personal data held
-                                with it (right to erasure).
+                                with it.
                             </p>
                         </div>
                     </div>
@@ -146,15 +150,15 @@ export function AccountSettingsPanels() {
                                 If you need access again later, your institution can re-invite you.
                             </li>
                             <li>
-                                <strong className="text-foreground">On-chain records</strong> —
-                                cryptographic SHA-256 hashes and token IDs anchored on the Stellar
-                                blockchain are immutable by design and do not contain readable
-                                personal data. They are retained under GDPR Art. 17(3)(b).{' '}
+                                <strong className="text-foreground">Blockchain records</strong> —
+                                the fingerprint, token ID and wallet address of each credential are
+                                on the Stellar blockchain, where nobody can delete them. They do not
+                                contain your name or grades.{' '}
                                 <Link
                                     href="/legal/privacy#on-chain"
                                     className="text-primary underline"
                                 >
-                                    Learn more →
+                                    Learn more
                                 </Link>
                             </li>
                         </ul>
@@ -175,7 +179,7 @@ export function AccountSettingsPanels() {
                             <div className="flex items-start gap-2 text-sm text-destructive">
                                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                                 <span>
-                                    <strong>This action is irreversible.</strong> Your account and
+                                    <strong>This cannot be undone.</strong> Your account and
                                     the personal data held with it will be permanently deleted.
                                 </span>
                             </div>

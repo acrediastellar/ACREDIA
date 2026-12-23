@@ -38,17 +38,14 @@ export function InstitutionOverview() {
         <div className="space-y-6">
             <Card className="p-6">
                 <h2 className="mb-5 text-base font-semibold text-foreground">
-                    Account information
+                    {profile.institutionName || 'Your institution'}
                 </h2>
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-4">
-                    <InfoField label="Email">{user?.email}</InfoField>
-                    <InfoField label="Role">
-                        <span className="capitalize">institution</span>
-                    </InfoField>
-                    <InfoField label="Wallet status">
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+                    <InfoField label="Signed in as">{user?.email}</InfoField>
+                    <InfoField label="Wallet">
                         <WalletStatus address={profile.address} linking={profile.linkingWallet} />
                     </InfoField>
-                    <InfoField label="Verification status">
+                    <InfoField label="Status">
                         <span
                             className={`inline-flex items-center gap-1.5 font-semibold capitalize ${statusToneClass(profile.status)}`}
                         >
@@ -61,7 +58,7 @@ export function InstitutionOverview() {
             <WalletMismatchCard profile={profile} />
 
             {!profile.address && (
-                <WalletPromptCard message="Connect your wallet to issue credentials on the blockchain — use the “Connect Wallet” button in the sidebar." />
+                <WalletPromptCard message="Connect the Stellar wallet your institution issues with. You need it to issue and revoke credentials." />
             )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -69,7 +66,7 @@ export function InstitutionOverview() {
                     href="/dashboard/issue"
                     icon={Upload}
                     title="Issue credential"
-                    description="Upload a document and mint a single credential on-chain."
+                    description="Issue one credential with its document."
                     cta="Issue a credential"
                 />
                 <ConsoleQuickLink
@@ -92,7 +89,7 @@ export function InstitutionOverview() {
                     icon={BarChart2}
                     iconClassName="bg-gold/12 text-gold"
                     title="Analytics"
-                    description="Issuance volume and verification activity over time."
+                    description="Credentials issued and checked over time."
                     cta="Open analytics"
                 />
             </div>

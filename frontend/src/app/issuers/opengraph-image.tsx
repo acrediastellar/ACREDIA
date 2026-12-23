@@ -9,6 +9,6 @@ export default function Image() {
         eyebrow: 'Verified issuers',
         title: 'The institutions that can issue on Acredia.',
         description:
-            'Each one vetted, and authorised on the Stellar blockchain.',
+            'Each one vetted, and authorized on the Stellar blockchain.',
     });
 }

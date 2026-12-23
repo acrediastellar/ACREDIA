@@ -8,8 +8,8 @@ import { NetworkBadge } from '@/components/marketing/NetworkBadge';
 
 const highlights = [
     'Issue tamper-proof credentials in minutes',
-    'Students own their achievements for life',
-    'Anyone can verify authenticity in seconds',
+    'Students share them with a link or QR code',
+    'Anyone can check them in seconds',
 ];
 
 interface AuthShellProps {
@@ -41,17 +41,17 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
 
                     <h2 className="mt-9 max-w-md text-3xl font-bold leading-tight tracking-tight text-white">
                         {variant === 'admin'
-                            ? 'Administrator console access.'
+                            ? 'Administrator access.'
                             : 'Credentials the world can trust.'}
                     </h2>
-                    <ul className="mt-6 space-y-3">
+                    {variant === 'default' && <ul className="mt-6 space-y-3">
                         {highlights.map((item) => (
                             <li key={item} className="flex items-start gap-3">
-                                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-gold-400" />
+                                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[var(--gold-400)]" />
                                 <span className="text-sm text-white/85">{item}</span>
                             </li>
                         ))}
-                    </ul>
+                    </ul>}
                 </div>
 
                 {/* Illustration fills the rest of the panel */}

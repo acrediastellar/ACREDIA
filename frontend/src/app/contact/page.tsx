@@ -29,7 +29,7 @@ const reasons = [
         icon: Building2,
         title: 'For institutions',
         description:
-            'Want to issue verifiable credentials to your graduates? Tell us about your programme and we’ll walk you through onboarding.',
+            'Want to issue verifiable credentials to your graduates? Tell us about your program and we’ll walk you through onboarding.',
     },
     {
         icon: GraduationCap,

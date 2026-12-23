@@ -18,62 +18,62 @@ export default function InstitutionsSolutionPage() {
             eyebrow="For institutions"
             eyebrowIcon={Building2}
             title="Streamline credential"
-            titleHighlight="issuance & management."
-            description="Issue blockchain-secured credentials in minutes. Reduce administrative burden, eliminate fraud, and give your students lifetime ownership of their achievements."
+            titleHighlight="issuance and management."
+            description="Issue credentials that employers can check for themselves. Fewer verification requests for your staff, and no way to pass off an edited copy as genuine."
             primaryCta={{ label: 'Request access', href: '/contact?role=institution' }}
             features={[
                 {
                     icon: Upload,
                     title: 'Fast issuance',
                     description:
-                        'Upload credential details and documents through a clean, guided form.',
+                        'Fill in one form, or import a whole class from a spreadsheet.',
                 },
                 {
                     icon: Zap,
-                    title: 'One-click minting',
+                    title: 'Recorded on Stellar',
                     description:
-                        'Anchor each credential to Stellar with a single, low-cost transaction.',
+                        'You approve each credential, or a batch of up to 20, with one signature from your wallet.',
                 },
                 {
                     icon: Database,
                     title: 'Private document storage',
                     description:
-                        'Credential documents are stored privately, with their fingerprint anchored on-chain.',
+                        'Documents stay in private storage. Only their fingerprint is public.',
                 },
                 {
                     icon: ShieldCheck,
                     title: 'Instant verification',
                     description:
-                        'Every credential you issue is publicly verifiable by a link or QR code.',
+                        'Anyone can check a credential you issued from a link or QR code, without an account.',
                 },
                 {
                     icon: KeyRound,
                     title: 'Access control',
                     description:
-                        'Only authorized issuers can mint under your institution — with a full audit trail.',
+                        'Invite colleagues and choose who can issue and who can only view.',
                 },
                 {
                     icon: RefreshCw,
                     title: 'Revocation',
                     description:
-                        'Revoke a credential when needed; the status is reflected everywhere instantly.',
+                        'Revoke a credential issued by mistake. Verifiers see it within a minute.',
                 },
             ]}
             steps={[
                 {
-                    title: 'Register & get authorized',
+                    title: 'Ask for access',
                     description:
-                        'Create your institution account and get approved as a verified issuer.',
+                        'Contact us. We check your institution, send you an invitation, and give your wallet issuing rights.',
                 },
                 {
-                    title: 'Upload & issue',
+                    title: 'Issue credentials',
                     description:
-                        'Enter credential details, attach documents, and mint to the blockchain.',
+                        'Enter the details, attach the document, and approve it with your wallet.',
                 },
                 {
-                    title: 'Manage & revoke',
+                    title: 'Manage them',
                     description:
-                        'Track everything you’ve issued and revoke credentials from one dashboard.',
+                        'See everything you have issued, and revoke when you need to, from one dashboard.',
                 },
             ]}
             benefits={[
@@ -81,29 +81,29 @@ export default function InstitutionsSolutionPage() {
                     icon: ShieldCheck,
                     title: 'Prevent credential fraud',
                     description:
-                        'Tamper-proof records make forged degrees and transcripts impossible.',
+                        'A forged or edited certificate does not match the public record, so checking it exposes it.',
                 },
                 {
                     icon: TrendingDown,
-                    title: 'Reduce admin overhead',
+                    title: 'Save staff time',
                     description:
-                        'Cut down verification requests and manual paperwork dramatically.',
+                        'Employers check credentials themselves instead of writing to your registrar.',
                 },
                 {
                     icon: Award,
                     title: 'Strengthen your reputation',
                     description:
-                        'Signal innovation and trust with modern, verifiable credentials.',
+                        'Your name appears in the public registry of verified issuers.',
                 },
                 {
                     icon: FileCheck2,
-                    title: 'Auditable by design',
+                    title: 'A clear record',
                     description:
-                        'Every issuance and revocation is logged for clear accountability.',
+                        'Every credential issued or revoked is recorded on the blockchain with its date.',
                 },
             ]}
             ctaTitle="Modernize how you issue credentials"
-            ctaDescription="Get your institution set up and start issuing tamper-proof credentials your graduates will value for life."
+            ctaDescription="Tell us about your institution and we will help you set up and issue your first credential."
         />
     );
 }

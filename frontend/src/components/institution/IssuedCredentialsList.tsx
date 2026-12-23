@@ -38,7 +38,8 @@ import {
     AlertCircle,
     XCircle,
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatIssueDate } from '@/lib/credentialValidation';
+import { formatCredentialType } from '@/lib/utils';
 import { useStellarAccount } from '@/contexts/StellarContext';
 import { toast } from 'sonner';
 
@@ -157,7 +158,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
 
     const handleRevokeConfirm = async () => {
         // Revocation needs a signature, so the signer is the real requirement.
-        if (!signer) { toast.error('Please connect your wallet first'); return; }
+        if (!signer) { toast.error('Connect your wallet first.'); return; }
         if (!credentialToRevoke) { toast.error('No credential selected'); return; }
 
         setIsRevoking(true);
@@ -170,7 +171,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                     setRevokeTxHash(txHash);
                 }
             });
-            toast.success('Credential revoked successfully');
+            toast.success('Credential revoked');
             setRevokeDialogOpen(false);
             setCredentialToRevoke(null);
             setRevokeStage(null);
@@ -206,7 +207,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
         return (
             <Card className="p-6">
                 <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-2xl font-bold text-foreground">Issued Credentials</h2>
+                    <h2 className="text-2xl font-bold text-foreground">Issued credentials</h2>
                     <Skeleton className="h-9 w-24" />
                 </div>
                 
@@ -261,7 +262,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
                         key={search}
-                        placeholder="Search by name, degree, token ID..."
+                        placeholder="Search by name, degree or token ID"
                         defaultValue={search}
                         onKeyDown={e => {
                             if (e.key === 'Enter')
@@ -385,11 +386,10 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
             <Dialog open={revokeDialogOpen} onOpenChange={setRevokeDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Revoke Credential</DialogTitle>
+                        <DialogTitle>Revoke credential</DialogTitle>
                         <DialogDescription>
-                            Are you sure you want to revoke this credential? This action cannot be
-                            undone. The credential will be marked as revoked on the blockchain and
-                            in the database.
+                            Anyone who checks this credential will see that it was revoked. This
+                            cannot be undone.
                         </DialogDescription>
                     </DialogHeader>
                     {credentialToRevoke && (
@@ -402,8 +402,10 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                                 </p>
                                 <p className="text-sm">
                                     <span className="font-medium">Credential:</span>{' '}
-                                    {credentialToRevoke.metadata?.credentialData?.credentialType ||
-                                        'N/A'}
+                                    {formatCredentialType(
+                                        credentialToRevoke.metadata?.credentialData?.credentialType ||
+                                            'credential',
+                                    )}
                                 </p>
                                 <p className="text-sm">
                                     <span className="font-medium">Token ID:</span>{' '}
@@ -414,10 +416,10 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                                 <div className="flex items-start space-x-2">
                                     <AlertCircle className="h-5 w-5 text-warning mt-0.5 flex-shrink-0" />
                                     <div className="text-sm text-foreground">
-                                        <p className="font-medium mb-1">Important:</p>
+                                        <p className="font-medium mb-1">Sign with the issuing wallet</p>
                                         <p>
-                                            You must use the same wallet that issued this
-                                            credential.
+                                            Only the wallet that issued this credential can revoke
+                                            it.
                                         </p>
                                         {address && (
                                             <p className="mt-1 font-mono text-xs break-all">Connected: {address}</p>
@@ -434,7 +436,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                                     {revokeTxHash && (
                                         <div className="flex items-center justify-between text-xs pt-1 border-t border-primary/20">
                                             <span className="font-mono text-muted-foreground">
-                                                Tx: {revokeTxHash.slice(0, 10)}...{revokeTxHash.slice(-8)}
+                                                Transaction: {revokeTxHash.slice(0, 10)}...{revokeTxHash.slice(-8)}
                                             </span>
                                             <a
                                                 href={getExplorerTxUrl(revokeTxHash)}
@@ -442,7 +444,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                                                 rel="noopener noreferrer"
                                                 className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                                             >
-                                                View on Stellar Explorer <ExternalLink className="h-3.5 w-3.5" />
+                                                View on Stellar explorer <ExternalLink className="h-3.5 w-3.5" />
                                             </a>
                                         </div>
                                     )}
@@ -456,9 +458,9 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                         </Button>
                         <Button variant="destructive" onClick={handleRevokeConfirm} disabled={isRevoking}>
                             {isRevoking ? (
-                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Revoking...</>
+                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Revoking…</>
                             ) : (
-                                <><XCircle className="mr-2 h-4 w-4" />Revoke Credential</>
+                                <><XCircle className="mr-2 h-4 w-4" />Revoke credential</>
                             )}
                         </Button>
                     </DialogFooter>
@@ -488,7 +490,7 @@ function CredentialCard({
                 <div className="flex-1 space-y-3">
                     <div className="flex items-center space-x-3">
                         <Award className="h-5 w-5 text-primary" />
-                        <h3 className="font-semibold text-foreground">{metadata.credentialType || 'Credential'}</h3>
+                        <h3 className="font-semibold text-foreground">{formatCredentialType(metadata.credentialType || 'credential')}</h3>
                         {credential.revoked ? (
                             <Badge variant="destructive">Revoked</Badge>
                         ) : expired ? (
@@ -514,7 +516,7 @@ function CredentialCard({
                             <Calendar className="h-4 w-4" />
                             <span>
                                 {metadata.issueDate
-                                    ? format(new Date(metadata.issueDate), 'MMM d, yyyy')
+                                    ? formatIssueDate(metadata.issueDate)
                                     : 'Unknown date'}
                             </span>
                         </div>
@@ -524,7 +526,7 @@ function CredentialCard({
                             Valid through {formatValidThrough(credential.expires_at)} (UTC)
                         </div>
                     )}
-                    <div className="text-xs text-muted-foreground font-mono">Token ID: {credential.token_id || 'Pending...'}</div>
+                    <div className="text-xs text-muted-foreground font-mono">Token ID: {credential.token_id || 'Pending'}</div>
                     {credential.document_sha256 && (
                         <CredentialDocumentCheck
                             loadUrl={() => getCredentialDocumentUrl(credential.id)}

@@ -1,3 +1,5 @@
+import { SiteFooter } from '@/components/marketing/SiteFooter';
+import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 import { Card } from '@/components/ui/card';
 import { Metadata } from 'next';
 import { getSiteUrl } from '@/lib/siteUrl';
@@ -34,7 +36,9 @@ export default function ApiDocsPage() {
     const siteUrl = getSiteUrl();
 
     return (
-        <div className="container mx-auto max-w-4xl py-12 px-4">
+        <div className="flex min-h-dvh flex-col bg-background">
+        <SiteNavbar />
+        <main id="main" className="container mx-auto max-w-4xl flex-1 px-4 py-12">
             <div className="space-y-6">
                 <div>
                     <h1 className="text-3xl font-bold text-foreground">API Documentation</h1>
@@ -152,7 +156,7 @@ export default function ApiDocsPage() {
                                 <li><span className="text-foreground font-medium">Code-hash commitment.</span> A proposal commits to a specific WASM code hash, and execution must present that same hash — so the code that ships is exactly the code that was announced.</li>
                                 <li><span className="text-foreground font-medium">Owner-gated and cancellable.</span> Only the contract owner can propose, cancel, or execute an upgrade, and a pending proposal can be withdrawn (<code className="bg-muted px-1 py-0.5 rounded">cancel_upgrade</code>) before the window elapses.</li>
                             </ul>
-                            <p className="text-xs text-muted-foreground mt-4 italic">The emergency pause circuit-breaker is separate and immediate: it can halt state changes during an incident without waiting on the upgrade timelock, while never allowing code to be replaced without the announced waiting period.</p>
+                            <p className="text-xs text-muted-foreground mt-4 italic">The emergency pause circuit-breaker is separate and immediate: it can stop institutions issuing and revoking during an incident without waiting on the upgrade timelock, while never allowing code to be replaced without the announced waiting period.</p>
                         </Card>
                     </section>
 
@@ -225,6 +229,8 @@ ${WIDGET_THEME_PROPERTIES.map((property) => `  ${property}: ${THEME_PROPERTY_EXA
                     </section>
                 </div>
             </div>
+        </main>
+        <SiteFooter />
         </div>
     );
 }

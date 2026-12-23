@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
     card: 'site',
 });
 
-const LAST_UPDATED = '30 October 2026';
+const LAST_UPDATED = '23 December 2026';
 
 export default function TermsOfServicePage() {
     return (
@@ -166,7 +166,7 @@ export default function TermsOfServicePage() {
                     <section aria-labelledby="termination">
                         <h2 id="termination" className="text-2xl font-semibold">11. Termination</h2>
                         <p className="mt-4 leading-7 text-muted-foreground">
-                            You may delete your account at any time via Dashboard → Settings → Delete Account.
+                            You may delete your account at any time via Dashboard → Settings → Delete my account.
                             Acredia reserves the right to suspend or terminate accounts that violate these
                             Terms. On-chain data cannot be removed upon termination (see §5).
                         </p>

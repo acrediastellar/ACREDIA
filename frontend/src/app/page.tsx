@@ -29,9 +29,9 @@ export const metadata: Metadata = pageMetadata({
 });
 
 const heroStats = [
-    { value: '3–5s', label: 'To verify a credential' },
-    { value: '<$0.01', label: 'Cost per credential' },
-    { value: '100%', label: 'Tamper-proof records' },
+    { value: 'Seconds', label: 'To check a credential' },
+    { value: 'Free', label: 'For anyone to verify' },
+    { value: 'No account', label: 'Needed to verify' },
 ];
 
 const steps = [
@@ -40,21 +40,21 @@ const steps = [
         step: '01',
         title: 'Institutions issue',
         description:
-            'Verified institutions anchor each credential on Stellar, while its document stays private and fingerprinted on-chain.',
+            'A verified institution records each credential’s fingerprint on Stellar. The document itself stays private.',
     },
     {
         icon: GraduationCap,
         step: '02',
         title: 'Students own',
         description:
-            'Graduates keep their credentials for life in a personal, wallet-linked dashboard — and share them anytime.',
+            'Each credential is issued to the graduate’s own wallet. They see it in their dashboard and choose who to share it with.',
     },
     {
         icon: QrCode,
         step: '03',
         title: 'Anyone verifies',
         description:
-            'Employers scan a QR code or open a link to confirm authenticity in seconds — no phone calls, no waiting.',
+            'An employer scans a QR code or opens a link and sees within seconds whether the credential is genuine and still valid.',
     },
 ];
 
@@ -63,37 +63,37 @@ const features = [
         icon: ShieldCheck,
         title: 'Tamper-proof by design',
         description:
-            'Every credential is anchored to the Stellar blockchain. Once issued, it cannot be forged or altered.',
+            'Each credential’s fingerprint is recorded on the Stellar blockchain, so any change to the details is detected.',
     },
     {
         icon: Zap,
         title: 'Instant verification',
         description:
-            'Verify authenticity from a QR code or shareable link in seconds — from anywhere in the world.',
+            'Check a credential from a QR code, a link or its token ID, from anywhere, without an account.',
     },
     {
         icon: Award,
         title: 'Owned by students',
         description:
-            'Credentials belong to the graduate for life, independent of any single institution or portal.',
+            'A credential is issued to the graduate’s wallet. The record stays on the blockchain even if the institution closes.',
     },
     {
         icon: Fingerprint,
-        title: 'Privacy-preserving',
+        title: 'Private by default',
         description:
-            'Verification relies on cryptographic hashes, so sensitive personal data is never exposed publicly.',
+            'Names, grades and documents never go on the blockchain. Only people the graduate gives a share link to can see them.',
     },
     {
         icon: Globe2,
-        title: 'Global & low-cost',
+        title: 'Fast and low-cost',
         description:
-            'Built on Stellar for sub-cent fees and fast settlement, making issuance affordable at any scale.',
+            'Stellar confirms a credential in seconds and costs a fraction of printing and posting a certificate.',
     },
     {
         icon: Lock,
         title: 'Institution controls',
         description:
-            'Authorized issuers manage issuance and revocation with a clear, auditable trail of every action.',
+            'Only institutions Acredia has checked can issue. They can revoke a credential issued by mistake.',
     },
 ];
 
@@ -119,9 +119,9 @@ export default function Home() {
                             </h1>
 
                             <p className="mt-6 text-lg leading-8 text-muted-foreground">
-                                Acredia lets institutions issue blockchain-secured academic
-                                credentials, gives students lifelong ownership, and lets employers
-                                verify authenticity in seconds.
+                                Institutions issue academic credentials recorded on the Stellar
+                                blockchain. Students share them with a link, and employers check
+                                them in seconds.
                             </p>
 
                             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -176,8 +176,8 @@ export default function Home() {
                                 From issuance to verification in three steps
                             </h2>
                             <p className="section-copy mx-auto mt-4 text-center">
-                                A single, trusted flow that connects institutions, students, and the
-                                people who need to verify credentials.
+                                One flow connects institutions, students, and the people who need to
+                                check a credential.
                             </p>
                         </div>
 
@@ -213,8 +213,7 @@ export default function Home() {
                                 Built for trust at every step
                             </h2>
                             <p className="section-copy mx-auto mt-4 text-center">
-                                Everything you need to eliminate credential fraud and make
-                                verification effortless.
+                                What makes a credential on Acredia hard to fake and easy to check.
                             </p>
                         </div>
 
@@ -249,9 +248,9 @@ export default function Home() {
                                 eyebrow: 'For institutions',
                                 title: 'Issue credentials your graduates can rely on',
                                 points: [
-                                    'Mint tamper-proof credentials in a few clicks',
-                                    'Manage authorization and revocation with an audit trail',
-                                    'Reduce verification requests and administrative overhead',
+                                    'Issue one credential, or a whole class from a spreadsheet',
+                                    'Revoke a credential that was issued by mistake',
+                                    'Fewer phone calls and emails asking you to confirm a degree',
                                 ],
                                 href: '/solutions/institutions',
                                 cta: 'Explore for institutions',
@@ -259,11 +258,11 @@ export default function Home() {
                             {
                                 icon: GraduationCap,
                                 eyebrow: 'For students',
-                                title: 'Own and share your achievements for life',
+                                title: 'Keep and share what you have earned',
                                 points: [
-                                    'Keep every credential in one secure dashboard',
-                                    'Share a verifiable link or QR code instantly',
-                                    'No dependence on a single institution or portal',
+                                    'See all your credentials in one dashboard',
+                                    'Share a link or QR code that anyone can check',
+                                    'Prove a credential even if the institution closes',
                                 ],
                                 href: '/solutions/students',
                                 cta: 'Explore for students',
@@ -309,11 +308,11 @@ export default function Home() {
                         <div className="reveal relative overflow-hidden rounded-3xl bg-brand-mesh px-6 py-16 text-center sm:px-12">
                             <div className="relative mx-auto max-w-2xl">
                                 <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                                    Ready to make credentials fraud-proof?
+                                    Ready to issue credentials people can trust?
                                 </h2>
                                 <p className="mx-auto mt-4 max-w-xl text-lg text-white/75">
-                                    Join Acredia and start issuing or verifying blockchain-secured
-                                    academic credentials today.
+                                    Ask us for access for your institution. Verifying a credential is
+                                    free and needs no account.
                                 </p>
                                 <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
                                     <Button asChild size="xl" variant="gold">
