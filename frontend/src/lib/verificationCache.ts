@@ -10,13 +10,14 @@
  * the route re-evaluates it against the clock on every request.
  *
  * The cache is backed by the same Upstash Redis instance used for rate
- * limiting (pure REST — no new npm dependency). If Upstash is not configured
- * or is temporarily unreachable every function returns `null`, which callers
- * treat as a cache miss and fall back to a live chain read.
+ * limiting (see redis.ts). If Upstash is not configured or is temporarily
+ * unreachable every function returns `null`, which callers treat as a cache
+ * miss and fall back to a live chain read.
  */
 
 import { captureException, recordMetric } from './debug';
 import type { OnChainCredential } from './contractReads';
+import { getRedis } from './redis';
 
 // ---------------------------------------------------------------------------
 // TTLs
@@ -35,51 +36,33 @@ export const REVOCATION_TTL_SECONDS = 45;
 export const LAST_KNOWN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
 // ---------------------------------------------------------------------------
-// Upstash REST helpers (mirrors the pattern in rateLimit.ts)
+// Redis helpers: a failure is reported, then treated as a cache miss
 // ---------------------------------------------------------------------------
 
-function getUpstashConfig(): { url: string; token: string } | null {
-    const url = process.env.UPSTASH_REDIS_REST_URL?.replace(/\/$/, '');
-    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-    if (!url || !token) return null;
-    return { url, token };
+/**
+ * Upstash's errors quote the whole command, which here includes students'
+ * wallet addresses. Report only the reason, which comes first.
+ */
+function reportRedisError(err: unknown, context: string, key: string): void {
+    const message = err instanceof Error ? err.message : String(err);
+    captureException(new Error(message.split(', command was:')[0]), { context, key });
 }
 
 async function redisGet(key: string): Promise<string | null> {
-    const cfg = getUpstashConfig();
-    if (!cfg) return null;
-
     try {
-        const res = await fetch(`${cfg.url}/get/${encodeURIComponent(key)}`, {
-            headers: { Authorization: `Bearer ${cfg.token}` },
-            signal: AbortSignal.timeout(3_000),
-        });
-        if (!res.ok) return null;
-        const body = (await res.json()) as { result?: string | null };
-        return body.result ?? null;
+        return (await getRedis()?.get<string>(key)) ?? null;
     } catch (err) {
-        captureException(err, { context: 'verificationCache.redisGet', key });
+        reportRedisError(err, 'verificationCache.redisGet', key);
         return null;
     }
 }
 
 async function redisSet(key: string, value: string, ttlSeconds: number): Promise<void> {
-    const cfg = getUpstashConfig();
-    if (!cfg) return;
-
     try {
-        await fetch(`${cfg.url}/set/${encodeURIComponent(key)}`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${cfg.token}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify([value, 'EX', ttlSeconds]),
-            signal: AbortSignal.timeout(3_000),
-        });
+        await getRedis()?.set(key, value, { ex: ttlSeconds });
     } catch (err) {
-        // Fire-and-forget: a write failure just means a future cache miss.
-        captureException(err, { context: 'verificationCache.redisSet', key });
+        // A write failure just means a future cache miss.
+        reportRedisError(err, 'verificationCache.redisSet', key);
     }
 }
 
