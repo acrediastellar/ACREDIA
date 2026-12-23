@@ -26,6 +26,9 @@ Single unified contract combining credential issuance, registry, and verificatio
 - `accept_owner()` - Accept a pending ownership transfer
 - `authorize_issuer(issuer)` - Authorize an institution to issue
 - `revoke_issuer(issuer)` - Revoke institution authorization
+- `set_guardian(guardian)`, `get_guardian()` - Set, remove (`None`) or read the emergency key (setting is Owner only)
+- `guardian_pause()` - Pause with the emergency key; it can do nothing else
+- `cancel_owner_transfer()` - Withdraw an ownership transfer not yet accepted (Owner only)
 - `is_authorized_issuer(issuer)` - Check authorization status
 - `issue_credential(student, issuer, hash, expires_at)` - Issue a credential; only the hash is stored on-chain, `expires_at` is an optional Unix timestamp fixed at issuance
 - `revoke_credential(token_id, issuer)` - Revoke issued credential (by its issuer)
@@ -246,7 +249,7 @@ stellar contract invoke \
 Important semantics:
 - `authorize_issuer` and `revoke_issuer` are idempotent: repeating one succeeds
   and emits no second event.
-- `revoke_issuer` only prevents that institution from issuing new credentials.
+- `revoke_issuer` stops that institution issuing and revoking until it is authorized again.
 - Previously issued credentials remain stored immutably and remain verifiable.
 - Revoking an issuer does not retroactively invalidate or alter older credentials.
 - The verify UI surfaces the issuer authorization state explicitly so verifiers can see whether the issuer is currently authorized.
@@ -514,6 +517,8 @@ event payload.
 | `initialized` | constructor (deploy) | `owner` |
 | `owner_transfer_proposed` (+ `owner`) | `transfer_owner` | `new_owner` |
 | `owner_transfer_accepted` (+ `previous_owner`) | `accept_owner` | `new_owner` |
+| `owner_transfer_cancelled` (+ `owner`) | `cancel_owner_transfer` | `new_owner` |
+| `guardian_changed` | `set_guardian` | `guardian` (none when removed) |
 | `issuer_authorized` (+ `issuer`) | `authorize_issuer` (only when it changes state) | none |
 | `issuer_revoked` (+ `issuer`) | `revoke_issuer` (only when it changes state) | none |
 | `issuer_profile_updated` (+ `issuer`) | `set_issuer_profile` | `name`, `profile_uri`, `updated_at` |
@@ -521,7 +526,7 @@ event payload.
 | `batch_issued` (+ `issuer`) | `batch_issue_credential` | `requested`, `issued` |
 | `credential_revoked` (+ `token_id`) | `revoke_credential` | `issuer` |
 | `credential_revoked_by_owner` (+ `token_id`) | `admin_revoke_credential` | `owner` |
-| `paused` | `pause` | none |
+| `paused` | `pause`, `guardian_pause` | `by` |
 | `unpaused` | `unpause` | none |
 | `upgrade_proposed` | `propose_upgrade` | `wasm_hash`, `ready_ledger` |
 | `upgrade_cancelled` | `cancel_upgrade` | none |
@@ -543,15 +548,15 @@ no URI) are retired.
 
 | Variant | Code | Meaning | Returned by |
 |---|---|---|---|
-| `IssuerNotAuthorized` | 2 | Caller of `issue_credential` / `batch_issue_credential` is not a currently-authorized issuer; also `set_issuer_profile` for an unauthorized issuer | `issue_credential`, `batch_issue_credential`, `set_issuer_profile` |
+| `IssuerNotAuthorized` | 2 | Caller of `issue_credential` / `batch_issue_credential` is not a currently-authorized issuer; also `set_issuer_profile`, and `revoke_credential` by an issuer whose authorization was withdrawn | `issue_credential`, `batch_issue_credential`, `set_issuer_profile`, `revoke_credential` |
 | `CredentialAlreadyExists` | 3 | `credential_hash` is already indexed by another credential | `issue_credential`, per row in `batch_issue_credential` |
 | `CredentialNotFound` | 4 | `token_id` does not exist (or has been archived and not yet restored) | `get_credential`, `revoke_credential`, `admin_revoke_credential`, `bump_credential` |
 | `AlreadyRevoked` | 5 | Credential is already marked revoked | `revoke_credential`, `admin_revoke_credential` |
 | `UnauthorizedRevoker` | 6 | Caller is not the address recorded as the credential's issuer (checked *before* `AlreadyRevoked` — see `SECURITY_AUDIT.md`) | `revoke_credential` |
 | `NotInitialized` | 7 | The owner record is missing from storage. Cannot happen in a contract deployed with this code (the constructor sets it); kept as a typed failure instead of an opaque panic | any owner-gated entrypoint |
 | `SameOwner` | 8 | `transfer_owner` called with the current owner's own address | `transfer_owner` |
-| `NoPendingOwner` | 9 | `accept_owner` called with no transfer in progress | `accept_owner` |
-| `ContractPaused` | 10 | State-changing call attempted while the contract is paused | `issue_credential`, `batch_issue_credential`, `revoke_credential`, `admin_revoke_credential` |
+| `NoPendingOwner` | 9 | No transfer in progress | `accept_owner`, `cancel_owner_transfer` |
+| `ContractPaused` | 10 | State-changing call attempted while the contract is paused | `issue_credential`, `batch_issue_credential`, `revoke_credential` |
 | `BatchTooLarge` | 11 | More than `MAX_BATCH_SIZE` rows | `batch_issue_credential` |
 | `EmptyBatch` | 12 | No rows | `batch_issue_credential` |
 | `ProfileTooLarge` | 13 | Issuer name or profile URI over its length cap | `set_issuer_profile` |
@@ -559,6 +564,7 @@ no URI) are retired.
 | `UpgradeHashMismatch` | 15 | WASM hash differs from the proposed one | `upgrade` |
 | `UpgradeTimelockActive` | 16 | Timelock has not elapsed | `upgrade` |
 | `InvalidExpiry` | 18 | `expires_at` is not after the ledger time at issuance | `issue_credential`, per row in `batch_issue_credential` |
+| `NoGuardian` | 19 | No guardian is set | `guardian_pause` |
 
 Beyond `ContractError`, calls can also fail at the host level with an authorization error (no
 matching `require_auth`) before ever reaching contract logic — this is not a `ContractError`

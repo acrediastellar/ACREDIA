@@ -14,7 +14,7 @@ const entry = (details: Record<string, unknown>, extra = {}) => ({
 describe('admin activity wording', () => {
     it('has a plain label for every action the database accepts', () => {
         const sql = readFileSync(
-            path.resolve(__dirname, '../supabase/migrations/20261223000000_admin_controls.sql'),
+            path.resolve(__dirname, '../supabase/migrations/20261224000000_contract_guardian_audit.sql'),
             'utf8',
         );
         const actions = [...sql.slice(sql.indexOf('action IN ('), sql.indexOf('CREATE INDEX')).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);

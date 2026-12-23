@@ -10,7 +10,8 @@ export type OwnerTransactionResult =
 /**
  * Confirms that a transaction really made the contract emit `event` (for
  * `subject`, when the event has one). The contract only emits these events for
- * its owner, so this proves who acted, not only what the browser claims.
+ * its owner (or, for `paused`, its guardian), so this proves who acted, not
+ * only what the browser claims.
  */
 export async function verifyOwnerTransaction(
     hashInput: unknown,

@@ -33,7 +33,7 @@ export function ContractPausedNotice({ refreshToken }: { refreshToken?: number }
             <div>
                 <h2 className="text-sm font-bold text-foreground">The contract is paused</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Nobody can issue or revoke credentials.{' '}
+                    Institutions cannot issue or revoke credentials.{' '}
                     <Link href="/admin/contract" className="font-semibold text-primary hover:underline">
                         Open contract controls
                     </Link>

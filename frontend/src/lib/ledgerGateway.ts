@@ -11,6 +11,8 @@ type Operations = {
     revoke_credential: { args: [tokenId: string]; result: string };
     revoke_issuer: { args: [address: string]; result: string };
     set_paused: { args: [paused: boolean]; result: string };
+    set_guardian: { args: [guardian: string | null]; result: string };
+    cancel_owner_transfer: { args: []; result: string };
     admin_revoke_credential: { args: [tokenId: string]; result: string };
 };
 
@@ -69,6 +71,14 @@ export async function executeLedgerOperation<M extends keyof Operations>(
         case 'set_paused':
             if (!signer) throw new Error('A signer is required for contract writes.');
             result = e2eLedgerWrites.setPaused(args[0] as boolean);
+            break;
+        case 'set_guardian':
+            if (!signer) throw new Error('A signer is required for contract writes.');
+            result = e2eLedgerWrites.setGuardian(args[0] as string | null);
+            break;
+        case 'cancel_owner_transfer':
+            if (!signer) throw new Error('A signer is required for contract writes.');
+            result = e2eLedgerWrites.cancelOwnerTransfer();
             break;
         case 'admin_revoke_credential':
         case 'revoke_credential':

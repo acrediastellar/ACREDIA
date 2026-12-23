@@ -128,7 +128,8 @@ not-already-revoked credential regardless of whether the original issuer is stil
 which is exactly the compromised-/lost-key case the issuer-only `revoke_credential` cannot handle.
 It shares the same monotonic, idempotent-safe revocation state as `revoke_credential`
 (`AlreadyRevoked` on a second attempt from *either* path, `CredentialNotFound` for an unknown
-token), and it respects the emergency pause. Crucially, it emits a **distinct** `cred_rev_owner`
+token). It also works while the contract is paused (changed 2026-12-23, ADR 0010; a deauthorized issuer
+can no longer use `revoke_credential` since the same date). Crucially, it emits a **distinct** `cred_rev_owner`
 event (data: the owner address) instead of `cred_rev`, so every downstream verifier can tell
 "the issuing institution revoked this" apart from "the platform revoked this over the issuer's
 head". The off-chain indexer records the distinction on a `revocation_source` column and the

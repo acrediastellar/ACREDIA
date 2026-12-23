@@ -6,10 +6,17 @@ import { ConsolePage } from '@/components/console/ConsoleShell';
 import { OwnerActionDialog } from '@/components/admin/OwnerActionDialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { adminFetch } from '@/lib/adminApi';
 import type { ContractControls } from '@/lib/contractReads';
-import { setContractPaused } from '@/lib/contracts';
+import {
+    cancelOwnerTransfer,
+    isValidStellarAddress,
+    setContractGuardian,
+    setContractPaused,
+} from '@/lib/contracts';
 import { captureException } from '@/lib/debug';
 import { runtimeConfig } from '@/lib/runtimeConfig';
 import { activeNetwork, getExplorerAddressUrl } from '@/lib/stellar';
@@ -23,11 +30,21 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
+type OpenDialog = 'pause' | 'guardian' | 'remove-guardian' | 'cancel-transfer' | null;
+
+async function recordChange(action: string, transactionHash: string | null, reason: string) {
+    await adminFetch('/api/admin/contract-state', {
+        method: 'POST',
+        body: JSON.stringify({ action, reason, transactionHash }),
+    });
+}
+
 export default function AdminContractPage() {
     const [contract, setContract] = useState<ContractControls | null>(null);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
-    const [dialogOpen, setDialogOpen] = useState(false);
+    const [dialog, setDialog] = useState<OpenDialog>(null);
+    const [newGuardian, setNewGuardian] = useState('');
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -50,6 +67,25 @@ export default function AdminContractPage() {
     }, [load]);
 
     const paused = contract?.paused ?? false;
+    const guardian = contract?.guardian ?? null;
+    const guardianInput = newGuardian.trim();
+    const guardianProblem = !guardianInput
+        ? ''
+        : !isValidStellarAddress(guardianInput)
+          ? 'This is not a Stellar wallet address. It starts with G and has 56 characters.'
+          : guardianInput === contract?.owner
+            ? 'Use a different wallet from the owner.'
+            : guardianInput === guardian
+              ? 'This is already the emergency wallet.'
+              : '';
+    const dialogProps = (name: Exclude<OpenDialog, null>) => ({
+        open: dialog === name,
+        onOpenChange: (open: boolean) => {
+            setDialog(open ? name : null);
+            if (!open) setNewGuardian('');
+        },
+        onDone: load,
+    });
 
     return (
         <ConsolePage
@@ -96,7 +132,7 @@ export default function AdminContractPage() {
                                     </h2>
                                     <p className="mt-1 max-w-prose text-sm text-muted-foreground">
                                         {paused
-                                            ? 'Nobody can issue or revoke credentials. Verification still works.'
+                                            ? 'Institutions cannot issue or revoke credentials. You still can revoke, and verification still works.'
                                             : 'Authorized institutions can issue and revoke credentials.'}
                                     </p>
                                 </div>
@@ -104,7 +140,7 @@ export default function AdminContractPage() {
                             <Button
                                 variant={paused ? 'default' : 'destructive'}
                                 className="shrink-0"
-                                onClick={() => setDialogOpen(true)}
+                                onClick={() => setDialog('pause')}
                             >
                                 {paused ? 'Resume contract' : 'Pause contract'}
                             </Button>
@@ -123,6 +159,15 @@ export default function AdminContractPage() {
                             <p className="mt-2 font-mono text-xs break-all text-foreground">
                                 {contract.pendingOwner}
                             </p>
+                            <div className="mt-4">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setDialog('cancel-transfer')}
+                                >
+                                    Cancel transfer
+                                </Button>
+                            </div>
                         </Card>
                     )}
 
@@ -141,6 +186,36 @@ export default function AdminContractPage() {
                             </p>
                         </Card>
                     )}
+
+                    <Card className="gap-0 p-6">
+                        <h2 className="text-base font-semibold text-foreground">
+                            Emergency wallet
+                        </h2>
+                        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                            A second wallet that can pause the contract and do nothing else. It lets
+                            someone act at once when the owner wallet is not at hand. Only the owner
+                            can resume.
+                        </p>
+                        <p
+                            className={`mt-3 text-sm break-all text-foreground ${guardian ? 'font-mono text-xs' : ''}`}
+                        >
+                            {guardian ?? 'Not set'}
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-3">
+                            <Button variant="outline" size="sm" onClick={() => setDialog('guardian')}>
+                                {guardian ? 'Replace' : 'Set emergency wallet'}
+                            </Button>
+                            {guardian && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setDialog('remove-guardian')}
+                                >
+                                    Remove
+                                </Button>
+                            )}
+                        </div>
+                    </Card>
 
                     <Card className="gap-0 p-6">
                         <h2 className="text-base font-semibold text-foreground">Details</h2>
@@ -176,8 +251,8 @@ export default function AdminContractPage() {
             )}
 
             <OwnerActionDialog
-                open={dialogOpen}
-                onOpenChange={setDialogOpen}
+                {...dialogProps('pause')}
+                guardian={paused ? null : guardian}
                 title={paused ? 'Resume the contract?' : 'Pause the contract?'}
                 description={
                     paused
@@ -189,21 +264,65 @@ export default function AdminContractPage() {
                         ? undefined
                         : [
                               'Every institution stops issuing immediately.',
-                              'Revoking also stops, for institutions and for you.',
+                              'Institutions cannot revoke either. You still can.',
                               'Existing credentials can still be verified.',
                           ]
                 }
                 confirmLabel={paused ? 'Resume contract' : 'Pause contract'}
                 destructive={!paused}
-                sign={(signer) => setContractPaused(signer, !paused)}
-                record={async (transactionHash, reason) => {
-                    await adminFetch('/api/admin/contract-state', {
-                        method: 'POST',
-                        body: JSON.stringify({ paused: !paused, reason, transactionHash }),
-                    });
-                }}
+                sign={(signer) =>
+                    setContractPaused(signer, !paused, signer.address !== contract?.owner)
+                }
+                record={(hash, reason) => recordChange(paused ? 'resume' : 'pause', hash, reason)}
                 successMessage={paused ? 'Contract resumed' : 'Contract paused'}
-                onDone={load}
+            />
+            <OwnerActionDialog
+                {...dialogProps('guardian')}
+                title={guardian ? 'Replace the emergency wallet?' : 'Set an emergency wallet?'}
+                description="This wallet will be able to pause the contract. It cannot resume it, issue, revoke or change anything else."
+                consequences={guardian ? ['The current emergency wallet stops working.'] : undefined}
+                confirmLabel={guardian ? 'Replace wallet' : 'Set wallet'}
+                ready={Boolean(guardianInput) && !guardianProblem}
+                sign={(signer) => setContractGuardian(signer, guardianInput)}
+                record={(hash, reason) => recordChange('set_guardian', hash, reason)}
+                successMessage="Emergency wallet saved"
+            >
+                <div className="space-y-2">
+                    <Label htmlFor="guardian-address">Wallet address</Label>
+                    <Input
+                        id="guardian-address"
+                        value={newGuardian}
+                        onChange={(event) => setNewGuardian(event.target.value)}
+                        placeholder="G…"
+                        spellCheck={false}
+                        autoComplete="off"
+                        className="font-mono text-sm"
+                        aria-invalid={Boolean(guardianProblem)}
+                        aria-describedby="guardian-address-problem"
+                    />
+                    <p id="guardian-address-problem" className="text-xs text-destructive">
+                        {guardianProblem}
+                    </p>
+                </div>
+            </OwnerActionDialog>
+            <OwnerActionDialog
+                {...dialogProps('remove-guardian')}
+                title="Remove the emergency wallet?"
+                description="Only the owner wallet will be able to pause the contract."
+                confirmLabel="Remove wallet"
+                destructive
+                sign={(signer) => setContractGuardian(signer, null)}
+                record={(hash, reason) => recordChange('set_guardian', hash, reason)}
+                successMessage="Emergency wallet removed"
+            />
+            <OwnerActionDialog
+                {...dialogProps('cancel-transfer')}
+                title="Cancel the ownership transfer?"
+                description="The proposed wallet will no longer be able to take over the contract."
+                confirmLabel="Cancel transfer"
+                sign={(signer) => cancelOwnerTransfer(signer)}
+                record={(hash, reason) => recordChange('cancel_owner_transfer', hash, reason)}
+                successMessage="Ownership transfer cancelled"
             />
         </ConsolePage>
     );

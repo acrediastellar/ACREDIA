@@ -133,12 +133,41 @@ describe('revoking a credential as the platform', () => {
 describe('contract controls', () => {
     it('records a pause only from a transaction that paused', async () => {
         confirms('unpaused');
-        const body = { paused: true, reason: 'Suspected stolen key', transactionHash: HASH };
+        const body = { action: 'pause', reason: 'Suspected stolen key', transactionHash: HASH };
         expect((await recordPause(post(body))).status).toBe(422);
 
         confirms('paused');
         expect((await recordPause(post(body))).status).toBe(200);
         expect(tables.admin_audit_logs.map((row) => row.action)).toEqual(['pause_contract']);
+    });
+
+    it('records the emergency key the contract holds, not the one the browser names', async () => {
+        confirms('guardian_changed');
+        mocks.controls.mockResolvedValue({ guardian: 'GREAL' });
+        const body = {
+            action: 'set_guardian',
+            guardian: 'GCLAIMED',
+            reason: 'New on-call person',
+            transactionHash: HASH,
+        };
+        expect((await recordPause(post(body))).status).toBe(200);
+        expect(tables.admin_audit_logs[0]).toMatchObject({
+            action: 'set_guardian',
+            details: { guardian: 'GREAL' },
+        });
+    });
+
+    it('records a cancelled transfer only from its own event', async () => {
+        const body = {
+            action: 'cancel_owner_transfer',
+            reason: 'Wrong address proposed',
+            transactionHash: HASH,
+        };
+        confirms('owner_transfer_proposed');
+        expect((await recordPause(post(body))).status).toBe(422);
+        confirms('owner_transfer_cancelled');
+        expect((await recordPause(post(body))).status).toBe(200);
+        expect(tables.admin_audit_logs.map((row) => row.action)).toEqual(['cancel_owner_transfer']);
     });
 
     it('reports an unreachable network instead of guessing "running"', async () => {

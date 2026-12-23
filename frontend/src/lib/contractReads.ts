@@ -400,6 +400,8 @@ export interface ContractControls {
     owner: string;
     /** Proposed new owner who has not accepted yet. */
     pendingOwner: string | null;
+    /** The key that can only pause, or null when none is set. */
+    guardian: string | null;
     paused: boolean;
     pendingUpgrade: { wasmHash: string; readyLedger: number } | null;
 }
@@ -410,15 +412,17 @@ export async function getContractControlsFromChain(): Promise<ContractControls> 
     if (e2eState?.enabled) {
         return {
             owner: e2eState.contractOwner ?? '',
-            pendingOwner: null,
+            pendingOwner: e2eState.contractPendingOwner ?? null,
+            guardian: e2eState.contractGuardian ?? null,
             paused: Boolean(e2eState.contractPaused),
             pendingUpgrade: null,
         };
     }
 
-    const [owner, pendingOwner, paused, upgrade] = await Promise.all([
+    const [owner, pendingOwner, guardian, paused, upgrade] = await Promise.all([
         simulate('get_owner', []),
         simulate('get_pending_owner', []),
+        simulate('get_guardian', []),
         simulate('is_paused', []),
         simulate('get_pending_upgrade', []),
     ]);
@@ -426,6 +430,7 @@ export async function getContractControlsFromChain(): Promise<ContractControls> 
     return {
         owner: String(owner),
         pendingOwner: pendingOwner ? String(pendingOwner) : null,
+        guardian: guardian ? String(guardian) : null,
         paused: Boolean(paused),
         pendingUpgrade: pending
             ? {

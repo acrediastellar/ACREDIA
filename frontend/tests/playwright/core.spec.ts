@@ -298,6 +298,31 @@ test('pausing the contract needs a reason and the owner wallet', async ({ page }
     await expect(page.getByRole('heading', { name: 'The contract is paused' })).toBeVisible();
 });
 
+test('the emergency wallet can pause the contract but not resume it', async ({ page }) => {
+    await seedE2eState(
+        page,
+        createE2eState({
+            role: 'admin',
+            walletAddress: studentWallet,
+            contractOwner: adminWallet,
+            contractGuardian: studentWallet,
+        }),
+    );
+    await installE2eRoutes(page);
+    await page.goto('/admin/contract');
+
+    const dialog = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Pause contract' }).click();
+    await dialog.getByLabel('Reason').fill('Owner cannot be reached');
+    await dialog.getByRole('button', { name: 'Pause contract' }).click();
+    await expect(page.getByRole('heading', { name: 'The contract is paused' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Resume contract' }).click();
+    await dialog.getByLabel('Reason').fill('Trying to resume');
+    await expect(dialog.getByText('The connected wallet is not the contract owner.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Resume contract' })).toBeDisabled();
+});
+
 test('the contact form sends on the first click', async ({ page }) => {
     await installE2eRoutes(page);
     await page.route('**/api/contact', (route) =>

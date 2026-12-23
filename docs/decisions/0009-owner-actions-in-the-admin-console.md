@@ -31,5 +31,5 @@ was connected, although the server never needed one.
 - With a multi-signature owner account, one wallet's signature is not enough,
   so these buttons cannot complete an action. Until the console can collect
   signatures, use the CLI procedure in the [incident runbook](../ops/incident-response.md).
-- A suspended institution can still revoke credentials it issued: the contract
-  checks the original issuer, not its authorization.
+  Pausing is the exception: the emergency wallet can do it alone
+  ([0010](0010-emergency-controls.md)).

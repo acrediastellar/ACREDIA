@@ -262,9 +262,9 @@ The plan is in [docs/ops/incident-response.md](./ops/incident-response.md)
   compromise and a fraudulent issuer are SEV1; verification outages and
   credentials nearing on-chain expiry are SEV2.
 - **The emergency levers and who may pull them**, including an explicit
-  `pause()` decision path: the IC and one owner-key holder decide; two holders
-  sign on mainnet. Pause blocks issuance **and revocation** but not owner
-  governance, so it is the wrong tool against a single fraudulent issuer or a
+  `pause()` decision path. The guardian key can pause alone; otherwise the IC
+  and one owner-key holder decide and two holders sign on mainnet. Pause blocks
+  institutions from issuing **and revoking** but does not limit the owner, so it is the wrong tool against a single fraudulent issuer or a
   compromised owner key. Four new contract tests lock that behaviour in.
 - **User communication**: a pinned GitHub `incident` issue as the public
   record until a status page exists, direct email to institutions, and stated

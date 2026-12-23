@@ -103,17 +103,19 @@ execute alone — the IC must still agree before they do.
 
 | Lever | Effect | Does **not** | Authorizes | Reversible? |
 |---|---|---|---|---|
-| `pause` | Blocks `issue_credential`, `batch_issue_credential`, `revoke_credential`, `admin_revoke_credential` for everyone (`ContractPaused`). | Stop owner governance (`authorize_issuer`, `revoke_issuer`, ownership transfer, upgrades, `unpause`); stop reads, verification or `bump_credential`. | See §6. | Yes — `unpause`. |
-| `unpause` | Restores the four calls above. | — | IC + two key holders (§6.5). | Yes — `pause`. |
-| `revoke_issuer(issuer)` | That issuer can no longer issue. Indexer marks the institution `suspended`; verifiers then see `issuerStatus: "revoked"`. | Revoke any credential already issued — they still verify as **verified** (with the issuer flagged). Works while paused. | IC + two key holders. | Yes — `authorize_issuer`. |
-| `admin_revoke_credential(token_id)` | Revokes one credential over the issuer's head; emits `credential_revoked_by_owner`; verifiers see it as a *platform* revocation within ~45 s ([ADR 0004](../decisions/0004-owner-credential-revocation-override.md)). | Work while paused. | IC + two key holders, per credential list reviewed by both. | **No.** Revocation is permanent. |
+| `pause`, or `guardian_pause` with the guardian key | Blocks `issue_credential`, `batch_issue_credential` and `revoke_credential` for every institution (`ContractPaused`). | Stop the owner (`admin_revoke_credential`, `authorize_issuer`, `revoke_issuer`, ownership transfer, upgrades, `unpause`); stop reads, verification or `bump_credential`. | See §6. | Yes — `unpause`. |
+| `unpause` | Restores the three calls above. Owner only: the guardian cannot. | — | IC + two key holders (§6.5). | Yes — `pause`. |
+| `revoke_issuer(issuer)` | That issuer can no longer issue or revoke. Indexer marks the institution `suspended`; verifiers then see `issuerStatus: "revoked"`. | Revoke any credential already issued — they still verify as **verified** (with the issuer flagged). Works while paused. | IC + two key holders. | Yes — `authorize_issuer`. |
+| `admin_revoke_credential(token_id)` | Revokes one credential over the issuer's head; emits `credential_revoked_by_owner`; verifiers see it as a *platform* revocation within ~45 s ([ADR 0004](../decisions/0004-owner-credential-revocation-override.md)). | Need the contract to be running: it works while paused. | IC + two key holders, per credential list reviewed by both. | **No.** Revocation is permanent. |
 | `cancel_upgrade` | Removes a pending upgrade proposal before its ~7-day timelock ends ([ADR 0005](../decisions/0005-upgrade-timelock.md)). | Undo an upgrade already executed. | IC + two key holders. | Re-propose. |
-| `transfer_owner` → `accept_owner` | Moves ownership to a new account (key rotation). | Take effect until the new owner accepts. | Two key holders not suspected of compromise. | Yes, by another transfer. |
+| `transfer_owner` → `accept_owner` | Moves ownership to a new account (key rotation). | Take effect until the new owner accepts. | Two key holders not suspected of compromise. | Before acceptance: `cancel_owner_transfer`. After: another transfer. |
+| `set_guardian` | Sets, replaces or removes the key that can pause alone ([ADR 0010](../decisions/0010-emergency-controls.md)). | Let the guardian do anything except pause. | IC + two key holders. | Yes. |
 
 **Not a lever:** there is no contract call that freezes the owner key itself.
 Against a compromised owner, `pause` protects nothing — the attacker can
 `unpause`. Contract tests lock this behaviour in
-(`test_pause_does_not_freeze_owner_governance`, `test_pause_blocks_admin_revoke`,
+(`test_pause_does_not_freeze_owner_governance`, `test_admin_revoke_works_while_paused`,
+`test_deauthorized_issuer_cannot_revoke`, `test_guardian_can_pause_but_not_unpause`,
 `test_revoke_issuer_works_while_paused`, `test_keeper_and_reads_work_while_paused`
 in `contracts/src/lib.rs`).
 
@@ -131,12 +133,12 @@ in `contracts/src/lib.rs`).
 | Switch Soroban RPC / Horizon provider | `NEXT_PUBLIC_SOROBAN_RPC_URL` / `NEXT_PUBLIC_HORIZON_URL` in Vercel → **redeploy** (these are compiled into the build). | IC; anyone with Vercel production access. |
 | Vercel instant rollback | Reverts a bad frontend/API deploy in seconds. | IC; anyone with Vercel production access. |
 | Rotate a server secret | Per the secret's provider; redeploy afterwards. | IC. |
-| Admin console | Authorizes issuers and manages institutions. **It has no pause, revoke-issuer or admin-revoke action** — those are CLI-only (§6.4). | Admin accounts. |
+| Admin console | Suspends and reinstates institutions, revokes credentials as the platform, pauses and resumes, sets the emergency wallet. Each action is signed by a connected wallet, so on mainnet a **multisig owner still needs the CLI** (§6.4); the emergency wallet can pause from the console. | Admin accounts, with the owner or emergency wallet. |
 
 ## 6. The `pause()` decision path
 
 `pause` is a circuit breaker for **credential state**: it stops every issuer
-from issuing and every revocation, while verification and the TTL keeper keep
+from issuing and revoking, while the platform's own revocation, verification and the TTL keeper keep
 working. It is the right tool in a narrow set of situations and actively
 harmful in others.
 
@@ -155,26 +157,28 @@ All of these hold:
 
 | Situation | Why not | Do instead |
 |---|---|---|
-| One known fraudulent issuer | `revoke_issuer` stops them alone, and works while paused. Pausing also blocks the `admin_revoke_credential` calls you will need next. | §7.4 |
+| One known fraudulent issuer | `revoke_issuer` stops them alone, and works while paused. Pausing stops every honest institution too. | §7.4 |
 | Owner key compromised | The attacker holds the same authority and can `unpause`. | §7.1 |
 | Verification down (RPC or Supabase) | Pause changes nothing about reads. | §7.3 |
 | Credentials expiring | The keeper keeps working while paused; pause does not help. | §7.2 |
-| You need to revoke credentials right now | Pause **blocks** revocation. | Revoke first, pause after if still needed. |
 
 ### 6.3 Who decides
 
 | Network | Proposes | Authorizes | Executes |
 |---|---|---|---|
-| Mainnet | Any responder, to the IC | **The IC and one owner-key holder agree**, recorded in the incident log with the reason against §6.1 | **Two** owner-key holders sign the same envelope; the IC does not sign unless no other holder can be reached |
+| Mainnet, guardian key | Any responder, to the IC | The IC; if the IC cannot be reached at once, the guardian decides and reports immediately | The guardian alone, with `guardian_pause` |
+| Mainnet, owner key | Any responder, to the IC | **The IC and one owner-key holder agree**, recorded in the incident log with the reason against §6.1 | **Two** owner-key holders sign the same envelope; the IC does not sign unless no other holder can be reached |
 | Testnet (single owner identity today) | Any responder, to the IC | The IC | The holder of the owner CLI identity |
 
 If the IC cannot reach any key holder within the SEV1 ack target, keep paging
-(§2) — there is no way to pause without them, by design.
+(§2). Until then, only the guardian can pause.
 
 ### 6.4 Executing
 
-1. **Revoke anything that must be revoked first.** Once paused, neither
-   `revoke_credential` nor `admin_revoke_credential` will work.
+1. **Fastest:** the guardian connects the emergency wallet in the admin console
+   and chooses *Contract → Pause contract*, or calls `guardian_pause` with the
+   CLI. Then go to step 3. If the guardian key itself may be stolen, remove it
+   (`set_guardian`) before unpausing.
 2. Build and sign the call. Testnet:
    ```bash
    stellar contract invoke --network testnet --source <OWNER_IDENTITY> \

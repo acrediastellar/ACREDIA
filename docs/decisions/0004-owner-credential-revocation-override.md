@@ -31,7 +31,7 @@ The audit (F-5) deliberately left this open because closing it changes *who* can
 
 Adopt **Option 2**.
 
-- `admin_revoke_credential(token_id)` — owner-gated via `read_owner(&env).require_auth()` (owner read from storage, never a caller argument). Revokes any existing, not-already-revoked credential regardless of the original issuer's current authorization status. Respects the emergency pause. Shares the same monotonic, idempotent-safe revocation state as `revoke_credential` (`AlreadyRevoked` / `CredentialNotFound` behave identically from either path).
+- `admin_revoke_credential(token_id)` — owner-gated via `read_owner(&env).require_auth()` (owner read from storage, never a caller argument). Revokes any existing, not-already-revoked credential regardless of the original issuer's current authorization status. Works while paused since [0010](0010-emergency-controls.md). Shares the same monotonic, idempotent-safe revocation state as `revoke_credential` (`AlreadyRevoked` / `CredentialNotFound` behave identically from either path).
 - It emits **`cred_rev_owner`** (topics: the symbol + `token_id`; data: the owner address), *distinct* from the issuer path's `cred_rev`.
 - The off-chain indexer records which path revoked a credential in a `revocation_source` column (`'issuer'` vs `'platform'`), and the public verification API and UI surface that distinction to anyone verifying the credential.
 
