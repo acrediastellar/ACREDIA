@@ -74,7 +74,7 @@ function StatusBadge({ student }: { student: Student }) {
             ? { label: 'Deactivated', className: 'bg-destructive/12 text-destructive border-destructive/25' }
             : student.status === 'active'
               ? { label: 'Active', className: 'bg-success/12 text-success border-success/25' }
-              : { label: 'Invited', className: 'bg-info/12 text-info border-info/25' };
+              : { label: student.invitedAt ? 'Invited' : 'Not invited', className: 'bg-info/12 text-info border-info/25' };
 
     return (
         <span
@@ -414,7 +414,7 @@ export function StudentRoster() {
                                                 >
                                                     <Pencil className="h-3.5 w-3.5" />
                                                 </Button>
-                                                {student.status !== 'deactivated' && (
+                                                {student.status !== 'deactivated' && !student.inviteAcceptedAt && (
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
@@ -726,7 +726,7 @@ export function StudentRoster() {
                         <DialogTitle>Invite link</DialogTitle>
                         <DialogDescription>
                             Send this single-use link to {invite?.email}. They choose their own
-                            password, which you never see. A new link replaces this one.
+                            password, which you never see. It works once, for 24 hours. A new link replaces it.
                         </DialogDescription>
                     </DialogHeader>
 

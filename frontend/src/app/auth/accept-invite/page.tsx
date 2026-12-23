@@ -20,7 +20,8 @@ import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 
 /**
- * Invite acceptance for an institution member — the POC the admin console
+ * Invite acceptance for a student an institution invites, and for an
+ * institution member — the POC the admin console
  * provisions, or a colleague an owner invites from the Team page (Issue #307).
  *
  * The account is provisioned with no password and a single-use invite link is
@@ -161,7 +162,7 @@ function AcceptInviteForm() {
     return (
         <AuthShell
             title="Set up your Acredia account"
-            subtitle="Choose a password to finish activating your institution's account."
+            subtitle="Choose a password to finish setting up your account."
             footer={
                 <p className="text-center text-sm text-muted-foreground">
                     <Link
@@ -187,8 +188,8 @@ function AcceptInviteForm() {
                     className="rounded-lg border border-destructive/25 bg-destructive/8 px-4 py-3 text-sm text-destructive"
                     role="alert"
                 >
-                    This invite link is invalid, has already been used, or has expired. Ask whoever
-                    invited you — your institution&apos;s owner or Acredia — to send a new one.
+                    This invite link is invalid, has already been used, or has expired. Ask
+                    whoever invited you to send a new one. If you already chose a password, sign in.
                 </div>
             )}
 
@@ -279,16 +280,23 @@ function AcceptInviteForm() {
                 </div>
             )}
 
-            {accepted && acceptance?.ok !== false && (
+            {accepted && loading && (
+                <p className="text-sm text-muted-foreground" role="status">
+                    Finishing your account…
+                </p>
+            )}
+
+            {accepted && !loading && acceptance?.ok !== false && (
                 <div className="space-y-4">
                     <div
                         className="rounded-lg border border-success/25 bg-success/8 px-4 py-3 text-sm text-success"
                         role="status"
                     >
-                        Your account is active
-                        {acceptance?.institutionName ? ` for ${acceptance.institutionName}` : ''}.
-                        Issuing credentials also needs your institution&apos;s wallet to be
-                        authorized by Acredia, if it isn&apos;t already.
+                        {!acceptance
+                            ? 'Your password is set.'
+                            : acceptance.role === 'student'
+                              ? `Your account is ready. Credentials${acceptance.institutionName ? ` from ${acceptance.institutionName}` : ''} appear in your dashboard as they are issued.`
+                              : `Your account is active${acceptance.institutionName ? ` for ${acceptance.institutionName}` : ''}. Before you can issue credentials, Acredia must also authorize your institution’s wallet.`}
                     </div>
                     {acceptance?.role === 'owner' && (
                         // The moment to fix the single point of contact is
@@ -299,8 +307,7 @@ function AcceptInviteForm() {
                             </p>
                             <p className="mt-1 text-muted-foreground">
                                 If you are the only person who can issue and you are locked out or
-                                leave, your institution stops issuing until Acredia steps in. Invite
-                                a colleague now — it takes a minute.
+                                leave, your institution stops issuing until Acredia steps in.
                             </p>
                             <Button
                                 type="button"

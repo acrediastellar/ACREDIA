@@ -523,6 +523,48 @@ describe('POST /api/institution/credentials/confirm', () => {
         expect(db.tables.credentials[1]).toMatchObject({ token_id: '100', revoked: false });
     });
 
+    it('refuses to overwrite a credential another contract issued with the same token ID', async () => {
+        const metadata = makeMetadata();
+        const hash = await generateCanonicalCredentialHash(
+            metadata,
+            CREDENTIAL_METADATA_SCHEMA_VERSION,
+        );
+        const older = {
+            token_id: '2',
+            institution_id: 'another-institution',
+            blockchain_hash: 'b'.repeat(64),
+            metadata: { name: 'Older credential' },
+            revoked: true,
+            revocation_source: 'platform',
+        };
+        db.tables.credentials.push({ ...older });
+        mockGetTransaction.mockResolvedValue({
+            status: 'SUCCESS',
+            createdAt: 1780000000,
+            events: {
+                contractEventsXdr: [
+                    [
+                        buildContractIssuedXdr({
+                            tokenId: BigInt(2),
+                            student: STUDENT_WALLET,
+                            issuer: ISSUER_WALLET,
+                            credentialHashHex: hash,
+                        }),
+                    ],
+                ],
+            },
+        });
+
+        const response = await POST(
+            confirmRequest({ transactionHash: TX_HASH, credentials: [{ tokenId: '2', metadata }] }),
+        );
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: 'token-conflict' });
+        expect(db.tables.credentials).toEqual([older]);
+        expect(db.upsertCalls).toHaveLength(0);
+    });
+
     it('decodes Soroban ContractEvent XDR payloads including BytesN<32> hashes', async () => {
         const metadata = makeMetadata();
         const hash = await generateCanonicalCredentialHash(

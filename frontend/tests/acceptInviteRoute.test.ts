@@ -138,4 +138,31 @@ describe('POST /api/auth/accept-invite', () => {
         signIn('nobody');
         expect((await call()).status).toBe(404);
     });
+
+    describe('students', () => {
+        const student = (overrides = {}) => ({
+            id: fakeId(), institution_id: INST, auth_user_id: 'stu', status: 'invited', invite_accepted_at: null, ...overrides,
+        });
+
+        it('activates an invited student and names their institution', async () => {
+            tables.students = [student()];
+            signIn('stu');
+
+            const response = await call();
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toMatchObject({ success: true, role: 'student', institution: { name: 'University of Test' } });
+            expect(tables.students[0]).toMatchObject({ status: 'active', invite_accepted_at: expect.any(String) });
+        });
+
+        it('does not let a deactivated student reactivate themselves', async () => {
+            tables.students = [student({ status: 'deactivated' })];
+            signIn('stu');
+
+            const response = await call();
+
+            expect(response.status).toBe(403);
+            expect(tables.students[0]).toMatchObject({ status: 'deactivated', invite_accepted_at: null });
+        });
+    });
 });

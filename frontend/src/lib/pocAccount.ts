@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { structuredLog } from './debug';
 import { isTrustedAdminEmail } from './serverAuth';
 
@@ -15,12 +15,13 @@ export class PocAccountError extends Error {
 
 const USERS_PER_PAGE = 1000;
 
-async function findUserIdByEmail(supabase: SupabaseClient, email: string): Promise<string | null> {
+/** `email` must be lower case. */
+export async function findUserByEmail(supabase: SupabaseClient, email: string): Promise<User | null> {
     for (let page = 1; ; page += 1) {
         const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: USERS_PER_PAGE });
         if (error) throw error;
         const match = data.users.find((user) => user.email?.toLowerCase() === email);
-        if (match) return match.id;
+        if (match) return match;
         if (data.users.length < USERS_PER_PAGE) return null;
     }
 }
@@ -58,7 +59,7 @@ export async function provisionPocAccount(
             throw new PocAccountError(`Could not create the contact’s account: ${createError.message}`, 500);
         }
 
-        userId = await findUserIdByEmail(supabase, email);
+        userId = (await findUserByEmail(supabase, email))?.id ?? null;
         if (!userId) throw new PocAccountError('Could not find the contact’s existing account.', 500);
 
         const [profile, student, memberships] = await Promise.all([
