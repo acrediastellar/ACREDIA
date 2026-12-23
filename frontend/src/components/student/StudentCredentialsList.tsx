@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import {
@@ -13,14 +13,13 @@ import {
     GraduationCap,
     QrCode,
     RefreshCw,
-    Search,
     Share2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { ListSearchInput } from '@/components/console/ListSearchInput';
 import { Skeleton } from '@/components/ui/skeleton';
 import QRCodeModal from './QRCodeModal';
 import { CredentialDocumentCheck } from './CredentialDocumentCheck';
@@ -85,6 +84,10 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
     const [total, setTotal]             = useState(0);
     const [totalPages, setTotalPages]   = useState(0);
     const [loading, setLoading]         = useState(true);
+    // The page stays up while a search or filter reloads it, so the search box
+    // keeps the cursor. Only the first load shows the skeleton.
+    const [loadedOnce, setLoadedOnce] = useState(false);
+    const latestLoad = useRef(0);
     const [error, setError]             = useState<string | null>(null);
 
     const updateParams = useCallback((updates: Record<string, string>) => {
@@ -98,6 +101,7 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
     }, [searchParams, router, pathname]);
 
     const loadCredentials = useCallback(async () => {
+        const load = ++latestLoad.current;
         setLoading(true);
         setError(null);
 
@@ -128,10 +132,12 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
             });
 
             debugLog(`Fetched ${payload.credentials?.length} credentials for student dashboard.`);
+            if (load !== latestLoad.current) return; // A newer search has started.
             setCredentials(payload.credentials ?? []);
             setTotal(payload.total ?? 0);
             setTotalPages(payload.totalPages ?? 0);
         } catch (err: unknown) {
+            if (load !== latestLoad.current) return;
             if (err instanceof ApiAuthError && !err.payload) {
                 setCredentials([]);
                 return;
@@ -139,7 +145,10 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
             captureException(err, { context: 'loadCredentials_student' });
             setError((err instanceof Error ? err.message : String(err)) || 'Failed to load credentials');
         } finally {
-            setLoading(false);
+            if (load === latestLoad.current) {
+                setLoading(false);
+                setLoadedOnce(Boolean(studentId));
+            }
         }
     }, [studentId, page, search, status, dateFrom, dateTo]);
 
@@ -148,7 +157,7 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
     }, [loadCredentials]);
 
     // ── Loading skeleton ───────────────────────────────────────────────────────
-    if (loading) {
+    if (loading && !loadedOnce) {
         return (
             <Card className="p-6">
                 {/* The page heading now lives in the console shell, so this
@@ -189,27 +198,18 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
         <Card className="p-6">
             <div className="mb-6 flex items-center justify-end">
                 <Button onClick={loadCredentials} variant="outline" size="sm" className="border-border text-foreground hover:bg-secondary">
-                    <RefreshCw className="mr-2 h-4 w-4" />
+                    <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                     Refresh
                 </Button>
             </div>
 
             {/* Filters */}
             <div className="flex flex-wrap gap-3 mb-6">
-                <div className="relative flex-1 min-w-[200px]">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        key={search}
-                        placeholder="Search by type, degree or institution"
-                        defaultValue={search}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter')
-                                updateParams({ search: (e.target as HTMLInputElement).value });
-                        }}
-                        onBlur={e => updateParams({ search: e.target.value })}
-                        className="pl-9"
-                    />
-                </div>
+                <ListSearchInput
+                    value={search}
+                    placeholder="Search by type, degree or institution"
+                    onSearch={(term) => updateParams({ search: term })}
+                />
                 {/* These controls carry no visible label, so each needs an
                     explicit accessible name (WCAG 2.1 AA, 4.1.2). */}
                 <select

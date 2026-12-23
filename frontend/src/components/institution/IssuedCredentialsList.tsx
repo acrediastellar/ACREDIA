@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { api, ApiAuthError } from '@/lib/client/apiClient';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
+import { ListSearchInput } from '@/components/console/ListSearchInput';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
     Dialog,
@@ -28,7 +28,6 @@ import {
 } from '@/lib/wallet/types';
 import {
     ExternalLink,
-    Search,
     FileText,
     Calendar,
     User,
@@ -95,6 +94,10 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
     const [total, setTotal]               = useState(0);
     const [totalPages, setTotalPages]     = useState(0);
     const [isLoading, setIsLoading]       = useState(true);
+    // The page stays up while a search or filter reloads it, so the search box
+    // keeps the cursor. Only the first load shows the skeleton.
+    const [loadedOnce, setLoadedOnce] = useState(false);
+    const latestLoad = useRef(0);
     const [error, setError]               = useState<string | null>(null);
     const [revokeDialogOpen, setRevokeDialogOpen]   = useState(false);
     const [credentialToRevoke, setCredentialToRevoke] = useState<Credential | null>(null);
@@ -114,6 +117,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
     }, [searchParams, router, pathname]);
 
     const loadCredentials = useCallback(async () => {
+        const load = ++latestLoad.current;
         try {
             setIsLoading(true);
             setError(null);
@@ -132,10 +136,12 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                 ...(dateTo && { dateTo }),
             });
 
+            if (load !== latestLoad.current) return; // A newer search has started.
             setCredentials(json.credentials ?? []);
             setTotal(json.total ?? 0);
             setTotalPages(json.totalPages ?? 0);
         } catch (err: unknown) {
+            if (load !== latestLoad.current) return;
             if (err instanceof ApiAuthError && !err.payload) {
                 setCredentials([]);
                 return;
@@ -143,7 +149,10 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
             captureException(err, { context: 'loadCredentials' });
             setError((err instanceof Error ? err.message : String(err)) || 'Failed to load credentials');
         } finally {
-            setIsLoading(false);
+            if (load === latestLoad.current) {
+                setIsLoading(false);
+                setLoadedOnce(true);
+            }
         }
     }, [page, search, status, dateFrom, dateTo]);
 
@@ -203,7 +212,7 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
     };
 
     // ── Loading skeleton ───────────────────────────────────────────────────────
-    if (isLoading) {
+    if (isLoading && !loadedOnce) {
         return (
             <Card className="p-6">
                 <div className="flex items-center justify-between mb-6">
@@ -245,27 +254,18 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                 only carries its own actions. */}
             <div className="flex items-center justify-end mb-6">
                 <Button onClick={loadCredentials} variant="outline" size="sm" className="border-border text-foreground hover:bg-secondary">
-                    <RefreshCw className="mr-2 h-4 w-4" />
+                    <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
                     Refresh
                 </Button>
             </div>
 
             {/* Filters */}
             <div className="flex flex-wrap gap-3 mb-6">
-                <div className="relative flex-1 min-w-[200px]">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                        key={search}
-                        placeholder="Search by name, degree or token ID"
-                        defaultValue={search}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter')
-                                updateParams({ search: (e.target as HTMLInputElement).value });
-                        }}
-                        onBlur={e => updateParams({ search: e.target.value })}
-                        className="pl-9"
-                    />
-                </div>
+                <ListSearchInput
+                    value={search}
+                    placeholder="Search by name, degree or token ID"
+                    onSearch={(term) => updateParams({ search: term })}
+                />
                 {/* These controls carry no visible label, so each needs an
                     explicit accessible name (WCAG 2.1 AA, 4.1.2). */}
                 <select
