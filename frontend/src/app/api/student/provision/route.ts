@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
         // 2. Check if a student profile already exists with this email
         const { data: existingByEmail, error: fetchEmailError } = await serviceClient
             .from('students')
-            .select('id, email, auth_user_id, wallet_address')
+            .select('id, email, auth_user_id, wallet_address, status')
             .eq('email', userEmail)
             .maybeSingle();
 
@@ -114,7 +114,13 @@ export async function POST(request: NextRequest) {
             // If the matching student row has a NULL auth_user_id, we can safely link/adopt it
             const { data: updatedStudent, error: updateError } = await serviceClient
                 .from('students')
-                .update({ auth_user_id: authCheck.userId })
+                .update({
+                    auth_user_id: authCheck.userId,
+                    // They already have a working login, so the institution
+                    // must not be able to create a sign-in link for it.
+                    invite_accepted_at: new Date().toISOString(),
+                    ...(existingByEmail.status === 'invited' && { status: 'active' }),
+                })
                 .eq('id', existingByEmail.id)
                 .select('id, email, auth_user_id, wallet_address')
                 .maybeSingle();

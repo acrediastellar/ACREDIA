@@ -11,7 +11,7 @@ function BatchImportContent() {
             title="Batch import"
             subtitle="Issue many credentials at once from a CSV file"
             requireVerified
-            walletPrompt="Connect your wallet to issue credentials on the blockchain — use the “Connect Wallet” button in the sidebar."
+            walletPrompt="Connect the Stellar wallet your institution issues with. You approve each credential in it."
         >
             {(profile) => (
                 <BatchCredentialImport

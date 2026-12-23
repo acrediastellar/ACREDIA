@@ -39,7 +39,7 @@ function SettingsContent() {
     return (
         <ConsolePage
             title="Account settings"
-            subtitle="Manage your account preferences and data rights."
+            subtitle="Your password, access and personal data"
         >
             <AccountSettingsPanels />
         </ConsolePage>

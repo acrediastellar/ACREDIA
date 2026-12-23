@@ -11,7 +11,7 @@ export const metadata: Metadata = pageMetadata({
     card: 'site',
 });
 
-const LAST_UPDATED = '30 October 2026';
+const LAST_UPDATED = '23 December 2026';
 
 export default function DpaPage() {
     return (
@@ -128,7 +128,7 @@ export default function DpaPage() {
                             <li>TLS 1.2+ encryption for all data in transit.</li>
                             <li>Credential documents held in private storage and served only through short-lived signed links.</li>
                             <li>Row Level Security (RLS) enforced at the database layer.</li>
-                            <li>API rate limiting and bearer-token authentication on all data endpoints.</li>
+                            <li>API rate limiting, and authentication on every endpoint that returns personal data.</li>
                             <li>Regular security reviews and a responsible-disclosure process for reported vulnerabilities.</li>
                         </ul>
                     </section>
@@ -242,6 +242,12 @@ export default function DpaPage() {
                                         <td className="px-4 py-3 font-medium text-foreground">Supabase</td>
                                         <td className="px-4 py-3">Asia-Pacific</td>
                                         <td className="px-4 py-3">Database, auth &amp; document storage</td>
+                                        <td className="px-4 py-3">DPA + SCCs</td>
+                                    </tr>
+                                    <tr>
+                                        <td className="px-4 py-3 font-medium text-foreground">Upstash</td>
+                                        <td className="px-4 py-3">India</td>
+                                        <td className="px-4 py-3">Rate limiting (IP addresses) and short-lived cache</td>
                                         <td className="px-4 py-3">DPA + SCCs</td>
                                     </tr>
                                     <tr>

@@ -34,10 +34,10 @@ interface BatchCredentialImportProps {
 type Phase = 'select' | 'preview' | 'issuing' | 'summary';
 
 const PHASE_LABEL: Record<BatchIssuanceProgress['phase'], string> = {
-    validating: 'Validating rows',
+    validating: 'Checking rows',
     preparing: 'Preparing credentials',
-    signing: 'Signing batch transaction',
-    'saving-db': 'Saving to database',
+    signing: 'Waiting for your signature',
+    'saving-db': 'Saving in Acredia',
 };
 
 const MAX_PREVIEW_ROWS = 100;
@@ -109,7 +109,7 @@ export function BatchCredentialImport({
         // issuance actually needs, and it is null in exactly the cases where
         // there is nothing to sign with.
         if (!signer) {
-            toast.error('Please connect your wallet first');
+            toast.error('Connect your wallet first.');
             return;
         }
         if (rows.length === 0) {
@@ -118,7 +118,7 @@ export function BatchCredentialImport({
 
         setIsBusy(true);
         setPhase('issuing');
-        toast.loading('Issuing credential batch...', { id: 'batch-issue' });
+        toast.loading('Issuing credentials…', { id: 'batch-issue' });
 
         try {
             const result = await issueBatchCredentials(
@@ -136,7 +136,7 @@ export function BatchCredentialImport({
                     duration: 6000,
                 });
             } else if (result.failed === 0) {
-                toast.success(`All ${result.succeeded} credentials issued successfully!`, {
+                toast.success(`All ${result.succeeded} credentials issued.`, {
                     id: 'batch-issue',
                 });
             } else {
@@ -167,7 +167,7 @@ export function BatchCredentialImport({
         }
 
         setIsBusy(true);
-        toast.loading('Saving issued credentials...', { id: 'batch-issue' });
+        toast.loading('Saving issued credentials…', { id: 'batch-issue' });
         try {
             const result = await retrySaveBatch(summary);
             setSummary(result);
@@ -196,7 +196,7 @@ export function BatchCredentialImport({
     return (
         <Card className="p-6 sm:p-8">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-foreground">Bulk import credentials</h2>
+                <h2 className="text-xl font-bold text-foreground">Import a CSV file</h2>
                 <Button type="button" variant="outline" size="sm" onClick={() => downloadCsvTemplate()}>
                     <Download className="mr-2 h-4 w-4" />
                     Download CSV template
@@ -206,25 +206,23 @@ export function BatchCredentialImport({
             {phase === 'select' && (
                 <div className="space-y-4">
                     <p className="text-sm text-muted-foreground">
-                        Upload a CSV of students to issue many credentials at once. Rows are batched
-                        into groups of up to {MAX_BATCH_CHUNK_SIZE}, each needing a single wallet
-                        signature — far fewer signatures than issuing one by one. Every row is
-                        validated before anything is uploaded or signed. This path is metadata-only
-                        (no attached certificate file per row) — use &quot;Issue credential&quot; for a
-                        single credential with an uploaded document.
+                        One row per credential. You see every row checked before anything is issued,
+                        then sign once for each group of up to {MAX_BATCH_CHUNK_SIZE}. Imported
+                        credentials have no document attached. To attach one, use &quot;Issue
+                        credential&quot; instead.
                     </p>
-                    <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-10 text-center hover:bg-secondary/50">
+                    <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-10 text-center focus-within:ring-2 focus-within:ring-ring/50 hover:bg-secondary/50">
                         <FileSpreadsheet className="h-8 w-8 text-muted-foreground" />
                         <span className="text-sm font-medium text-foreground">
-                            Click to select a CSV file
+                            Choose a CSV file
                         </span>
                         <span className="text-xs text-muted-foreground">
-                            Download the template above for the expected columns
+                            Use the template above so the columns match
                         </span>
                         <input
                             type="file"
                             accept=".csv,text/csv"
-                            className="hidden"
+                            className="sr-only"
                             onChange={handleFileChange}
                         />
                     </label>
@@ -244,8 +242,8 @@ export function BatchCredentialImport({
                 <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm text-muted-foreground">
-                            {fileName} — {validRows.length} valid, {invalidCount} with errors, across{' '}
-                            {chunkCount} signed {chunkCount === 1 ? 'batch' : 'batches'}.
+                            {fileName}: {validRows.length} ready, {invalidCount} with errors. You will sign{' '}
+                            {chunkCount === 1 ? 'once' : `${chunkCount} times`}.
                         </p>
                         <Button type="button" variant="ghost" size="sm" onClick={handleReset}>
                             Choose a different file
@@ -339,8 +337,8 @@ function CsvPreviewTable({ validations }: { validations: CsvRowValidation[] }) {
             </div>
             {validations.length > MAX_PREVIEW_ROWS && (
                 <p className="border-t border-border p-2 text-center text-xs text-muted-foreground">
-                    Showing first {MAX_PREVIEW_ROWS} of {validations.length} rows. All rows are still
-                    validated and issued, not just the ones shown here.
+                    Showing the first {MAX_PREVIEW_ROWS} of {validations.length} rows. All valid rows are
+                    issued, not only these.
                 </p>
             )}
         </div>
@@ -352,7 +350,7 @@ function BatchProgressView({ progress }: { progress: BatchIssuanceProgress | nul
         <div className="space-y-4 py-10 text-center">
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
             <p className="text-sm font-medium text-foreground">
-                {progress ? PHASE_LABEL[progress.phase] : 'Starting...'}
+                {progress ? PHASE_LABEL[progress.phase] : 'Starting…'}
             </p>
             {progress && (
                 <div className="mx-auto max-w-sm space-y-1">
@@ -368,7 +366,7 @@ function BatchProgressView({ progress }: { progress: BatchIssuanceProgress | nul
                     )}
                     {progress.phase === 'signing' && (
                         <p className="text-xs text-muted-foreground">
-                            Approve the signature request in your wallet for this batch.
+                            Approve the request in your wallet.
                         </p>
                     )}
                 </div>

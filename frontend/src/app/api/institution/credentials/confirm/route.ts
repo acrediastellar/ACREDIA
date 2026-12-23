@@ -197,12 +197,31 @@ export async function POST(request: NextRequest) {
             throw existingError;
         }
 
+        // A token ID is issued once per contract, so a row from any other
+        // transaction is a different credential: one from a contract this
+        // database was used with before. Overwriting it would destroy that
+        // record and give the new credential its revocation status.
+        const conflicting = (existingRows ?? []).filter(
+            (existing) => existing.blockchain_hash !== verification.transactionHash,
+        );
+        if (conflicting.length > 0) {
+            structuredLog('ERROR', 'Token ID already stored for another contract', requestId, {
+                tokenIds: conflicting.map((existing) => existing.token_id),
+                contractId: verification.contractId,
+            });
+            return NextResponse.json(
+                {
+                    success: false,
+                    code: 'token-conflict',
+                    error: 'The credential was issued on Stellar, but Acredia already holds a different credential with this token ID. Do not issue it again. Contact Acredia.',
+                },
+                { status: 409 },
+            );
+        }
+
         const alreadyConfirmedTokens = new Set<string>();
         for (const existing of existingRows ?? []) {
-            if (
-                existing.blockchain_hash === verification.transactionHash &&
-                hasNonEmptyMetadata(existing.metadata)
-            ) {
+            if (hasNonEmptyMetadata(existing.metadata)) {
                 alreadyConfirmedTokens.add(String(existing.token_id));
             }
         }

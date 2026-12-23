@@ -58,29 +58,36 @@ export function CredentialUploadFormSections({
     return (
         <>
             <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-foreground">Student Information</h3>
-                <div>
-                    <Label htmlFor="studentName">Student Name *</Label>
+                <h3 className="text-lg font-semibold text-foreground">Student</h3>
+                <div className="space-y-1.5">
+                    <Label htmlFor="studentName">Full name *</Label>
                     <Input
                         id="studentName"
-                        placeholder="John Doe"
+                        placeholder="Ada Lovelace"
                         value={formData.studentName}
                         onChange={(e) => setFormData({ ...formData, studentName: e.target.value })}
                         required
                     />
                 </div>
-                <div>
-                    <Label htmlFor="studentWallet">Student Wallet Address *</Label>
+                <div className="space-y-1.5">
+                    <Label htmlFor="studentWallet">Student wallet address *</Label>
                     <Input
                         id="studentWallet"
-                        placeholder="G..."
+                        placeholder="G…"
+                        className="font-mono"
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-describedby="studentWallet-hint"
                         value={formData.studentWallet}
                         onChange={(e) => setFormData({ ...formData, studentWallet: e.target.value })}
                         required
                     />
+                    <p id="studentWallet-hint" className="text-xs text-muted-foreground">
+                        The student&apos;s own Stellar address. Copy it from your Students page if it is saved there.
+                    </p>
                 </div>
-                <div>
-                    <Label htmlFor="studentEmail">Student Email (Optional)</Label>
+                <div className="space-y-1.5">
+                    <Label htmlFor="studentEmail">Student email (optional)</Label>
                     <Input
                         id="studentEmail"
                         type="email"
@@ -92,27 +99,27 @@ export function CredentialUploadFormSections({
             </div>
 
             <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-foreground">Credential Details</h3>
-                <div>
-                    <Label htmlFor="credentialType">Credential Type *</Label>
+                <h3 className="text-lg font-semibold text-foreground">Credential details</h3>
+                <div className="space-y-1.5">
+                    <Label htmlFor="credentialType">Credential type *</Label>
                     <Select
                         value={formData.credentialType}
                         onValueChange={(value) => setFormData({ ...formData, credentialType: value })}
                     >
-                        <SelectTrigger id="credentialType" aria-label="Credential Type">
+                        <SelectTrigger id="credentialType" aria-label="Credential type" className="w-full">
                             <SelectValue placeholder="Select credential type" />
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="diploma">Diploma</SelectItem>
-                            <SelectItem value="degree">Degree Certificate</SelectItem>
+                            <SelectItem value="degree">Degree</SelectItem>
                             <SelectItem value="transcript">Transcript</SelectItem>
                             <SelectItem value="certificate">Certificate</SelectItem>
-                            <SelectItem value="achievement">Achievement Award</SelectItem>
+                            <SelectItem value="achievement">Achievement</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
-                <div>
-                    <Label htmlFor="degree">Degree Name *</Label>
+                <div className="space-y-1.5">
+                    <Label htmlFor="degree">Degree or award name *</Label>
                     <Input
                         id="degree"
                         placeholder="Bachelor of Science"
@@ -121,8 +128,8 @@ export function CredentialUploadFormSections({
                         required
                     />
                 </div>
-                <div>
-                    <Label htmlFor="major">Major/Specialization (Optional)</Label>
+                <div className="space-y-1.5">
+                    <Label htmlFor="major">Field of study (optional)</Label>
                     <Input
                         id="major"
                         placeholder="Computer Science"
@@ -131,8 +138,8 @@ export function CredentialUploadFormSections({
                     />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                    <div>
-                        <Label htmlFor="gpa">GPA (Optional)</Label>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="gpa">GPA (optional)</Label>
                         <Input
                             id="gpa"
                             placeholder="3.8"
@@ -140,8 +147,8 @@ export function CredentialUploadFormSections({
                             onChange={(e) => setFormData({ ...formData, gpa: e.target.value })}
                         />
                     </div>
-                    <div>
-                        <Label htmlFor="issueDate">Issue Date *</Label>
+                    <div className="space-y-1.5">
+                        <Label htmlFor="issueDate">Issue date *</Label>
                         <Input
                             id="issueDate"
                             type="date"
@@ -151,8 +158,8 @@ export function CredentialUploadFormSections({
                         />
                     </div>
                 </div>
-                <div>
-                    <Label htmlFor="expiresAt">Expiry Date (Optional)</Label>
+                <div className="space-y-1.5">
+                    <Label htmlFor="expiresAt">Expiry date (optional)</Label>
                     <Input
                         id="expiresAt"
                         type="date"
@@ -161,18 +168,18 @@ export function CredentialUploadFormSections({
                         onChange={(e) => setFormData({ ...formData, expiresAt: e.target.value })}
                         aria-describedby="expiresAt-hint"
                     />
-                    <p id="expiresAt-hint" className="mt-1 text-xs text-muted-foreground">
-                        Leave empty if it never expires. Valid through this date (UTC); it cannot be changed after issuing.
+                    <p id="expiresAt-hint" className="text-xs text-muted-foreground">
+                        Leave empty if it never expires. The credential is valid through this date (UTC), which cannot be changed after issuing.
                     </p>
                 </div>
             </div>
 
             <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-semibold text-foreground">Subject-wise Marks (Optional)</h3>
+                    <h3 className="text-lg font-semibold text-foreground">Marks by subject (optional)</h3>
                     <Button type="button" onClick={addSubject} variant="outline" size="sm">
                         <Plus className="mr-1 h-4 w-4" />
-                        Add Subject
+                        Add subject
                     </Button>
                 </div>
                 {subjects.length > 0 ? (
@@ -181,20 +188,20 @@ export function CredentialUploadFormSections({
                             <Card key={subject.id} className="bg-secondary/40 p-4">
                                 <div className="flex items-start gap-3">
                                     <div className="flex-1 grid grid-cols-1 gap-3 md:grid-cols-4">
-                                        <div>
-                                            <Label className="text-xs">Subject Name</Label>
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">Subject</Label>
                                             <Input placeholder="Mathematics" value={subject.name} onChange={(e) => updateSubject(subject.id, 'name', e.target.value)} className="h-9" />
                                         </div>
-                                        <div>
-                                            <Label className="text-xs">Marks Obtained</Label>
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">Marks</Label>
                                             <Input type="number" placeholder="85" value={subject.marks} onChange={(e) => updateSubject(subject.id, 'marks', e.target.value)} className="h-9" />
                                         </div>
-                                        <div>
-                                            <Label className="text-xs">Max Marks</Label>
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">Maximum marks</Label>
                                             <Input type="number" placeholder="100" value={subject.maxMarks} onChange={(e) => updateSubject(subject.id, 'maxMarks', e.target.value)} className="h-9" />
                                         </div>
-                                        <div>
-                                            <Label className="text-xs">Grade (Optional)</Label>
+                                        <div className="space-y-1.5">
+                                            <Label className="text-xs">Grade (optional)</Label>
                                             <Input placeholder="A" value={subject.grade || ''} onChange={(e) => updateSubject(subject.id, 'grade', e.target.value)} className="h-9" />
                                         </div>
                                     </div>
@@ -212,20 +219,20 @@ export function CredentialUploadFormSections({
                             </Card>
                         ))}
                         <div className="rounded-lg border border-info/25 bg-info/8 p-3">
-                            <p className="text-xs text-foreground">💡 <strong>Total Subjects:</strong> {subjects.length} | <strong className="ml-2">Average:</strong> {subjects.length > 0 && subjects.every((s) => s.marks && s.maxMarks) ? `${((subjects.reduce((acc, s) => acc + (parseFloat(s.marks) / parseFloat(s.maxMarks)) * 100, 0)) / subjects.length).toFixed(2)}%` : 'N/A'}</p>
+                            <p className="text-xs text-foreground"><strong>Subjects:</strong> {subjects.length} <strong className="ml-3">Average:</strong> {subjects.length > 0 && subjects.every((s) => s.marks && s.maxMarks) ? `${((subjects.reduce((acc, s) => acc + (parseFloat(s.marks) / parseFloat(s.maxMarks)) * 100, 0)) / subjects.length).toFixed(2)}%` : 'N/A'}</p>
                         </div>
                     </div>
                 ) : (
                     <div className="rounded-lg border border-dashed border-border py-4 text-center">
-                        <p className="text-sm text-muted-foreground">No subjects added yet. Click "Add Subject" to include subject-wise marks.</p>
+                        <p className="text-sm text-muted-foreground">No subjects added. Leave this empty if the credential has no marks.</p>
                     </div>
                 )}
             </div>
 
             <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-foreground">Credential Document</h3>
-                <div className="rounded-lg border-2 border-dashed border-border p-6 text-center transition-colors hover:border-primary">
-                    <input type="file" id="fileUpload" className="hidden" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFileChange} />
+                <h3 className="text-lg font-semibold text-foreground">Credential document *</h3>
+                <div className="rounded-lg border-2 border-dashed border-border p-6 text-center transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/50 hover:border-primary">
+                    <input type="file" id="fileUpload" className="sr-only" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFileChange} />
                     <label htmlFor="fileUpload" className="cursor-pointer">
                         <div className="flex flex-col items-center space-y-3">
                             {selectedFile ? (
@@ -240,8 +247,8 @@ export function CredentialUploadFormSections({
                                 <>
                                     <Upload className="h-12 w-12 text-muted-foreground" />
                                     <div>
-                                        <p className="text-sm font-medium text-foreground">Click to upload credential</p>
-                                        <p className="text-xs text-muted-foreground">PDF, JPG, or PNG (max 10MB)</p>
+                                        <p className="text-sm font-medium text-foreground">Choose a file</p>
+                                        <p className="text-xs text-muted-foreground">PDF, JPG, or PNG up to 10 MB</p>
                                     </div>
                                 </>
                             )}
@@ -250,16 +257,14 @@ export function CredentialUploadFormSections({
                 </div>
                 {previewUrl && (
                     <div className="mt-4">
-                        <p className="mb-2 text-sm font-medium text-foreground">Preview:</p>
+                        <p className="mb-2 text-sm font-medium text-foreground">Preview</p>
                         <Image src={previewUrl} alt="Preview" width={400} height={256} className="max-h-64 max-w-full rounded-lg border border-border" style={{ objectFit: 'contain' }} unoptimized />
                     </div>
                 )}
-                {selectedFile && selectedFile.type === 'application/pdf' && (
-                    <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-                        <FileText className="h-5 w-5" />
-                        <span>The document is stored privately and only shared through the student's link</span>
-                    </div>
-                )}
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <FileText className="h-4 w-4 shrink-0" />
+                    Stored privately. Only you, the student, and people the student shares their link with can open it.
+                </p>
             </div>
         </>
     );

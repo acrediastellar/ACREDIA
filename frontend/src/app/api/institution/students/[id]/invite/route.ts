@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
+import { provisionStudentAccount, StudentAccountError } from '@/lib/studentAccount';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
 
 export const dynamic = 'force-dynamic';
@@ -76,7 +77,7 @@ export async function POST(
 
         const { data: student, error: findError } = await supabase
             .from('students')
-            .select('id, name, email, status, auth_user_id')
+            .select('id, name, email, status, auth_user_id, invited_at, invite_accepted_at')
             .eq('id', parsedId.data)
             .eq('institution_id', membership.institutionId)
             .maybeSingle();
@@ -108,64 +109,37 @@ export async function POST(
             );
         }
 
-        // Provision the auth user on first invite. The student sets their own
-        // password from the link, so no password is ever chosen for them.
-        let authUserId = student.auth_user_id as string | null;
-
-        if (!authUserId) {
-            const { data: created, error: createError } = await supabase.auth.admin.createUser({
-                email: student.email,
-                email_confirm: true,
-                user_metadata: { name: student.name, role: 'student' },
-            });
-
-            if (createError) {
-                if (createError.message.toLowerCase().includes('already')) {
-                    const { data: listData } = await supabase.auth.admin.listUsers({
-                        perPage: 1000,
-                    });
-                    authUserId =
-                        listData?.users.find(
-                            (user) => user.email?.toLowerCase() === student.email.toLowerCase(),
-                        )?.id ?? null;
-                }
-
-                if (!authUserId) {
-                    structuredLog('ERROR', 'Failed to provision student auth user', requestId, {
-                        error: createError,
-                    });
-                    return NextResponse.json(
-                        {
-                            success: false,
-                            error: `Failed to provision student account: ${createError.message}`,
-                        },
-                        { status: 500 },
-                    );
-                }
-            } else {
-                authUserId = created.user?.id ?? null;
-            }
-
-            if (authUserId) {
-                await supabase.from('profiles').upsert(
-                    {
-                        id: authUserId,
-                        email: student.email,
-                        role: 'student',
-                        full_name: student.name,
-                        is_active: true,
-                    },
-                    { onConflict: 'id' },
+        let authUserId: string;
+        try {
+            authUserId = await provisionStudentAccount(supabase, student);
+        } catch (accountError) {
+            if (accountError instanceof StudentAccountError) {
+                return NextResponse.json(
+                    { success: false, error: accountError.message },
+                    { status: accountError.status },
                 );
             }
+            throw accountError;
         }
 
-        if (!authUserId) {
-            return NextResponse.json(
-                { success: false, error: 'Could not resolve the student account' },
-                { status: 500 },
-            );
-        }
+        // Recorded before the link exists: a link for an account the roster does
+        // not know about could never be accepted.
+        const invitedAt = new Date();
+        const inviteExpiresAt = new Date(
+            invitedAt.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
+        );
+
+        const { error: updateError } = await supabase
+            .from('students')
+            .update({
+                auth_user_id: authUserId,
+                invited_at: invitedAt.toISOString(),
+                invite_expires_at: inviteExpiresAt.toISOString(),
+            })
+            .eq('id', student.id)
+            .eq('institution_id', membership.institutionId);
+
+        if (updateError) throw updateError;
 
         const origin = request.nextUrl.origin || 'http://localhost:3000';
         const redirectTo = `${origin}/auth/accept-invite?next=/dashboard`;
@@ -185,28 +159,6 @@ export async function POST(
                 { success: false, error: 'Failed to generate the invite link' },
                 { status: 500 },
             );
-        }
-
-        const invitedAt = new Date();
-        const inviteExpiresAt = new Date(
-            invitedAt.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
-        );
-
-        const { error: updateError } = await supabase
-            .from('students')
-            .update({
-                auth_user_id: authUserId,
-                invited_at: invitedAt.toISOString(),
-                invite_expires_at: inviteExpiresAt.toISOString(),
-                invite_accepted_at: null,
-            })
-            .eq('id', student.id)
-            .eq('institution_id', membership.institutionId);
-
-        if (updateError) {
-            structuredLog('WARN', 'Failed to record the student invite window', requestId, {
-                error: updateError,
-            });
         }
 
         const { error: auditError } = await supabase.from('admin_audit_logs').insert({

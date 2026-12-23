@@ -19,14 +19,14 @@ const problems = [
     'Paper and PDF credentials are easy to forge or alter',
     'Verifying a degree can take days of manual back-and-forth',
     'Records are lost when a portal shuts down or a student loses access',
-    'Centralized databases are a single point of failure',
+    'A record in one private database can be changed without anyone noticing',
 ];
 
 const solutions = [
-    'Credentials are anchored to the Stellar blockchain and cannot be altered',
-    'Anyone can verify authenticity in seconds from a link or QR code',
-    'Students own their records for life, independent of any portal',
-    'Decentralized storage removes single points of failure',
+    'Each credential’s fingerprint is on the Stellar blockchain, so any change is detected',
+    'Anyone can check a credential in seconds from a link or QR code',
+    'Credentials are issued to the student’s own wallet',
+    'The public record remains even if an institution or Acredia closes',
 ];
 
 const architecture = [
@@ -34,33 +34,33 @@ const architecture = [
         icon: Layers,
         title: 'Stellar Network',
         description:
-            'A fast, low-cost, energy-efficient blockchain that settles transactions in 3–5 seconds for under a cent.',
+            'A public blockchain, running since 2014, that confirms transactions in about five seconds without mining.',
     },
     {
         icon: Boxes,
-        title: 'Soroban Contracts',
+        title: 'Smart Contract',
         description:
-            'Rust-based smart contracts handle credential issuance, registry lookups, authorization, and revocation.',
+            'One contract on Stellar decides who may issue, records each credential, and marks the ones that are revoked.',
     },
     {
         icon: Database,
         title: 'Private Document Storage',
         description:
-            'Credential documents are stored privately and fingerprinted on-chain, so anyone given a share link can prove a document is the one issued.',
+            'Documents are kept in private storage. Their fingerprint is part of the public record, so anyone with a share link can confirm a document is the one that was issued.',
     },
     {
         icon: KeyRound,
         title: 'Access Control',
         description:
-            'Only authorized institutions can issue, with a clear, auditable trail of every action.',
+            'Acredia checks each institution before its wallet can issue. Every change to issuing rights is public on the blockchain.',
     },
 ];
 
 const stats = [
-    { value: '3–5s', label: 'Settlement time' },
-    { value: '<$0.01', label: 'Per transaction' },
-    { value: '100%', label: 'Tamper-proof' },
-    { value: '24/7', label: 'Verifiable' },
+    { value: 'About 5s', label: 'To record a credential' },
+    { value: 'Free', label: 'To verify one' },
+    { value: 'Private', label: 'Names and documents' },
+    { value: '24/7', label: 'Public record' },
 ];
 
 export default function AboutPage() {
@@ -82,10 +82,9 @@ export default function AboutPage() {
                                 <span className="text-gradient-gold">academic credentials.</span>
                             </h1>
                             <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-muted-foreground">
-                                Acredia is a decentralized platform that transforms how academic
-                                credentials are issued, stored, and verified — eliminating fraud and
-                                giving students lifelong ownership of their achievements on the
-                                Stellar network.
+                                Acredia lets institutions record academic credentials on the Stellar
+                                blockchain, so a graduate can prove a qualification and an employer
+                                can check it without calling the institution.
                             </p>
                         </div>
                     </div>
@@ -158,10 +157,9 @@ export default function AboutPage() {
                     <div className="container-shell">
                         <div className="reveal mx-auto max-w-2xl text-center">
                             <span className="eyebrow justify-center">Technology</span>
-                            <h2 className="section-heading mt-3">Built on a modern, open stack</h2>
+                            <h2 className="section-heading mt-3">How it is built</h2>
                             <p className="section-copy mx-auto mt-4 text-center">
-                                Acredia combines blockchain, decentralized storage, and smart
-                                contracts into one trustworthy experience.
+                                The proof is public. The personal details are not.
                             </p>
                         </div>
                         <div className="mt-14 grid gap-6 sm:grid-cols-2">
@@ -198,21 +196,21 @@ export default function AboutPage() {
                                     Why Stellar
                                 </span>
                                 <h2 className="mt-6 text-3xl font-bold tracking-tight text-white">
-                                    Fast, affordable, and built for global reach
+                                    A record that does not depend on us
                                 </h2>
                                 <p className="mt-4 text-white/75">
-                                    Stellar makes credential issuance affordable at any scale — with
-                                    near-instant settlement, sub-cent fees, and a decentralized
-                                    validator network trusted since 2014.
+                                    Stellar is a public network run by independent organizations
+                                    around the world, so nobody has to take Acredia’s word for a
+                                    credential.
                                 </p>
                             </div>
                             <div className="p-8 sm:p-12">
                                 <ul className="space-y-5">
                                     {[
-                                        'Sub-cent transaction fees for affordable issuance',
-                                        'Transaction finality in 3–5 seconds',
-                                        'Energy-efficient consensus, no mining',
-                                        'Battle-tested, decentralized infrastructure',
+                                        'A low, predictable cost for each credential',
+                                        'A credential is final about five seconds after it is signed',
+                                        'No mining, so little energy is used',
+                                        'Anyone can look up a record with a public explorer',
                                     ].map((point) => (
                                         <li key={point} className="flex items-start gap-3">
                                             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" />
@@ -233,11 +231,11 @@ export default function AboutPage() {
                         <div className="reveal overflow-hidden rounded-3xl bg-brand-mesh px-6 py-16 text-center sm:px-12">
                             <div className="mx-auto max-w-2xl">
                                 <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                                    Join the future of academic credentials
+                                    See it for yourself
                                 </h2>
                                 <p className="mx-auto mt-4 max-w-xl text-lg text-white/75">
-                                    Whether you issue, hold, or verify credentials — Acredia makes
-                                    trust effortless.
+                                    Verify a credential now, or ask for access for your
+                                    institution.
                                 </p>
                                 <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
                                     <Button asChild size="xl" variant="gold">

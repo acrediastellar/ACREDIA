@@ -11,7 +11,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Loader2, ExternalLink } from 'lucide-react';
+import { Check, Loader2, ExternalLink } from 'lucide-react';
 import {
     CredentialSaveError,
     issueCredential,
@@ -20,9 +20,10 @@ import {
     type CredentialIssueProgressStep,
 } from '@/lib/credentialService';
 import { isValidAddress } from '@/lib/contracts';
-import { validateCredentialDraft } from '@/lib/credentialValidation';
+import { todayIsoDate, validateCredentialDraft } from '@/lib/credentialValidation';
 import { toast } from 'sonner';
 import { captureException } from '@/lib/debug';
+import { formatCredentialType } from '@/lib/utils';
 import { CredentialUploadFormSections } from '@/components/institution/credential-upload/CredentialUploadFormSections';
 import { useStellarAccount } from '@/contexts/StellarContext';
 import { getExplorerTxUrl } from '@/lib/stellar';
@@ -71,7 +72,7 @@ export function CredentialUploadForm({
         degree: '',
         major: '',
         gpa: '',
-        issueDate: new Date().toISOString().split('T')[0],
+        issueDate: todayIsoDate(),
         expiresAt: '',
     });
 
@@ -139,13 +140,13 @@ export function CredentialUploadForm({
         );
 
     const progressSteps: Array<{ key: 'validate' | CredentialIssueProgressStep; label: string }> = [
-        { key: 'validate', label: 'Validate' },
+        { key: 'validate', label: 'Check details' },
         { key: 'store-document', label: 'Store document' },
-        { key: 'simulating', label: 'Simulating' },
-        { key: 'awaiting-signature', label: 'Awaiting signature' },
-        { key: 'submitting', label: 'Submitting' },
-        { key: 'confirming', label: 'Confirming' },
-        { key: 'save-database', label: 'Save database' },
+        { key: 'simulating', label: 'Prepare transaction' },
+        { key: 'awaiting-signature', label: 'Sign in wallet' },
+        { key: 'submitting', label: 'Send to Stellar' },
+        { key: 'confirming', label: 'Confirm on Stellar' },
+        { key: 'save-database', label: 'Save in Acredia' },
     ];
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -155,13 +156,13 @@ export function CredentialUploadForm({
         // Validate file type
         const validTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
         if (!validTypes.includes(file.type)) {
-            toast.error('Invalid file type. Please upload PDF, JPG, or PNG files only.');
+            toast.error('The document must be a PDF, JPG or PNG file.');
             return;
         }
 
         // Validate file size (max 10MB)
         if (file.size > 10 * 1024 * 1024) {
-            toast.error('File size must be less than 10MB.');
+            toast.error('The document must be 10 MB or smaller.');
             return;
         }
 
@@ -177,8 +178,6 @@ export function CredentialUploadForm({
         } else {
             setPreviewUrl(null);
         }
-
-        toast.success('File selected successfully');
     };
 
     const resetForm = () => {
@@ -190,7 +189,7 @@ export function CredentialUploadForm({
             degree: '',
             major: '',
             gpa: '',
-            issueDate: new Date().toISOString().split('T')[0],
+            issueDate: todayIsoDate(),
             expiresAt: '',
         });
         setSelectedFile(null);
@@ -262,7 +261,7 @@ export function CredentialUploadForm({
         // nothing to sign with, which is what issuance actually needs
         // (ACREDIA-STELLAR#3).
         if (!signer || !selectedFile) {
-            toast.error('Please connect your wallet first');
+            toast.error('Connect your wallet first.');
             return;
         }
 
@@ -299,10 +298,10 @@ export function CredentialUploadForm({
                 }
             });
 
-            toast.success('Credential issued successfully!', { id: 'issue-credential' });
-            toast.success(`Token ID: ${result.tokenId}`, { duration: 5000 });
-            toast.success(`Transaction: ${result.transactionHash.slice(0, 10)}...`, {
-                duration: 5000,
+            toast.success(`Credential issued. Token ID: ${result.tokenId}`, {
+                id: 'issue-credential',
+                description: 'You can find it under Issued credentials.',
+                duration: 8000,
             });
 
             resetForm();
@@ -331,7 +330,10 @@ export function CredentialUploadForm({
 
             <form onSubmit={handleSubmit} className="space-y-6">
                 {validationErrors.length > 0 && (
-                    <div className="rounded-lg border border-destructive/25 bg-destructive/8 p-3">
+                    <div
+                        className="rounded-lg border border-destructive/25 bg-destructive/8 p-3"
+                        role="alert"
+                    >
                         {validationErrors.map((error) => (
                             <p key={error} className="text-sm text-destructive">
                                 {error}
@@ -355,7 +357,7 @@ export function CredentialUploadForm({
 
                 {/* Submit Button */}
                 <div className="pt-4">
-                    {progressStep && (
+                    {progressStep && (isSubmitting || unsaved) && (
                         <div className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-7">
                             {progressSteps.map((step, index) => {
                                 const activeIndex = progressSteps.findIndex(
@@ -367,17 +369,20 @@ export function CredentialUploadForm({
                                 return (
                                     <div
                                         key={step.key}
-                                        className={`rounded-lg border p-2 text-xs font-medium ${
+                                        className={`flex items-center gap-1.5 rounded-lg border p-2 text-xs font-medium ${
                                             isComplete || isActive
                                                 ? 'border-primary/25 bg-primary/8 text-primary'
                                                 : 'border-border bg-secondary text-muted-foreground'
                                         }`}
                                     >
-                                        {isComplete
-                                            ? 'Done '
-                                            : isActive && isSubmitting
-                                              ? '* '
-                                              : ''}
+                                        {isComplete ? (
+                                            <Check className="h-3.5 w-3.5 shrink-0" aria-label="Done:" />
+                                        ) : isActive && isSubmitting ? (
+                                            <Loader2
+                                                className="h-3.5 w-3.5 shrink-0 animate-spin"
+                                                aria-label="In progress:"
+                                            />
+                                        ) : null}
                                         {step.label}
                                     </div>
                                 );
@@ -387,7 +392,7 @@ export function CredentialUploadForm({
                     {txHash && (
                         <div className="mb-4 flex items-center justify-between rounded-lg border border-primary/25 bg-primary/8 p-3 text-xs">
                             <span className="font-mono text-muted-foreground">
-                                Tx: {txHash.slice(0, 10)}...{txHash.slice(-8)}
+                                Transaction: {txHash.slice(0, 10)}...{txHash.slice(-8)}
                             </span>
                             <a
                                 href={getExplorerTxUrl(txHash)}
@@ -395,7 +400,7 @@ export function CredentialUploadForm({
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                             >
-                                View on Stellar Explorer <ExternalLink className="h-3.5 w-3.5" />
+                                View on Stellar explorer <ExternalLink className="h-3.5 w-3.5" />
                             </a>
                         </div>
                     )}
@@ -419,7 +424,7 @@ export function CredentialUploadForm({
                                 {isSubmitting ? (
                                     <>
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                        Saving...
+                                        Saving…
                                     </>
                                 ) : (
                                     'Retry saving'
@@ -429,16 +434,16 @@ export function CredentialUploadForm({
                     )}
                     <Button
                         type="submit"
-                        disabled={isSubmitting || !selectedFile || unsaved !== null}
-                        className="w-full "
+                        disabled={isSubmitting || unsaved !== null}
+                        className="w-full"
                     >
                         {isSubmitting ? (
                             <>
                                 <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                                Issuing Credential...
+                                Issuing credential…
                             </>
                         ) : (
-                            'Issue Credential'
+                            'Issue credential'
                         )}
                     </Button>
                 </div>
@@ -447,9 +452,9 @@ export function CredentialUploadForm({
             <Dialog open={reviewOpen} onOpenChange={(open) => !isSubmitting && setReviewOpen(open)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Review Credential</DialogTitle>
+                        <DialogTitle>Review credential</DialogTitle>
                         <DialogDescription>
-                            Confirm these details before wallet signing.
+                            Check these details carefully. They cannot be changed once issued, only revoked.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -464,7 +469,7 @@ export function CredentialUploadForm({
                             <div>
                                 <p className="text-muted-foreground">Credential</p>
                                 <p className="font-medium text-foreground">
-                                    {formData.credentialType}
+                                    {formatCredentialType(formData.credentialType)}
                                 </p>
                             </div>
                             <div>
@@ -474,7 +479,7 @@ export function CredentialUploadForm({
                                 </p>
                             </div>
                             <div>
-                                <p className="text-muted-foreground">Issue Date</p>
+                                <p className="text-muted-foreground">Issue date</p>
                                 <p className="font-medium text-foreground">
                                     {formData.issueDate || 'N/A'}
                                 </p>
@@ -489,7 +494,7 @@ export function CredentialUploadForm({
                             </div>
                         </div>
                         <div>
-                            <p className="text-muted-foreground">Student Wallet</p>
+                            <p className="text-muted-foreground">Student wallet</p>
                             <p className="break-all font-medium text-foreground">
                                 {formData.studentWallet || 'N/A'}
                             </p>
@@ -521,15 +526,14 @@ export function CredentialUploadForm({
                             type="button"
                             onClick={handleConfirmIssue}
                             disabled={isSubmitting}
-                            className=""
                         >
                             {isSubmitting ? (
                                 <>
                                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    Issuing...
+                                    Issuing…
                                 </>
                             ) : (
-                                'Confirm and Sign'
+                                'Confirm and sign'
                             )}
                         </Button>
                     </DialogFooter>

@@ -5,7 +5,7 @@ import { pageMetadata } from '@/lib/pageMetadata';
 export const metadata: Metadata = pageMetadata({
     title: 'Verified issuers',
     description:
-        'Public directory of institutions verified and authorised on the Stellar blockchain to issue tamper-proof academic credentials via Acredia.',
+        'Public directory of institutions verified and authorized on the Stellar blockchain to issue tamper-proof academic credentials via Acredia.',
     path: '/issuers',
     card: 'own',
 });

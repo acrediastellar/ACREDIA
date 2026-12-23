@@ -63,16 +63,7 @@ function DashboardOverview() {
     return (
         <ConsolePage
             title="Overview"
-            subtitle={
-                userRole === 'institution' || userRole === 'student' ? (
-                    <>
-                        Welcome back, {name} — your{' '}
-                        <span className="capitalize">{userRole}</span> console.
-                    </>
-                ) : (
-                    <>Welcome back, {name}.</>
-                )
-            }
+            subtitle={`Welcome back, ${name}.`}
         >
             {/* Layout is role-agnostic — the shell above is identical for every
                 role. Only which overview *section* renders depends on the role. */}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+    formatIssueDate,
+    todayIsoDate,
     validateCredentialDraft,
     type CredentialValidationInput,
 } from '../src/lib/credentialValidation';
@@ -39,10 +41,10 @@ describe('credential validation', () => {
             file: null,
         });
 
-        expect(errors).toContain('Please enter student name');
-        expect(errors).toContain('Please enter a valid student wallet address');
-        expect(errors).toContain('Please enter degree name');
-        expect(errors).toContain('Please select a file to upload');
+        expect(errors).toContain('Enter the student’s name');
+        expect(errors).toContain('Enter a valid student wallet address. It starts with G and has 56 characters.');
+        expect(errors).toContain('Enter the degree or award name');
+        expect(errors).toContain('Choose the credential document to upload');
     });
 
     it('rejects invalid marks and grades', () => {
@@ -58,8 +60,8 @@ describe('credential validation', () => {
             ],
         });
 
-        expect(errors).toContain('Subject 1: marks obtained cannot exceed max marks');
-        expect(errors).toContain('Subject 1: please enter a valid grade');
+        expect(errors).toContain('Subject 1: marks cannot be higher than the maximum');
+        expect(errors).toContain('Subject 1: enter a valid grade');
     });
 
     it('rejects invalid files and future dates', () => {
@@ -73,8 +75,8 @@ describe('credential validation', () => {
         });
 
         expect(errors).toContain('Issue date cannot be in the future');
-        expect(errors).toContain('Invalid file type. Please upload PDF, JPG, or PNG files only.');
-        expect(errors).toContain('File size must be less than 10MB.');
+        expect(errors).toContain('The document must be a PDF, JPG or PNG file');
+        expect(errors).toContain('The document must be 10 MB or smaller');
     });
 
     it('rejects impossible calendar dates', () => {
@@ -83,6 +85,28 @@ describe('credential validation', () => {
             issueDate: '2025-02-31',
         });
 
-        expect(errors).toContain('Please enter a valid issue date');
+        expect(errors).toContain('Enter a valid issue date');
+    });
+});
+
+describe('calendar dates', () => {
+    it('shows an issue date as the day that was entered, in any time zone', () => {
+        const original = process.env.TZ;
+        try {
+            for (const zone of ['America/Los_Angeles', 'UTC', 'Asia/Kolkata']) {
+                process.env.TZ = zone;
+                expect(formatIssueDate('2026-01-05')).toBe('Jan 5, 2026');
+            }
+        } finally {
+            if (original === undefined) delete process.env.TZ;
+            else process.env.TZ = original;
+        }
+        expect(formatIssueDate(undefined)).toBe('Unknown date');
+        expect(formatIssueDate('nonsense')).toBe('Unknown date');
+    });
+
+    it("defaults to the user's own day, not the UTC day", () => {
+        expect(todayIsoDate(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05');
+        expect(todayIsoDate(new Date(2026, 0, 5, 0, 30))).toBe('2026-01-05');
     });
 });

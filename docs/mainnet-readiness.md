@@ -302,7 +302,16 @@ Once every blocker above is cleared:
    ```
 2. **Initialise ownership** to the custody solution chosen in §3.2 — not a
    developer laptop key.
-3. **Set production environment variables** (Vercel → Production → Redeploy):
+3. **Start with an empty `credentials` table.** A new contract numbers its
+   tokens from 1 again, so rows left from another contract would claim numbers
+   the new one is about to give out. Saving a credential whose number is already
+   taken is refused with `token-conflict`. Use a separate Supabase project for
+   mainnet, and check:
+   ```sql
+   -- Must be 0 before the first mainnet credential is issued.
+   select count(*) from public.credentials;
+   ```
+4. **Set production environment variables** (Vercel → Production → Redeploy):
    ```
    NEXT_PUBLIC_STELLAR_NETWORK=mainnet
    NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=<mainnet contract id>
@@ -312,21 +321,22 @@ Once every blocker above is cleared:
    ```
    `NEXT_PUBLIC_*` values are compiled into the bundle — **a redeploy is
    mandatory**, not optional.
-4. **Confirm the boot guard works for you, not against you.** If a testnet
+5. **Confirm the boot guard works for you, not against you.** If a testnet
    contract id is left in place the deployment will fail to boot. That is
    intended.
-5. **Verify after deploy:**
+6. **Verify after deploy:**
    - Network badges read "Live on Stellar Mainnet" everywhere
    - Admin console reports rate limiter mode `distributed`
    - Issue one credential end-to-end and verify it publicly
    - Explorer links resolve on `stellar.expert/explorer/public`
-6. **Keep testnet running** as a staging environment. Do not repurpose it.
+7. **Keep testnet running** as a staging environment. Do not repurpose it.
 
 ---
 
 ## 6. What does *not* change at cutover
 
-- Database schema, RLS, and all off-chain data — Supabase is network-agnostic
+- Database schema and RLS — Supabase is network-agnostic. The data does not
+  move: mainnet starts with no credentials (step 3)
 - Private credential storage (Supabase Storage)
 - Authentication, provisioning, and invitations
 - The public verification flow

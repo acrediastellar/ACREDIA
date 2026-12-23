@@ -18,7 +18,7 @@ const idSchema = z.string().uuid();
 
 const handoverSchema = z.object({
     newPocName: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
-    newPocEmail: z.string().trim().email('Invalid new POC email address').max(254),
+    newPocEmail: z.string().trim().email('Enter a valid email address for the new contact').max(254),
     requesterEmail: z.string().trim().email('Invalid requester email address').max(254),
     verificationMethod: z
         .string()
@@ -138,7 +138,7 @@ export async function POST(
                 institutionId: institution.id,
             });
             return NextResponse.json(
-                { success: false, error: 'Failed to look up the current POC' },
+                { success: false, error: 'Failed to look up the current contact' },
                 { status: 500 },
             );
         }
@@ -183,7 +183,7 @@ export async function POST(
                     oldAuthUserId,
                 });
                 return NextResponse.json(
-                    { success: false, error: 'Failed to deactivate the current POC' },
+                    { success: false, error: 'Failed to deactivate the current contact' },
                     { status: 500 },
                 );
             }
@@ -237,7 +237,7 @@ export async function POST(
                 institutionId: institution.id,
             });
             return NextResponse.json(
-                { success: false, error: 'Failed to update institution POC' },
+                { success: false, error: 'Failed to update the institution contact' },
                 { status: 500 },
             );
         }
@@ -317,7 +317,7 @@ export async function POST(
         }
         captureException(error, { context: 'adminPocHandover', requestId });
         return NextResponse.json(
-            { success: false, error: 'Failed to complete POC handover' },
+            { success: false, error: 'Failed to change the contact' },
             { status: 500 },
         );
     }

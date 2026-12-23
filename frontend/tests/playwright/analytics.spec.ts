@@ -35,7 +35,7 @@ test('shows the analytics summary and draws both monthly charts', async ({ page 
     await expect(page.getByText('Total issued')).toBeVisible();
     await expect(page.getByText('Ada Example')).toBeVisible();
 
-    for (const title of ['Credentials issued (last 12 months)', 'Verifications (last 12 months)']) {
+    for (const title of ['Credentials issued (last 12 months)', 'Checks by verifiers (last 12 months)']) {
         const card = page.locator('div', { has: page.getByRole('heading', { name: title }) }).last();
         await expect(card.locator('svg.recharts-surface')).toBeVisible();
         await expect(card.locator('.recharts-bar-rectangle').first()).toBeVisible();

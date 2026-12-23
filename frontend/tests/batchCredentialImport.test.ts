@@ -56,7 +56,7 @@ describe('parseCredentialCsv', () => {
             'Expiry date cannot be in the past',
         );
         expect(validateCsvRow({ ...validRow, expiresAt: '31/12/2099' }, () => true)).toContain(
-            'Please enter a valid expiry date (YYYY-MM-DD)',
+            'Enter a valid expiry date (YYYY-MM-DD)',
         );
     });
 
@@ -102,9 +102,9 @@ describe('validateCsvRow', () => {
             issueDate: '2999-01-01',
         });
 
-        expect(errors).toContain('Please enter student name');
-        expect(errors).toContain('Please enter a valid student wallet address');
-        expect(errors).toContain('Please enter degree name');
+        expect(errors).toContain('Enter the student’s name');
+        expect(errors).toContain('Enter a valid student wallet address. It starts with G and has 56 characters.');
+        expect(errors).toContain('Enter the degree or award name');
         expect(errors).toContain('Issue date cannot be in the future');
     });
 
@@ -125,7 +125,7 @@ describe('validateCsvRow', () => {
     });
 
     it('rejects an out-of-range GPA', () => {
-        expect(validateCsvRow({ ...validRow, gpa: '11' })).toContain('Please enter a valid GPA');
+        expect(validateCsvRow({ ...validRow, gpa: '11' })).toContain('Enter a GPA between 0 and 10');
     });
 });
 
@@ -134,7 +134,7 @@ describe('validateCsvRows', () => {
         const results = validateCsvRows([validRow, { ...validRow, rowNumber: 2, studentName: '' }]);
         expect(results).toHaveLength(2);
         expect(results[0].errors).toEqual([]);
-        expect(results[1].errors).toContain('Please enter student name');
+        expect(results[1].errors).toContain('Enter the student’s name');
     });
 });
 

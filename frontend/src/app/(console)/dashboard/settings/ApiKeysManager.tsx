@@ -72,7 +72,7 @@ export function ApiKeysManager() {
     };
 
     const handleRevokeKey = async (id: string) => {
-        if (!confirm('Are you sure you want to revoke this API key? This action cannot be undone.')) return;
+        if (!confirm('Revoke this API key? Systems using it stop working right away. This cannot be undone.')) return;
 
         try {
             await api.delete('/api/institution/apikeys', { id });
@@ -101,9 +101,9 @@ export function ApiKeysManager() {
                     <Key className="h-5 w-5" />
                 </span>
                 <div className="flex-1">
-                    <h2 className="text-lg font-semibold text-foreground">API Keys</h2>
+                    <h2 className="text-lg font-semibold text-foreground">API keys</h2>
                     <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                        Manage API keys for programmatic verification. Never share your API keys or commit them to version control.
+                        Let your own systems check credentials through the Acredia API. Keep keys secret: anyone who has one can use it as you.
                     </p>
                 </div>
             </div>
@@ -111,13 +111,18 @@ export function ApiKeysManager() {
             {createdCleartextKey && (
                 <div className="mt-5 rounded-lg border border-primary/20 bg-primary/5 p-4">
                     <p className="text-sm font-medium text-foreground">
-                        Your new API key is ready. Copy it now, as you won't be able to see it again!
+                        Your new API key is ready. Copy it now. It is not shown again.
                     </p>
                     <div className="mt-2 flex items-center gap-2">
-                        <code className="flex-1 rounded bg-background px-3 py-2 text-sm font-mono border">
+                        <code className="min-w-0 flex-1 break-all rounded bg-background px-3 py-2 text-sm font-mono border">
                             {createdCleartextKey}
                         </code>
-                        <Button variant="outline" size="sm" onClick={copyToClipboard}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={copyToClipboard}
+                            aria-label={copied ? 'API key copied' : 'Copy API key'}
+                        >
                             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                         </Button>
                     </div>
@@ -135,30 +140,30 @@ export function ApiKeysManager() {
             <form onSubmit={handleCreateKey} className="mt-6 flex items-end gap-3">
                 <div className="flex-1">
                     <label htmlFor="key-name" className="block text-sm font-medium text-foreground mb-1">
-                        New API Key Name
+                        Name for the new key
                     </label>
                     <input
                         id="key-name"
                         type="text"
                         value={newKeyName}
                         onChange={(e) => setNewKeyName(e.target.value)}
-                        placeholder="e.g. Production Backend"
+                        placeholder="Admissions system"
                         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                         required
                     />
                 </div>
                 <Button type="submit" disabled={creating || !newKeyName.trim()}>
                     <Plus className="mr-2 h-4 w-4" />
-                    Create Key
+                    Create key
                 </Button>
             </form>
 
             <div className="mt-8">
-                <h3 className="text-sm font-medium text-foreground mb-4">Active API Keys</h3>
+                <h3 className="text-sm font-medium text-foreground mb-4">Your keys</h3>
                 {loading ? (
-                    <p className="text-sm text-muted-foreground">Loading...</p>
+                    <p className="text-sm text-muted-foreground">Loading…</p>
                 ) : keys.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No API keys generated yet.</p>
+                    <p className="text-sm text-muted-foreground">No API keys yet.</p>
                 ) : (
                     <div className="space-y-3">
                         {keys.map((apiKey) => (
@@ -173,7 +178,7 @@ export function ApiKeysManager() {
                                     <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
                                         <code className="font-mono">{apiKey.key_prefix}</code>
                                         <span>•</span>
-                                        <span>Created {new Date(apiKey.created_at).toLocaleDateString()}</span>
+                                        <span>Created {new Date(apiKey.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                                     </div>
                                 </div>
                                 {!apiKey.revoked && (
@@ -182,6 +187,8 @@ export function ApiKeysManager() {
                                         size="sm"
                                         className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                                         onClick={() => handleRevokeKey(apiKey.id)}
+                                        aria-label={`Revoke ${apiKey.name}`}
+                                        title="Revoke"
                                     >
                                         <Trash2 className="h-4 w-4" />
                                     </Button>

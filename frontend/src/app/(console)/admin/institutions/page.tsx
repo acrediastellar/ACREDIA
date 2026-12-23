@@ -102,11 +102,11 @@ function ContinuityRiskPanel({ institutions }: { institutions: AdminInstitutionS
                 <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
                 <div>
                     <h2 id="continuity-risk-heading" className="text-base font-semibold text-foreground">
-                        Continuity risk ({atRisk.length})
+                        Needs backup cover ({atRisk.length})
                     </h2>
                     <p className="text-sm text-muted-foreground">
-                        Institutions where one person being locked out or leaving stops issuance. Owners
-                        can fix this themselves from their Team page; nudge them before it matters.
+                        If one person leaves or is locked out, these institutions cannot issue or manage
+                        their team. Ask an owner to add a second member from their Team page.
                     </p>
                 </div>
             </div>
@@ -302,7 +302,7 @@ function InstitutionsContent() {
     return (
         <ConsolePage
             title="Institutions"
-            subtitle="Every organisation registered on Acredia"
+            subtitle="Every institution registered on Acredia"
             actions={
                 <div className="flex items-center gap-2">
                     <Button
@@ -500,7 +500,7 @@ function InstitutionsContent() {
                     <DialogHeader>
                         <DialogTitle>Add institution</DialogTitle>
                         <DialogDescription>
-                            The contact person (POC) gets an invitation link and sets their own
+                            The contact person gets an invitation link and sets their own
                             password. The institution can issue only after you authorize its wallet,
                             as a separate step.
                         </DialogDescription>
@@ -582,7 +582,7 @@ function InstitutionsContent() {
 
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
-                                    <Label htmlFor="poc-name">POC name</Label>
+                                    <Label htmlFor="poc-name">Contact name</Label>
                                     <Input
                                         id="poc-name"
                                         value={form.pocName}
@@ -594,7 +594,7 @@ function InstitutionsContent() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="poc-email">POC email</Label>
+                                    <Label htmlFor="poc-email">Contact email</Label>
                                     <Input
                                         id="poc-email"
                                         type="email"
@@ -639,7 +639,7 @@ function InstitutionsContent() {
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="accreditation-ref">
-                                        Accreditation ref (optional)
+                                        Accreditation (optional)
                                     </Label>
                                     <Input
                                         id="accreditation-ref"
@@ -661,7 +661,7 @@ function InstitutionsContent() {
                                     onChange={(event) =>
                                         updateField('internalNotes', event.target.value)
                                     }
-                                    placeholder="Basis for provisioning, who requested it"
+                                    placeholder="Who asked for this account, and how you checked them"
                                 />
                             </div>
 

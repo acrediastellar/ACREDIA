@@ -74,7 +74,7 @@ function StatusBadge({ student }: { student: Student }) {
             ? { label: 'Deactivated', className: 'bg-destructive/12 text-destructive border-destructive/25' }
             : student.status === 'active'
               ? { label: 'Active', className: 'bg-success/12 text-success border-success/25' }
-              : { label: 'Invited', className: 'bg-info/12 text-info border-info/25' };
+              : { label: student.invitedAt ? 'Invited' : 'Not invited', className: 'bg-info/12 text-info border-info/25' };
 
     return (
         <span
@@ -222,7 +222,7 @@ export function StudentRoster() {
             });
 
             setImportReport({ created: data.summary.created, rejected: data.rejected });
-            toast.success(`Imported ${data.summary.created} student(s)`);
+            toast.success(`Imported ${data.summary.created} ${data.summary.created === 1 ? 'student' : 'students'}`);
             load(true);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Import failed';
@@ -269,7 +269,7 @@ export function StudentRoster() {
 
             toast.success(
                 deactivating
-                    ? 'Student deactivated. Their issued credentials are unaffected.'
+                    ? 'Student deactivated. They keep the credentials you already issued.'
                     : 'Student reactivated',
             );
             load(true);
@@ -361,7 +361,7 @@ export function StudentRoster() {
                     </h3>
                     <p className="mt-1 text-sm text-muted-foreground">
                         {query
-                            ? 'Try a different name, email, student ID, or wallet address.'
+                            ? 'Try a different name, email, student ID or wallet address.'
                             : 'Add students one at a time, or import a whole cohort from CSV.'}
                     </p>
                 </Card>
@@ -410,15 +410,17 @@ export function StudentRoster() {
                                                         });
                                                     }}
                                                     aria-label={`Edit ${student.name}`}
+                                                    title="Edit"
                                                 >
                                                     <Pencil className="h-3.5 w-3.5" />
                                                 </Button>
-                                                {student.status !== 'deactivated' && (
+                                                {student.status !== 'deactivated' && !student.inviteAcceptedAt && (
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
                                                         onClick={() => handleInvite(student)}
                                                         aria-label={`Invite ${student.name}`}
+                                                        title="Get an invite link"
                                                     >
                                                         <UserPlus className="h-3.5 w-3.5" />
                                                     </Button>
@@ -427,6 +429,11 @@ export function StudentRoster() {
                                                     variant="ghost"
                                                     size="sm"
                                                     onClick={() => handleToggleStatus(student)}
+                                                    title={
+                                                        student.status === 'deactivated'
+                                                            ? 'Reactivate'
+                                                            : 'Deactivate'
+                                                    }
                                                     aria-label={
                                                         student.status === 'deactivated'
                                                             ? `Reactivate ${student.name}`
@@ -460,8 +467,8 @@ export function StudentRoster() {
                     <DialogHeader>
                         <DialogTitle>Add student</DialogTitle>
                         <DialogDescription>
-                            Creates a roster record. The wallet is optional — you can issue a
-                            credential to a wallet before the student has an account.
+                            Adds the student to your list. You can add their wallet later, but you need it
+                            to issue them a credential.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -547,8 +554,8 @@ export function StudentRoster() {
                     <DialogHeader>
                         <DialogTitle>Import students from CSV</DialogTitle>
                         <DialogDescription>
-                            Every row is validated before anything is saved. Rows with problems are
-                            listed below and skipped; the rest still import.
+                            Every row is checked first. Rows with problems are listed and skipped, and the
+                            rest are imported.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -619,13 +626,12 @@ export function StudentRoster() {
                         {importReport && (
                             <div className="rounded-lg border border-success/25 bg-success/8 p-4 text-sm">
                                 <p className="font-semibold text-success">
-                                    Imported {importReport.created} student(s).
+                                    Imported {importReport.created} {importReport.created === 1 ? 'student' : 'students'}.
                                 </p>
                                 {importReport.rejected.length > 0 && (
                                     <>
                                         <p className="mt-2 text-muted-foreground">
-                                            {importReport.rejected.length} row(s) were rejected by the
-                                            server:
+                                            {importReport.rejected.length} could not be imported:
                                         </p>
                                         <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
                                             {importReport.rejected.map((entry) => (
@@ -649,7 +655,7 @@ export function StudentRoster() {
                             onClick={handleImport}
                             disabled={importing || validRowCount === 0}
                         >
-                            {importing ? 'Importing…' : `Import ${validRowCount} student(s)`}
+                            {importing ? 'Importing…' : `Import ${validRowCount} ${validRowCount === 1 ? 'student' : 'students'}`}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -719,8 +725,8 @@ export function StudentRoster() {
                     <DialogHeader>
                         <DialogTitle>Invite link</DialogTitle>
                         <DialogDescription>
-                            Send this single-use link to {invite?.email}. They set their own
-                            password — you never see it. Generating a new link invalidates this one.
+                            Send this single-use link to {invite?.email}. They choose their own
+                            password, which you never see. It works once, for 24 hours. A new link replaces it.
                         </DialogDescription>
                     </DialogHeader>
 

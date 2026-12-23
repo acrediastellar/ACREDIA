@@ -88,7 +88,7 @@ export function EditInstitutionDialog({
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="edit-accreditation">Accreditation ref</Label>
+                            <Label htmlFor="edit-accreditation">Accreditation</Label>
                             <Input
                                 id="edit-accreditation"
                                 value={form.accreditationRef}

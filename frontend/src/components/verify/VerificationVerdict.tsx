@@ -57,7 +57,7 @@ const VERDICTS: Record<VerdictKind, VerdictConfig> = {
         container: 'border-destructive/30 bg-destructive/8',
         chip: 'bg-destructive/12 text-destructive',
         title: 'Credential Not Found',
-        line: 'No credential matches this token ID. Check the ID and try again.',
+        line: 'No credential has this token ID. Check the number and try again. If it came from a certificate, ask the holder for their share link.',
     },
     unavailable: {
         icon: HelpCircle,

@@ -18,82 +18,82 @@ export default function StudentsSolutionPage() {
             eyebrow="For students"
             eyebrowIcon={GraduationCap}
             title="Own your academic"
-            titleHighlight="achievements forever."
-            description="Your credentials, your control. Access, share, and verify your academic achievements anytime, anywhere — permanently secured on the Stellar blockchain."
-            primaryCta={{ label: 'Learn more', href: '/contact?role=student' }}
+            titleHighlight="achievements."
+            description="See the credentials your institution has issued to you, and share them with a link that any employer can check in seconds."
+            primaryCta={{ label: 'Claim your credentials', href: '/claim' }}
             features={[
                 {
                     icon: InfinityIcon,
-                    title: 'Lifetime access',
+                    title: 'Issued to your wallet',
                     description:
-                        'Your credentials belong to you for life — no expiry, no dependence on a single portal.',
+                        'The public record names your wallet and stays on the blockchain, even if your institution closes.',
                 },
                 {
                     icon: Share2,
-                    title: 'Instant sharing',
+                    title: 'Easy sharing',
                     description:
-                        'Share a verifiable link or QR code with employers and institutions in one tap.',
+                        'Send employers a link or a QR code. They need no account to check it.',
                 },
                 {
                     icon: Fingerprint,
-                    title: 'Privacy control',
+                    title: 'Private by default',
                     description:
-                        'Verification uses cryptographic proofs, so your sensitive data stays private.',
+                        'Your name, grades and documents are not on the blockchain. Only people you give your link to can see them.',
                 },
                 {
                     icon: Smartphone,
-                    title: 'Works everywhere',
+                    title: 'Works on any device',
                     description:
-                        'A responsive dashboard that works beautifully on phone, tablet, and desktop.',
+                        'Open your dashboard on a phone, tablet or computer.',
                 },
                 {
                     icon: Download,
-                    title: 'Export anytime',
+                    title: 'Download your proof',
                     description:
                         'Download your credential and QR code to attach to a CV or portfolio.',
                 },
                 {
                     icon: Globe2,
-                    title: 'Global recognition',
+                    title: 'Checked anywhere',
                     description:
-                        'Blockchain-anchored proof that any employer worldwide can trust instantly.',
+                        'Employers and universities anywhere can check a credential the same way.',
                 },
             ]}
             steps={[
                 {
-                    title: 'Create your account',
+                    title: 'Get your account',
                     description:
-                        'Sign up as a student and link your Stellar wallet to claim ownership of your records.',
+                        'Your institution invites you. If it has already issued you a credential, claim it with the wallet it was issued to.',
                 },
                 {
                     title: 'Receive your credentials',
                     description:
-                        'Institutions issue credentials directly to you — they appear in your dashboard.',
+                        'Your institution issues them to your wallet, and they appear in your dashboard.',
                 },
                 {
-                    title: 'Share & get verified',
+                    title: 'Share them',
                     description:
-                        'Send a link or QR code; anyone can confirm authenticity in seconds.',
+                        'Send a link or QR code. Anyone can confirm the credential is genuine.',
                 },
             ]}
             benefits={[
                 {
                     icon: ShieldCheck,
-                    title: 'Never lose a credential',
+                    title: 'Hard to fake',
                     description:
-                        'Anchored immutably on-chain and shared only through your own link — impossible to forge.',
+                        'An edited copy does not match the public record, so yours can be trusted.',
                 },
                 {
                     icon: Zap,
                     title: 'Faster job applications',
                     description:
-                        'Skip slow verification back-and-forth; employers verify instantly.',
+                        'Employers check your qualification in seconds instead of writing to your institution.',
                 },
                 {
                     icon: Award,
-                    title: 'Portable & recognized',
+                    title: 'Goes where you go',
                     description:
-                        'Carry your achievements across borders and institutions with confidence.',
+                        'Use the same link for a job, a visa or another university.',
                 },
                 {
                     icon: Fingerprint,
@@ -101,8 +101,8 @@ export default function StudentsSolutionPage() {
                     description: 'Decide when and with whom you share each credential.',
                 },
             ]}
-            ctaTitle="Take ownership of your achievements"
-            ctaDescription="Create your free student account and start collecting verifiable credentials today."
+            ctaTitle="Already been issued a credential?"
+            ctaDescription="Connect the wallet it was issued to and create your account. It is free."
         />
     );
 }

@@ -219,7 +219,11 @@ describe('Student Identity & Provisioning Security Tests', () => {
         expect(res.status).toBe(200);
         expect(payload.success).toBe(true);
         expect(payload.student.auth_user_id).toBe('new-auth-id');
-        expect(mockUpdate).toHaveBeenCalledWith({ auth_user_id: 'new-auth-id' });
+        expect(mockUpdate).toHaveBeenCalledWith({
+            auth_user_id: 'new-auth-id',
+            // Their institution can no longer create a sign-in link for this account.
+            invite_accepted_at: expect.any(String),
+        });
     });
 
     it('never creates a student record: self-registration was removed (Issue #239)', async () => {

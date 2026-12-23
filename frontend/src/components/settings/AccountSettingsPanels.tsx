@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { AlertTriangle, Mail, ShieldOff, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -10,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { useAuth } from '@/contexts/AuthContext';
 import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 import { ApiKeysManager } from '@/app/(console)/dashboard/settings/ApiKeysManager';
+import { ChangePasswordPanel } from '@/components/settings/ChangePasswordPanel';
 import { AccountInformationPanel } from '@/components/settings/AccountInformationPanel';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '@/lib/contact';
 
@@ -31,7 +31,6 @@ import { CONTACT_EMAIL, CONTACT_MAILTO } from '@/lib/contact';
  */
 export function AccountSettingsPanels() {
     const { user, userRole, signOut: ctxSignOut } = useAuth();
-    const router = useRouter();
 
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [confirmText, setConfirmText] = useState('');
@@ -52,10 +51,11 @@ export function AccountSettingsPanels() {
         try {
             await api.post('/api/account/erase');
 
-            toast.success('Your account has been deleted. Redirecting…');
-            // Sign out locally — auth user is already deleted server-side.
+                        // Sign out locally — auth user is already deleted server-side.
             await ctxSignOut();
-            router.push('/');
+            // A full navigation, so the signed-out guard on this page cannot
+            // send them to the ordinary sign-in screen first.
+            window.location.replace('/auth/login?deleted=1');
         } catch (err) {
             if (err instanceof ApiAuthError && !err.payload) {
                 toast.error('Session expired. Please sign in again.');
@@ -71,6 +71,9 @@ export function AccountSettingsPanels() {
     return (
         <div className="mx-auto max-w-2xl space-y-8">
             <AccountInformationPanel />
+
+            {/* The admin settings page places this panel itself. */}
+            {userRole !== 'admin' && <ChangePasswordPanel />}
 
             {/* API Keys (for institutions) */}
             {user?.user_metadata?.role === 'institution' && <ApiKeysManager />}
@@ -120,7 +123,7 @@ export function AccountSettingsPanels() {
                             </h2>
                             <p className="mt-1 text-sm leading-6 text-muted-foreground">
                                 Permanently delete your Acredia account and the personal data held
-                                with it (right to erasure).
+                                with it.
                             </p>
                         </div>
                     </div>
@@ -146,15 +149,15 @@ export function AccountSettingsPanels() {
                                 If you need access again later, your institution can re-invite you.
                             </li>
                             <li>
-                                <strong className="text-foreground">On-chain records</strong> —
-                                cryptographic SHA-256 hashes and token IDs anchored on the Stellar
-                                blockchain are immutable by design and do not contain readable
-                                personal data. They are retained under GDPR Art. 17(3)(b).{' '}
+                                <strong className="text-foreground">Blockchain records</strong> —
+                                the fingerprint, token ID and wallet address of each credential are
+                                on the Stellar blockchain, where nobody can delete them. They do not
+                                contain your name or grades.{' '}
                                 <Link
                                     href="/legal/privacy#on-chain"
                                     className="text-primary underline"
                                 >
-                                    Learn more →
+                                    Learn more
                                 </Link>
                             </li>
                         </ul>
@@ -175,7 +178,7 @@ export function AccountSettingsPanels() {
                             <div className="flex items-start gap-2 text-sm text-destructive">
                                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                                 <span>
-                                    <strong>This action is irreversible.</strong> Your account and
+                                    <strong>This cannot be undone.</strong> Your account and
                                     the personal data held with it will be permanently deleted.
                                 </span>
                             </div>

@@ -17,9 +17,9 @@ const footerNav: { heading: string; links: { label: string; href: string; extern
     {
         heading: 'Account',
         links: [
-            { label: 'Student login', href: '/auth/login?role=student' },
-            { label: 'Institution login', href: '/auth/login?role=institution' },
-            { label: 'Administrative login', href: '/auth/admin-login' },
+            { label: 'Sign in', href: '/auth/login' },
+            { label: 'Claim your credentials', href: '/claim' },
+            { label: 'Administrator sign-in', href: '/auth/admin-login' },
         ],
     },
     {
@@ -27,6 +27,7 @@ const footerNav: { heading: string; links: { label: string; href: string; extern
         links: [
             { label: 'Stellar Network', href: 'https://stellar.org', external: true },
             { label: 'Stellar Explorer', href: 'https://stellar.expert', external: true },
+            { label: 'API documentation', href: '/docs/api' },
             { label: 'System status', href: '/status' },
             { label: 'Contact us', href: '/contact' },
         ],
@@ -61,7 +62,7 @@ export function SiteFooter() {
                         </Link>
                         <p className="mt-4 text-sm leading-6 text-muted-foreground">
                             Tamper-proof academic credentials on the Stellar network — issued by
-                            institutions, owned by students, verifiable by anyone in seconds.
+                            institutions, shared by students, checked by anyone in seconds.
                         </p>
                         <NetworkBadge className="mt-5" />
                     </div>
@@ -105,7 +106,7 @@ export function SiteFooter() {
                     <div className="flex items-center gap-5">
                         <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                             <ShieldCheck className="h-4 w-4 text-success" />
-                            Blockchain-secured
+                            Secured on Stellar
                         </span>
                     </div>
                 </div>

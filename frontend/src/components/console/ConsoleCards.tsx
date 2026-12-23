@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, Shield, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { ConnectWallet } from '@/components/ui/ConnectWallet';
 
 /** Label / value pair used by the account-information cards. */
 export function InfoField({ label, children }: { label: string; children: ReactNode }) {
@@ -31,33 +32,53 @@ export function WalletStatus({ address, linking }: { address: string | null; lin
 export function WalletPromptCard({ message }: { message: string }) {
     return (
         <Card className="border-warning/25 bg-warning/8 p-6">
-            <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
-                    <Wallet className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                    <h3 className="text-base font-semibold text-foreground">Connect your wallet</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
+                        <Wallet className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                        <h2 className="text-base font-semibold text-foreground">Connect your wallet</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+                    </div>
+                </div>
+                <div className="shrink-0">
+                    <ConnectWallet />
                 </div>
             </div>
         </Card>
     );
 }
 
+const NOT_ISSUING_NOTICES: Record<string, { title: string; message: string }> = {
+    suspended: {
+        title: 'Issuing is suspended',
+        message:
+            'Acredia has suspended your institution, so it cannot issue or revoke credentials. Credentials you already issued stay valid. Contact Acredia to resolve this.',
+    },
+    rejected: {
+        title: 'Your institution was not approved',
+        message: 'It cannot issue credentials. Contact Acredia if you think this is a mistake.',
+    },
+};
+
+const WAITING_NOTICE = {
+    title: 'Waiting for approval',
+    message:
+        'You can issue credentials once Acredia has approved your institution and authorized its wallet.',
+};
+
 /**
- * Shown instead of the issuance UI until an administrator has approved the
- * institution and authorized it on-chain.
+ * Says why an institution cannot issue: on the overview, and instead of the
+ * issuance UI, until an administrator has approved it and authorized its wallet.
  */
 export function VerificationRequiredCard({ status }: { status: string }) {
+    const { title, message } = NOT_ISSUING_NOTICES[status] ?? WAITING_NOTICE;
     return (
         <Card className="border-warning/25 bg-warning/8 p-8 text-center">
             <Shield className="mx-auto mb-4 h-12 w-12 text-warning" />
-            <h3 className="text-lg font-bold text-foreground">Verification Required</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                Your institution account status is currently <strong>{status}</strong>. You must be
-                approved by an administrator and verified on-chain before you can issue academic
-                credentials.
-            </p>
+            <h2 className="text-lg font-bold text-foreground">{title}</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">{message}</p>
         </Card>
     );
 }

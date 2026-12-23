@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { captureException } from '@/lib/debug';
 import { api, ApiAuthError } from '@/lib/client/apiClient';
+import { formatCredentialType } from '@/lib/utils';
 import { toast } from 'sonner';
 
 const CHART_HEIGHT = 220;
@@ -155,7 +156,7 @@ export function InstitutionAnalytics() {
                     icon={<XCircle className="h-4 w-4 text-destructive" />}
                 />
                 <StatCard
-                    label="Verifications"
+                    label="Times checked"
                     value={totalVerifications}
                     icon={<Eye className="h-4 w-4" />}
                 />
@@ -172,25 +173,25 @@ export function InstitutionAnalytics() {
             {/* Verifications over time */}
             <Card className="p-6">
                 <h3 className="mb-4 text-base font-semibold text-foreground">
-                    Verifications (last 12 months)
+                    Checks by verifiers (last 12 months)
                 </h3>
                 <MonthlyBarChart data={verificationsOverTime} height={CHART_HEIGHT} />
             </Card>
 
             {/* Top verified credentials + CSV export */}
             <Card className="p-6">
-                <div className="mb-4 flex items-center justify-between">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <h3 className="text-base font-semibold text-foreground">
-                        Most verified credentials
+                        Most checked credentials
                     </h3>
                     <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting}>
                         <Download className="mr-2 h-4 w-4" />
-                        {exporting ? 'Exporting...' : 'Export CSV'}
+                        {exporting ? 'Exporting…' : 'Export all credentials (CSV)'}
                     </Button>
                 </div>
                 {topVerifiedCredentials.length === 0 ? (
                     <p className="py-4 text-sm text-muted-foreground">
-                        No verifications recorded yet.
+                        Nobody has checked a credential yet.
                     </p>
                 ) : (
                     <div className="space-y-3">
@@ -208,12 +209,12 @@ export function InstitutionAnalytics() {
                                             {cred.studentName}
                                         </p>
                                         <p className="text-xs text-muted-foreground">
-                                            {cred.credentialType}
+                                            {formatCredentialType(cred.credentialType)}
                                         </p>
                                     </div>
                                 </div>
                                 <span className="text-sm font-semibold text-foreground">
-                                    {cred.count} verif.
+                                    {cred.count} {cred.count === 1 ? 'check' : 'checks'}
                                 </span>
                             </div>
                         ))}

@@ -1,7 +1,7 @@
 'use client';
 
 import { ConsolePage } from '@/components/console/ConsoleShell';
-import { InfoField, WalletPromptCard, WalletStatus } from '@/components/console/ConsoleCards';
+import { InfoField, WalletStatus } from '@/components/console/ConsoleCards';
 import { ConnectWallet } from '@/components/ui/ConnectWallet';
 import { Card } from '@/components/ui/card';
 
@@ -19,10 +19,6 @@ function StudentWalletContent() {
             subtitle="The Stellar wallet your credentials are issued to"
         >
             <div className="space-y-6">
-                {!address && (
-                    <WalletPromptCard message="Credentials are minted to a Stellar address. Connect the wallet you gave your institution to see them here." />
-                )}
-
                 <Card className="p-6">
                     <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
@@ -30,7 +26,7 @@ function StudentWalletContent() {
                                 Connected wallet
                             </h2>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                Connecting is read-only — Acredia never holds your keys.
+                                You don&apos;t need to connect a wallet to see or share your credentials. Acredia never has access to your keys or your funds.
                             </p>
                         </div>
                         <div className="shrink-0">
@@ -52,7 +48,7 @@ function StudentWalletContent() {
                             <p className="mt-1 break-all font-mono text-xs text-foreground">
                                 {address || (
                                     <span className="font-sans text-warning">
-                                        Not connected — use “Connect Wallet” above.
+                                        Not connected
                                     </span>
                                 )}
                             </p>

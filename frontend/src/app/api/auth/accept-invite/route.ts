@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
@@ -19,6 +20,53 @@ interface MembershipRow {
     role: string;
     status: string;
     invite_expires_at: string | null;
+}
+
+/**
+ * Marks a student's invitation as accepted. From here on the account is theirs,
+ * and their institution can no longer create a set-up link for it.
+ * Null when the account is not a student's.
+ */
+async function acceptStudentInvite(supabase: SupabaseClient, userId: string, now: Date) {
+    const { data: student, error } = await supabase
+        .from('students')
+        .select('id, status, institution_id, invite_accepted_at')
+        .eq('auth_user_id', userId)
+        .maybeSingle();
+    if (error) throw error;
+    if (!student) return null;
+
+    if (student.status === 'deactivated') {
+        return NextResponse.json(
+            {
+                success: false,
+                code: 'student_deactivated',
+                error: 'Your institution has deactivated this account. Contact them if that is a mistake.',
+            },
+            { status: 403 },
+        );
+    }
+
+    if (!student.invite_accepted_at) {
+        const { error: updateError } = await supabase
+            .from('students')
+            .update({ status: 'active', invite_accepted_at: now.toISOString() })
+            .eq('id', student.id);
+        if (updateError) throw updateError;
+    }
+
+    const { data: institution } = await supabase
+        .from('institutions')
+        .select('id, name')
+        .eq('id', student.institution_id)
+        .maybeSingle();
+
+    return NextResponse.json({
+        success: true,
+        alreadyAccepted: Boolean(student.invite_accepted_at),
+        institution: institution ? { id: institution.id, name: institution.name } : null,
+        role: 'student',
+    });
 }
 
 /**
@@ -103,6 +151,9 @@ export async function POST(request: NextRequest) {
             }
 
             if (!active) {
+                const student = await acceptStudentInvite(supabase, authCheck.userId, now);
+                if (student) return student;
+
                 return NextResponse.json(
                     { success: false, error: 'No institution is linked to this account' },
                     { status: 404 },
@@ -111,7 +162,7 @@ export async function POST(request: NextRequest) {
 
             const { data: institution, error: institutionError } = await supabase
                 .from('institutions')
-                .select('id, name, invite_accepted_at')
+                .select('id, name, status, invite_accepted_at')
                 .eq('id', active.institution_id)
                 .maybeSingle();
 
@@ -135,7 +186,11 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({
                 success: true,
                 alreadyAccepted: true,
-                institution: { id: institution.id, name: institution.name },
+                institution: {
+                    id: institution.id,
+                    name: institution.name,
+                    verified: institution.status === 'verified',
+                },
                 role: normalizeMemberRole(active.role),
             });
         }
@@ -192,7 +247,7 @@ export async function POST(request: NextRequest) {
 
         const { data: institution } = await supabase
             .from('institutions')
-            .select('id, name')
+            .select('id, name, status')
             .eq('id', firstAccepted!.institutionId)
             .maybeSingle();
 
@@ -207,6 +262,7 @@ export async function POST(request: NextRequest) {
             institution: {
                 id: firstAccepted!.institutionId,
                 name: (institution?.name as string | undefined) ?? null,
+                verified: institution?.status === 'verified',
             },
             role: normalizeMemberRole(firstAccepted!.role),
         });

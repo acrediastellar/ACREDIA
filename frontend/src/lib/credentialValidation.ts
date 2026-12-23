@@ -57,6 +57,23 @@ export function parseIssueDate(value: string): Date | null {
     return date;
 }
 
+/** Today as `YYYY-MM-DD` on the user's own calendar (UTC can already be tomorrow). */
+export function todayIsoDate(now = new Date()): string {
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/**
+ * An issue date for display. `new Date('2026-01-05')` is midnight UTC, which is
+ * still 4 January in the Americas, so a date-only value is read as a calendar date.
+ */
+export function formatIssueDate(value: string | null | undefined): string {
+    if (!value) return 'Unknown date';
+    const date = parseIssueDate(value) ?? new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Unknown date';
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
 /**
  * The on-chain `expires_at` (Unix seconds) for an expiry date `YYYY-MM-DD`.
  *
@@ -85,24 +102,24 @@ export function validateCommonCredentialFields(
     const errors: string[] = [];
 
     if (!input.studentName.trim()) {
-        errors.push('Please enter student name');
+        errors.push('Enter the student’s name');
     }
 
     if (!input.studentWallet.trim() || !isWalletAddressValid(input.studentWallet.trim())) {
-        errors.push('Please enter a valid student wallet address');
+        errors.push('Enter a valid student wallet address. It starts with G and has 56 characters.');
     }
 
     if (!input.credentialType.trim()) {
-        errors.push('Please select credential type');
+        errors.push('Select a credential type');
     }
 
     if (!input.degree.trim()) {
-        errors.push('Please enter degree name');
+        errors.push('Enter the degree or award name');
     }
 
     const issueDate = parseIssueDate(input.issueDate);
     if (!issueDate) {
-        errors.push('Please enter a valid issue date');
+        errors.push('Enter a valid issue date');
     } else if (issueDate > new Date()) {
         errors.push('Issue date cannot be in the future');
     }
@@ -110,7 +127,7 @@ export function validateCommonCredentialFields(
     if (input.gpa?.trim()) {
         const gpa = Number(input.gpa);
         if (!Number.isFinite(gpa) || gpa < 0 || gpa > 10) {
-            errors.push('Please enter a valid GPA');
+            errors.push('Enter a GPA between 0 and 10');
         }
     }
 
@@ -118,7 +135,7 @@ export function validateCommonCredentialFields(
     if (expiry) {
         const expiresAt = expiryDateToTimestamp(expiry);
         if (expiresAt === null) {
-            errors.push('Please enter a valid expiry date (YYYY-MM-DD)');
+            errors.push('Enter a valid expiry date (YYYY-MM-DD)');
         } else if (expiresAt * 1000 <= Date.now()) {
             // The contract rejects an expiry that is not in the future.
             errors.push('Expiry date cannot be in the past');
@@ -137,14 +154,14 @@ export function validateCredentialDraft(
     const errors: string[] = [...validateCommonCredentialFields(input, isWalletAddressValid)];
 
     if (!input.file) {
-        errors.push('Please select a file to upload');
+        errors.push('Choose the credential document to upload');
     } else {
         if (!allowedFileTypes.includes(input.file.type)) {
-            errors.push('Invalid file type. Please upload PDF, JPG, or PNG files only.');
+            errors.push('The document must be a PDF, JPG or PNG file');
         }
 
         if (input.file.size > maxFileSize) {
-            errors.push('File size must be less than 10MB.');
+            errors.push('The document must be 10 MB or smaller');
         }
     }
 
@@ -161,29 +178,29 @@ export function validateCredentialDraft(
         }
 
         if (!subject.name.trim()) {
-            errors.push(`${label}: please enter subject name`);
+            errors.push(`${label}: enter the subject name`);
         }
 
         const marks = Number(subject.marks);
         const maxMarks = Number(subject.maxMarks);
 
         if (!Number.isFinite(marks) || marks < 0) {
-            errors.push(`${label}: please enter valid marks obtained`);
+            errors.push(`${label}: enter valid marks`);
         }
 
         if (!Number.isFinite(maxMarks) || maxMarks <= 0) {
-            errors.push(`${label}: please enter valid max marks`);
+            errors.push(`${label}: enter valid maximum marks`);
         }
 
         if (Number.isFinite(marks) && Number.isFinite(maxMarks) && marks > maxMarks) {
-            errors.push(`${label}: marks obtained cannot exceed max marks`);
+            errors.push(`${label}: marks cannot be higher than the maximum`);
         }
 
         if (
             subject.grade?.trim() &&
             (!gradePattern.test(subject.grade.trim()) || subject.grade.trim().length > 20)
         ) {
-            errors.push(`${label}: please enter a valid grade`);
+            errors.push(`${label}: enter a valid grade`);
         }
     });
 

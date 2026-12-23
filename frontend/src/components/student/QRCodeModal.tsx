@@ -118,7 +118,7 @@ export default function QRCodeModal({ open, onClose, credential }: QRCodeModalPr
     };
 
     const handleShare = async () => {
-        const credType = credential.metadata?.credentialData?.credentialType || 'Credential';
+        const credType = credential.metadata?.credentialData?.credentialType || 'credential';
         if (!navigator.share) {
             handleCopyLink();
             return;
@@ -126,7 +126,7 @@ export default function QRCodeModal({ open, onClose, credential }: QRCodeModalPr
 
         try {
             await navigator.share({
-                title: `Verify My ${credType}`,
+                title: `Verify my ${credType}`,
                 text: `Scan this QR code or visit the link to verify my ${credType} from ${credential.metadata?.credentialData?.institutionName || 'institution'}`,
                 url: verificationUrl,
             });
@@ -139,11 +139,11 @@ export default function QRCodeModal({ open, onClose, credential }: QRCodeModalPr
         <Dialog open={open} onOpenChange={onClose}>
             <DialogContent className="w-[95vw] max-w-[560px] overflow-hidden p-5 sm:p-6">
                 <DialogHeader className="space-y-1">
-                    <DialogTitle className="text-xl font-semibold">Share Credential</DialogTitle>
+                    <DialogTitle className="text-xl font-semibold">Share credential</DialogTitle>
                     <DialogDescription className="text-sm">
                         {credential?.share_token
                             ? 'Anyone with this QR code or link can see this credential’s details and document. Share it only with people you want to verify it.'
-                            : 'Anyone can scan this QR code to check your credential’s status'}
+                            : 'Anyone who scans this QR code can check your credential’s status.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -173,7 +173,7 @@ export default function QRCodeModal({ open, onClose, credential }: QRCodeModalPr
 
                     <div className="space-y-1.5">
                         <label htmlFor="verification-link-input" className="text-xs font-medium text-foreground">
-                            {credential?.share_token ? 'Share Link' : 'Verification Link'}
+                            {credential?.share_token ? 'Share link' : 'Verification link'}
                         </label>
                         <div className="flex min-w-0 gap-2">
                             <Input

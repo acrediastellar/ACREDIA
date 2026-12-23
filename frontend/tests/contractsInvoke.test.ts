@@ -334,7 +334,7 @@ describe('invokeContractMethod with a keypair signer', () => {
         const { invokeContractMethod } = await loadContracts();
         const { createKeypairSigner } = await import('../src/lib/stellarSigner');
         rpc.simulateTransaction.mockResolvedValueOnce({
-            error: 'HostError: Issuer not authorized',
+            error: 'HostError: Error(Contract, #2)',
         } as never);
 
         await expect(
@@ -360,6 +360,23 @@ describe('invokeContractMethod with a keypair signer', () => {
             invokeContractMethod(CONTRACT_ID, 'issue_credential', [], createKeypairSigner(issuerKeypair)),
         ).rejects.toThrow(CONTRACT_PAUSED_MESSAGE);
         expect(rpc.sendTransaction).not.toHaveBeenCalled();
+    });
+
+    it('explains why the contract refused, in plain words', async () => {
+        const { invokeContractMethod } = await loadContracts();
+        const { createKeypairSigner } = await import('../src/lib/stellarSigner');
+        for (const [code, text] of [
+            [5, /already been revoked/],
+            [6, /Only the wallet that issued/],
+            [18, /must be in the future/],
+        ] as const) {
+            rpc.simulateTransaction.mockResolvedValueOnce({
+                error: `HostError: Error(Contract, #${code})`,
+            } as never);
+            await expect(
+                invokeContractMethod(CONTRACT_ID, 'revoke_credential', [], createKeypairSigner(issuerKeypair)),
+            ).rejects.toThrow(text);
+        }
     });
 
     it('does not mistake other contract errors for a pause', async () => {
@@ -456,5 +473,33 @@ describe('invokeContractMethod with a keypair signer', () => {
         ).func.invokeContract;
         expect(invokeArgs.functionName.toString()).toBe('revoke_credential');
         expect(invokeArgs.args).toHaveLength(1);
+    });
+});
+
+describe('isAuthorizedIssuer', () => {
+    const address = issuerKeypair.publicKey();
+
+    it('returns the contract answer', async () => {
+        const { isAuthorizedIssuer } = await import('../src/lib/contracts');
+
+        rpc.simulateTransaction.mockResolvedValueOnce({
+            result: { retval: nativeToScVal(false) },
+        } as never);
+        await expect(isAuthorizedIssuer(address, address)).resolves.toBe(false);
+
+        rpc.simulateTransaction.mockResolvedValueOnce({
+            result: { retval: nativeToScVal(true) },
+        } as never);
+        await expect(isAuthorizedIssuer(address, address)).resolves.toBe(true);
+    });
+
+    it('never reports "not authorized" when the network could not be read', async () => {
+        const { isAuthorizedIssuer } = await import('../src/lib/contracts');
+
+        rpc.simulateTransaction.mockRejectedValueOnce(new Error('fetch failed'));
+        await expect(isAuthorizedIssuer(address, address)).rejects.toThrow(/Could not reach/);
+
+        rpc.simulateTransaction.mockResolvedValueOnce({ error: 'simulation failed' } as never);
+        await expect(isAuthorizedIssuer(address, address)).rejects.toThrow(/Could not reach/);
     });
 });
