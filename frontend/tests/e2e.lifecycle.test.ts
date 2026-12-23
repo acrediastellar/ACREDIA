@@ -360,7 +360,7 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
         expect(bodySuccess.success).toBe(true);
         expect(bodySuccess.stats).toEqual({
             totalInstitutions: 5,
-            authorizedInstitutions: 0,
+            authorizedInstitutions: 5,
             totalCredentials: 5,
             activeCredentials: 5,
             totalStudents: 5,

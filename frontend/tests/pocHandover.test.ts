@@ -6,7 +6,7 @@ type MockDbState = {
     // No auth_user_id: the column was dropped (#308); the POC is found by membership.
     institution: { id: string; name: string; email: string } | null;
     profiles: Record<string, { id: string; email: string; role: string; is_active: boolean; deactivated_at?: string | null; deactivated_reason?: string | null }>;
-    institutionUsers: Array<{ institution_id: string; auth_user_id: string; role: string; is_active: boolean }>;
+    institutionUsers: Array<{ institution_id: string; auth_user_id: string; role: string; is_active: boolean; status?: string }>;
     auditLogs: Array<Record<string, unknown>>;
     authUserEmail: string;
     profileRole: string;
@@ -45,16 +45,18 @@ const state: MockDbState = {
     deactivateMembershipError: null,
 };
 
-/** `institution_users` lookup of the current active owner/POC, as the route chains it. */
+/** `institution_users` lookup of the owners, as the route chains it. */
 function ownerLookup() {
     const builder: Record<string, unknown> = {};
     for (const method of ['eq', 'in', 'order', 'limit']) builder[method] = () => builder;
-    builder.maybeSingle = async () => {
-        if (state.ownerLookupError) return { data: null, error: state.ownerLookupError };
-        const owner = state.institutionUsers.find(
-            (u) => u.is_active && (u as { status?: string }).status !== 'deactivated' && ['owner', 'poc'].includes(u.role),
-        );
-        return { data: owner ? { auth_user_id: owner.auth_user_id } : null, error: null };
+    builder.then = (resolve: (value: unknown) => void) => {
+        if (state.ownerLookupError) return resolve({ data: null, error: state.ownerLookupError });
+        resolve({
+            data: state.institutionUsers
+                .filter((u) => ['owner', 'poc'].includes(u.role))
+                .map((u) => ({ auth_user_id: u.auth_user_id, status: u.status ?? 'active' })),
+            error: null,
+        });
     };
     return builder;
 }
@@ -111,6 +113,10 @@ vi.mock('@supabase/supabase-js', async () => {
             },
             from: vi.fn((tableName: string) => ({
                 select: vi.fn(() => tableName === 'institution_users' ? ownerLookup() : ({
+                    in: vi.fn(async (_col: string, ids: string[]) => ({
+                        data: ids.map((id) => state.profiles[id]).filter(Boolean),
+                        error: null,
+                    })),
                     eq: vi.fn((col: string, val: string) => ({
                         maybeSingle: vi.fn(async () => {
                             if (tableName === 'profiles') {
@@ -289,7 +295,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
         });
     });
 
-    function handoverRequest() {
+    function handoverRequest(newPocEmail = 'alistair.finch@oxford.edu') {
         return new NextRequest(
             'http://localhost:3000/api/admin/institutions/11111111-1111-4111-a111-111111111111/poc-handover',
             {
@@ -297,7 +303,7 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
                 headers: new Headers({ cookie: exampleCookieHeader, 'content-type': 'application/json', origin: 'http://localhost:3000' }),
                 body: JSON.stringify({
                     newPocName: 'Dr. Alistair Finch',
-                    newPocEmail: 'alistair.finch@oxford.edu',
+                    newPocEmail,
                     requesterEmail: 'registrar@oxford.edu',
                     verificationMethod: 'Official registrar letter on university letterhead',
                 }),
@@ -332,6 +338,43 @@ describe('POST /api/admin/institutions/[id]/poc-handover', () => {
         expect(response.status).toBe(500);
         expect(state.institution?.email).toBe('old.poc@oxford.edu');
         expect(state.institutionUsers.some((u) => u.auth_user_id === 'user-alistair.finch')).toBe(false);
+    });
+
+    async function handOver(newPocEmail?: string) {
+        const { POST } = await import('../src/app/api/admin/institutions/[id]/poc-handover/route');
+        return POST(handoverRequest(newPocEmail), {
+            params: Promise.resolve({ id: '11111111-1111-4111-a111-111111111111' }),
+        });
+    }
+    const member = (id: string) => state.institutionUsers.find((u) => u.auth_user_id === id);
+
+    it('closes the open invitation of a contact who never accepted', async () => {
+        state.institutionUsers[0].status = 'invited';
+
+        expect((await handOver()).status).toBe(200);
+        expect(member('user-old-poc')).toMatchObject({ status: 'deactivated' });
+    });
+
+    it('leaves other owners alone, also when an earlier attempt already removed the old contact', async () => {
+        const colleague = { ...state.institutionUsers[0], auth_user_id: 'user-colleague', role: 'owner' };
+        state.profiles['user-colleague'] = {
+            id: 'user-colleague', email: 'colleague@oxford.edu', role: 'institution', is_active: true,
+        };
+        state.institutionUsers[0].status = 'deactivated';
+        state.institutionUsers.unshift(colleague);
+
+        expect((await handOver()).status).toBe(200);
+        expect(member('user-colleague')?.status).toBeUndefined();
+        expect(state.profiles['user-colleague'].is_active).toBe(true);
+    });
+
+    it('refuses an administrator’s email and changes nothing', async () => {
+        const response = await handOver('admin@example.com');
+
+        expect(response.status).toBe(409);
+        expect(state.profiles['user-old-poc'].is_active).toBe(true);
+        expect(state.institutionUsers).toHaveLength(1);
+        expect(state.institution?.email).toBe('old.poc@oxford.edu');
     });
 
     it('rejects handover without required fields', async () => {

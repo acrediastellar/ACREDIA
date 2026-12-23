@@ -395,3 +395,43 @@ export async function isAuthorizedIssuerOnChain(issuerAddress: string): Promise<
         await simulate('is_authorized_issuer', [new Address(issuerAddress).toScVal()]),
     );
 }
+
+export interface ContractControls {
+    owner: string;
+    /** Proposed new owner who has not accepted yet. */
+    pendingOwner: string | null;
+    paused: boolean;
+    pendingUpgrade: { wasmHash: string; readyLedger: number } | null;
+}
+
+/** The contract's governance state. Throws when the chain cannot be read. */
+export async function getContractControlsFromChain(): Promise<ContractControls> {
+    const e2eState = getE2eState();
+    if (e2eState?.enabled) {
+        return {
+            owner: e2eState.contractOwner ?? '',
+            pendingOwner: null,
+            paused: Boolean(e2eState.contractPaused),
+            pendingUpgrade: null,
+        };
+    }
+
+    const [owner, pendingOwner, paused, upgrade] = await Promise.all([
+        simulate('get_owner', []),
+        simulate('get_pending_owner', []),
+        simulate('is_paused', []),
+        simulate('get_pending_upgrade', []),
+    ]);
+    const pending = nativeStructToRecord(upgrade);
+    return {
+        owner: String(owner),
+        pendingOwner: pendingOwner ? String(pendingOwner) : null,
+        paused: Boolean(paused),
+        pendingUpgrade: pending
+            ? {
+                  wasmHash: Buffer.from(pending.wasm_hash as Uint8Array).toString('hex'),
+                  readyLedger: Number(pending.ready_ledger),
+              }
+            : null,
+    };
+}

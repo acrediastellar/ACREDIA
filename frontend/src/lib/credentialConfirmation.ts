@@ -302,6 +302,23 @@ export function extractCredentialIssuedEvents(
     return decoded;
 }
 
+/** Whether the transaction emitted `name` for `subject` (its first topic argument) from this contract. */
+export function hasContractEvent(
+    transaction: unknown,
+    contractId: string,
+    name: string,
+    subject?: string,
+): boolean {
+    return getContractEvents(transaction).some((event) => {
+        const topics = readEventTopics(event);
+        return (
+            topics[0] === name &&
+            (subject === undefined || topics[1] === subject) &&
+            readEventContractId(event) === contractId
+        );
+    });
+}
+
 export function hasCredentialRevocationEvent(
     transaction: rpc.Api.GetSuccessfulTransactionResponse,
     contractId: string,

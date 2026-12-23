@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
     Dialog,
@@ -86,7 +87,7 @@ function ContinuityRiskPanel({ institutions }: { institutions: AdminInstitutionS
 
     if (atRisk.length === 0) {
         return (
-            <Card className="mb-6 flex items-center gap-3 p-4 text-sm">
+            <Card className="mb-6 flex-row items-center gap-3 p-4 text-sm">
                 <ShieldCheck className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />
                 <span className="text-muted-foreground">
                     Every institution has at least two people who can issue credentials.
@@ -96,7 +97,7 @@ function ContinuityRiskPanel({ institutions }: { institutions: AdminInstitutionS
     }
 
     return (
-        <Card className="mb-6 overflow-hidden" aria-labelledby="continuity-risk-heading">
+        <Card className="mb-6 gap-0 overflow-hidden py-0" aria-labelledby="continuity-risk-heading">
             <div className="flex items-start gap-3 border-b border-border px-5 py-4">
                 <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
                 <div>
@@ -180,7 +181,7 @@ function InstitutionsContent() {
     const [invite, setInvite] = useState<{
         institutionName: string;
         link: string | null;
-        expiresAt: string | null;
+        validHours: number;
     } | null>(null);
     const [copied, setCopied] = useState(false);
 
@@ -237,7 +238,7 @@ function InstitutionsContent() {
             const data = await adminFetch<{
                 institution: { id: string; name: string };
                 inviteLink: string | null;
-                inviteExpiresAt: string | null;
+                linkValidHours: number;
                 message: string;
             }>('/api/admin/institutions', {
                 method: 'POST',
@@ -247,7 +248,7 @@ function InstitutionsContent() {
             setInvite({
                 institutionName: data.institution.name,
                 link: data.inviteLink,
-                expiresAt: data.inviteExpiresAt,
+                validHours: data.linkValidHours,
             });
             setCopied(false);
             setForm(EMPTY_FORM);
@@ -347,21 +348,21 @@ function InstitutionsContent() {
             {loading ? (
                 <div className="space-y-3">
                     {[0, 1, 2].map((index) => (
-                        <Card key={index} className="p-5">
+                        <Card key={index} className="gap-0 p-5">
                             <Skeleton className="h-5 w-48" />
                             <Skeleton className="mt-3 h-4 w-64" />
                         </Card>
                     ))}
                 </div>
             ) : error ? (
-                <Card className="border-destructive/25 bg-destructive/8 p-6">
+                <Card className="items-start gap-0 border-destructive/25 bg-destructive/8 p-6">
                     <p className="text-sm font-semibold text-destructive">{error}</p>
                     <Button variant="outline" size="sm" className="mt-4" onClick={() => load()}>
                         Try again
                     </Button>
                 </Card>
             ) : filtered.length === 0 ? (
-                <Card className="p-10 text-center">
+                <Card className="gap-0 p-10 text-center">
                     <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
                         <Building2 className="h-6 w-6" />
                     </span>
@@ -372,14 +373,14 @@ function InstitutionsContent() {
                     </h3>
                     <p className="mt-1 text-sm text-muted-foreground">
                         {institutions.length === 0
-                            ? 'Provision the first one with "Add institution" to issue its POC an invite.'
+                            ? 'Add the first one to create an invitation for its contact.'
                             : 'Try a different name, email, or wallet address.'}
                     </p>
                 </Card>
             ) : (
                 <>
                     {/* Desktop: table. Mobile: stacked cards (below). */}
-                    <Card className="hidden overflow-hidden lg:block">
+                    <Card className="hidden overflow-hidden py-0 lg:block">
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead className="border-b border-border bg-secondary/40">
@@ -499,26 +500,22 @@ function InstitutionsContent() {
                     <DialogHeader>
                         <DialogTitle>Add institution</DialogTitle>
                         <DialogDescription>
-                            Creates the institution as pending and provisions its POC with no
-                            password. The POC sets their own password from the invite link. This
-                            does not authorize the wallet on-chain — do that separately from
-                            Authorize issuer.
+                            The contact person (POC) gets an invitation link and sets their own
+                            password. The institution can issue only after you authorize its wallet,
+                            as a separate step.
                         </DialogDescription>
                     </DialogHeader>
 
                     {invite ? (
                         <div className="space-y-4 py-2">
                             <div className="rounded-lg border border-success/25 bg-success/8 px-4 py-3 text-sm text-success">
-                                {invite.institutionName} was provisioned.
+                                {invite.institutionName} was added.
                             </div>
 
                             {invite.link ? (
                                 <div className="space-y-2">
                                     <Label htmlFor="invite-link">
-                                        Single-use invite link
-                                        {invite.expiresAt
-                                            ? ` · expires ${formatDate(invite.expiresAt)}`
-                                            : ''}
+                                        Invitation link · works once, for {invite.validHours} hours
                                     </Label>
                                     <div className="flex items-center gap-2">
                                         <Input
@@ -548,9 +545,9 @@ function InstitutionsContent() {
                                         </Button>
                                     </div>
                                     <p className="text-xs text-muted-foreground">
-                                        Supabase also emails this link. Copy it now if mail is
-                                        delayed — you can regenerate it from the institution page,
-                                        which invalidates this one.
+                                        Nobody has been emailed. Copy this link and send it to the
+                                        contact yourself. If it runs out, create a new one from the
+                                        institution page.
                                     </p>
                                 </div>
                             ) : (
@@ -657,8 +654,9 @@ function InstitutionsContent() {
 
                             <div className="space-y-2">
                                 <Label htmlFor="internal-notes">Internal notes (optional)</Label>
-                                <Input
+                                <Textarea
                                     id="internal-notes"
+                                    maxLength={2000}
                                     value={form.internalNotes}
                                     onChange={(event) =>
                                         updateField('internalNotes', event.target.value)
@@ -686,7 +684,7 @@ function InstitutionsContent() {
                                     Cancel
                                 </Button>
                                 <Button type="submit" disabled={submitting}>
-                                    {submitting ? 'Provisioning…' : 'Create and invite'}
+                                    {submitting ? 'Adding…' : 'Create and invite'}
                                 </Button>
                             </DialogFooter>
                         </form>

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { generateAccountSetupLink } from '@/lib/accountSetupLink';
+import { generateAccountSetupLink, SETUP_LINK_VALID_HOURS } from '@/lib/accountSetupLink';
+import { PocAccountError, provisionPocAccount } from '@/lib/pocAccount';
+import { validationMessage } from '@/lib/validationMessage';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
@@ -43,16 +45,16 @@ export type OnboardingState = 'invited' | 'invite_expired' | 'active' | 'wallet_
 /**
  * Derives how far an institution has progressed through onboarding.
  *
- * Wallet authorization is the last step and is proven by the on-chain
- * transaction hash — an institution is only "authorized" once the contract
- * owner has actually signed for it.
+ * Wallet authorization is the last step. `verified` is only ever set after the
+ * server has confirmed the authorization on-chain.
  */
 function deriveOnboardingState(institution: {
+    status?: string | null;
     authorization_tx_hash?: string | null;
     invite_accepted_at?: string | null;
     invite_expires_at?: string | null;
 }): OnboardingState {
-    if (institution.authorization_tx_hash) {
+    if (institution.status === 'verified') {
         return 'wallet_authorized';
     }
 
@@ -114,27 +116,25 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        const { data: credentials, error: credentialsError } = await supabase
-            .from('credentials')
-            .select('institution_id, revoked');
+        const { data: credentialCounts, error: credentialsError } = await supabase.rpc(
+            'admin_credential_counts',
+        );
 
         if (credentialsError) {
             structuredLog('ERROR', 'Error fetching credential counts', requestId, {
                 error: credentialsError,
             });
+            return NextResponse.json(
+                { success: false, error: 'Failed to load credential totals' },
+                { status: 500 },
+            );
         }
 
-        const totals = new Map<string, { total: number; active: number }>();
-        for (const credential of credentials ?? []) {
-            const key = credential.institution_id;
-            if (!key) continue;
-            const entry = totals.get(key) ?? { total: 0, active: 0 };
-            entry.total += 1;
-            if (!credential.revoked) {
-                entry.active += 1;
-            }
-            totals.set(key, entry);
-        }
+        const totals = new Map(
+            ((credentialCounts ?? []) as Array<{ institution_id: string; total: number; active: number }>).map(
+                (row) => [row.institution_id, { total: Number(row.total), active: Number(row.active) }],
+            ),
+        );
 
         // Membership and member-loss signals, also aggregated in one pass each.
         // A failure here degrades the risk list rather than the whole page.
@@ -234,7 +234,7 @@ const createInstitutionSchema = z.object({
         .refine(isValidStellarAddress, 'Not a valid Stellar public key (expected G…)'),
     country: z.string().trim().max(100).optional(),
     accreditationRef: z.string().trim().max(200).optional(),
-    internalNotes: z.string().trim().max(1000).optional(),
+    internalNotes: z.string().trim().max(2000).optional(),
 });
 
 /**
@@ -275,7 +275,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json(
                 {
                     success: false,
-                    error: 'Invalid institution payload',
+                    error: validationMessage(parsed.error),
                     details: parsed.error.flatten(),
                 },
                 { status: 400 },
@@ -328,72 +328,15 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // 2. Provision the POC auth user with no password set. `email_confirm`
-        //    marks the address as verified so the invite link is the only thing
-        //    between the POC and choosing their own password.
-        let authUserId: string | null = null;
-
-        const { data: createdUser, error: createUserError } = await supabase.auth.admin.createUser({
-            email: normalizedEmail,
-            email_confirm: true,
-            user_metadata: {
-                name: pocName,
-                role: 'institution',
-            },
-        });
-
-        if (createUserError) {
-            if (createUserError.message.toLowerCase().includes('already')) {
-                const { data: listData } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-                const existing = listData?.users.find(
-                    (user) => user.email?.toLowerCase() === normalizedEmail,
-                );
-                authUserId = existing?.id ?? null;
-            }
-
-            if (!authUserId) {
-                structuredLog('ERROR', 'Failed to provision the POC auth user', requestId, {
-                    error: createUserError,
-                });
-                return NextResponse.json(
-                    {
-                        success: false,
-                        error: `Failed to provision POC account: ${createUserError.message}`,
-                    },
-                    { status: 500 },
-                );
-            }
-        } else {
-            authUserId = createdUser.user?.id ?? null;
-        }
-
-        if (!authUserId) {
-            return NextResponse.json(
-                { success: false, error: 'Could not resolve the POC user identifier' },
-                { status: 500 },
-            );
-        }
-
-        // 3. Profile record carrying the institution role.
-        const { error: profileError } = await supabase.from('profiles').upsert(
-            {
-                id: authUserId,
-                email: normalizedEmail,
-                role: 'institution',
-                full_name: pocName,
-                is_active: true,
-            },
-            { onConflict: 'id' },
+        // 2. The POC's login, with no password: the invite link is the only
+        //    thing between the POC and choosing their own.
+        const authUserId = await provisionPocAccount(
+            supabase,
+            { email: normalizedEmail, name: pocName },
+            requestId,
         );
 
-        if (profileError) {
-            structuredLog('WARN', 'Failed to upsert the POC profile', requestId, {
-                error: profileError,
-                authUserId,
-            });
-        }
-
-        // 4. Institution row — pending, and explicitly unauthorized on-chain.
+        // 3. Institution row — pending, and explicitly unauthorized on-chain.
         const invitedAt = new Date();
         const inviteExpiresAt = new Date(
             invitedAt.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
@@ -432,7 +375,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // 5. Link the POC through institution_users so the institution is never
+        // 4. Link the POC through institution_users so the institution is never
         //    dependent on a single denormalised column.
         const { error: linkError } = await supabase.from('institution_users').upsert(
             {
@@ -475,9 +418,8 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // 6. Single-use invite link. Supabase mails it as well, but an admin
-        //    must never be unable to onboard because of a mail problem, so the
-        //    link is returned for copying too.
+        // 5. Single-use invite link, returned for the admin to send. Nothing
+        //    emails it.
         const origin = request.nextUrl.origin || 'http://localhost:3000';
         const redirectTo = `${origin}/auth/accept-invite?next=/dashboard`;
 
@@ -493,7 +435,7 @@ export async function POST(request: NextRequest) {
             });
         }
 
-        // 7. Audit trail: who provisioned this, when, and on what basis.
+        // 6. Audit trail: who provisioned this, when, and on what basis.
         const { error: auditError } = await supabase.from('admin_audit_logs').insert({
             action: 'create_institution',
             actor_admin_id: adminCheck.userId,
@@ -538,6 +480,7 @@ export async function POST(request: NextRequest) {
                 },
                 inviteLink,
                 inviteExpiresAt: inviteExpiresAt.toISOString(),
+                linkValidHours: SETUP_LINK_VALID_HOURS,
                 message: inviteLink
                     ? 'Institution provisioned. Copy the single-use invite link for the POC.'
                     : 'Institution provisioned, but the invite link could not be generated. Regenerate it from the institution page.',
@@ -545,6 +488,9 @@ export async function POST(request: NextRequest) {
             { status: 201 },
         );
     } catch (error) {
+        if (error instanceof PocAccountError) {
+            return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+        }
         captureException(error, { context: 'adminCreateInstitution', requestId });
         return NextResponse.json(
             { success: false, error: 'Failed to create institution' },

@@ -1,7 +1,7 @@
 'use client';
 
 import { formatDistanceToNow } from 'date-fns';
-import { Activity, Database, Zap } from 'lucide-react';
+import { Activity, Database, TimerReset, Zap } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -47,7 +47,7 @@ export function VerificationOutcomes({
     );
 
     return (
-        <Card className="p-5">
+        <Card className="gap-0 p-5">
             <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold/12 text-gold">
                     <Activity className="h-5 w-5" />
@@ -100,7 +100,7 @@ export function IndexerHealth({
     loading: boolean;
 }) {
     return (
-        <Card className="p-5">
+        <Card className="gap-0 p-5">
             <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Database className="h-5 w-5" />
@@ -115,10 +115,12 @@ export function IndexerHealth({
                     <p className="mt-5 text-2xl font-bold tabular-nums text-foreground">
                         {indexer?.lastLedger != null
                             ? `Ledger ${indexer.lastLedger.toLocaleString()}`
-                            : 'No ledger recorded'}
+                            : 'Not running yet'}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                        {formatSyncedAt(indexer?.lastUpdated ?? null)}
+                        {indexer?.lastLedger != null
+                            ? formatSyncedAt(indexer.lastUpdated)
+                            : 'Start the indexer so changes made outside this app are picked up.'}
                     </p>
                 </>
             )}
@@ -168,7 +170,7 @@ export function RateLimiterStatus({
     const safeMode: RateLimiterMode = mode ?? 'in-memory-unconfigured';
 
     return (
-        <Card className="p-5">
+        <Card className="gap-0 p-5">
             <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Zap className="h-5 w-5" />
@@ -181,12 +183,108 @@ export function RateLimiterStatus({
             ) : (
                 <>
                     <span
-                        className={`mt-5 inline-block rounded-full px-3 py-1 text-xs font-semibold ${LIMITER_BADGE_CLASS[safeMode]}`}
+                        className={`mt-5 w-fit rounded-full px-3 py-1 text-xs font-semibold ${LIMITER_BADGE_CLASS[safeMode]}`}
                     >
                         {LIMITER_LABELS[safeMode]}
                     </span>
                     <p className="mt-2 text-xs text-muted-foreground">
                         {LIMITER_DESCRIPTIONS[safeMode]}
+                    </p>
+                </>
+            )}
+        </Card>
+    );
+}
+
+export interface TtlKeeperInfo {
+    lastRunAt: string | null;
+    lastRunStatus: string | null;
+    lastRunSummary: Record<string, unknown> | null;
+}
+
+/** Longer than a day plus slack: the keeper is scheduled daily. */
+const KEEPER_STALE_MS = 36 * 60 * 60 * 1000;
+
+/** At about five seconds a ledger. */
+const LEDGERS_PER_DAY = 17_280;
+
+/** What stopped the last run from being healthy, in words. */
+function keeperProblems(summary: Record<string, unknown> | null): string[] {
+    if (!summary) return [];
+    const failed = Number(summary.bumpFailed ?? 0);
+    const program = (summary.program ?? {}) as {
+        renewal?: string;
+        costXlm?: number | null;
+        remainingLedgers?: number;
+    };
+    const daysLeft =
+        typeof program.remainingLedgers === 'number'
+            ? Math.floor(program.remainingLedgers / LEDGERS_PER_DAY)
+            : null;
+    return [
+        program.renewal &&
+            !['not_needed', 'renewed'].includes(program.renewal) &&
+            `The contract itself was not renewed${
+                program.renewal === 'too_expensive' && program.costXlm != null
+                    ? `: it would cost ${Math.ceil(program.costXlm).toLocaleString()} XLM, above the limit`
+                    : ''
+            }.${daysLeft === null ? '' : ` At the last run it had about ${daysLeft} days left.`}`,
+        summary.lowBalance === true && 'Its wallet is low on XLM.',
+        failed > 0 && `${failed} ${failed === 1 ? 'credential was' : 'credentials were'} not renewed.`,
+        summary.indexGap === true && 'Some credentials are missing from the database.',
+        summary.capacityExceeded === true && 'There are more credentials than one run can renew.',
+        typeof summary.error === 'string' && summary.error,
+    ].filter((problem): problem is string => Boolean(problem));
+}
+
+/**
+ * The daily job that keeps the contract and its credentials alive on-chain.
+ * If it stops, entries are archived and verification starts to fail, so a
+ * missed run has to be visible (Issue #281).
+ */
+export function KeeperHealth({
+    keeper,
+    loading,
+}: {
+    keeper: TtlKeeperInfo | undefined;
+    loading: boolean;
+}) {
+    const ranAt = keeper?.lastRunAt ? new Date(keeper.lastRunAt) : null;
+    const stale = ranAt ? Date.now() - ranAt.getTime() > KEEPER_STALE_MS : false;
+    const healthy = Boolean(ranAt) && !stale && keeper?.lastRunStatus === 'succeeded';
+    const problems = keeperProblems(keeper?.lastRunSummary ?? null);
+
+    return (
+        <Card className="gap-0 p-5">
+            <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <TimerReset className="h-5 w-5" />
+                </span>
+                <h2 className="text-sm font-semibold text-muted-foreground">Storage renewal</h2>
+            </div>
+
+            {loading ? (
+                <Skeleton className="mt-5 h-12 w-40" />
+            ) : (
+                <>
+                    <p
+                        className={`mt-5 text-2xl font-bold ${
+                            healthy ? 'text-foreground' : 'text-warning'
+                        }`}
+                    >
+                        {!ranAt
+                            ? 'Not running yet'
+                            : healthy
+                              ? 'Healthy'
+                              : stale
+                                ? 'Overdue'
+                                : 'Needs attention'}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        {ranAt
+                            ? `Last run ${formatDistanceToNow(ranAt, { addSuffix: true })}. `
+                            : 'This daily job keeps credentials alive on-chain. '}
+                        {!healthy && problems.join(' ')}
                     </p>
                 </>
             )}

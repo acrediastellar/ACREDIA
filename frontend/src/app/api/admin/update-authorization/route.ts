@@ -4,6 +4,7 @@ import { verifyAdminAuthorizationTransaction } from '@/lib/adminAuthorizationVer
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { resolveInstitutionOwnerId } from '@/lib/institutionMembership';
+import { recordAdminAction } from '@/lib/adminAudit';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,20 +33,6 @@ export async function POST(request: NextRequest) {
         const supabase = getServiceRoleClient();
 
         const { walletAddress, transactionHash } = await request.json();
-
-        if (!walletAddress) {
-            return NextResponse.json(
-                { success: false, error: 'Wallet address is required' },
-                { status: 400 },
-            );
-        }
-
-        if (!transactionHash) {
-            return NextResponse.json(
-                { success: false, error: 'Authorization transaction hash is required' },
-                { status: 400 },
-            );
-        }
 
         const verification = await verifyAdminAuthorizationTransaction(
             walletAddress,
@@ -82,7 +69,9 @@ export async function POST(request: NextRequest) {
             const updateData = {
                 verified: true,
                 status: 'verified',
-                authorization_tx_hash: verification.transactionHash,
+                ...(verification.transactionHash
+                    ? { authorization_tx_hash: verification.transactionHash }
+                    : {}),
             };
 
             const { error: updateError } = await supabase
@@ -98,6 +87,24 @@ export async function POST(request: NextRequest) {
                 );
             }
 
+            // Repeating it on an institution that is already verified changes nothing.
+            if (verification.transactionHash || institution.status !== 'verified') {
+                await recordAdminAction(
+                    supabase,
+                    {
+                        action: 'authorize_institution',
+                        actorId: adminCheck.userId,
+                        institutionId: institution.id,
+                        details: {
+                            walletAddress: verification.walletAddress,
+                            transactionHash: verification.transactionHash,
+                            previousStatus: institution.status,
+                        },
+                    },
+                    requestId,
+                );
+            }
+
             // Enqueue verified notification to the institution's owner.
             const ownerId = await resolveInstitutionOwnerId(supabase, institution.id);
 
@@ -105,7 +112,7 @@ export async function POST(request: NextRequest) {
                 ? await supabase.from('profiles').select('email').eq('id', ownerId).single()
                 : { data: null };
 
-            if (userProfile?.email) {
+            if (userProfile?.email && institution.status !== 'verified') {
                 await supabase.from('jobs').insert({
                     name: 'send_email',
                     payload: {
@@ -128,11 +135,24 @@ export async function POST(request: NextRequest) {
             });
         }
 
+        await recordAdminAction(
+            supabase,
+            {
+                action: 'authorize_institution',
+                actorId: adminCheck.userId,
+                details: {
+                    walletAddress: verification.walletAddress,
+                    transactionHash: verification.transactionHash,
+                },
+            },
+            requestId,
+        );
+
         // If no institution found with this wallet, return info but don't fail
         return NextResponse.json({
             success: true,
             message:
-                'Wallet authorized on blockchain. Institution will be linked when they connect.',
+                'Wallet authorized on-chain. No institution uses this wallet yet.',
             wallet: verification.walletAddress,
             transactionHash: verification.transactionHash,
         });

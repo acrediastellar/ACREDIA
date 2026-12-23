@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { useCallback, useEffect, useState } from 'react';
 import { getContractOwner } from '@/lib/contracts';
-import { debugLog, debugWarn, captureException } from '@/lib/debug';
+import { captureException } from '@/lib/debug';
 import { useStellarAccount } from '@/contexts/StellarContext';
 
 interface ContractOwnerState {
@@ -13,9 +12,15 @@ interface ContractOwnerState {
     isOwner: boolean;
     /** True while the on-chain ownership check is in flight. */
     isChecking: boolean;
+    /** True when the contract could not be read: unknown, which is not "not the owner". */
+    checkFailed: boolean;
+    recheck: () => void;
     /** The currently connected wallet address, if any. */
     address: string | null;
 }
+
+/** Waits before each try. One dropped request must not look like a wrong wallet. */
+const RETRY_DELAYS_MS = [0, 1_000, 3_000];
 
 /**
  * Resolves whether the connected wallet owns the credential contract.
@@ -24,64 +29,47 @@ interface ContractOwnerState {
  * against the contract itself rather than any database field, so a compromised
  * app-level admin account still cannot authorize issuers.
  *
- * A successful check is deliberately silent — every admin page already shows
- * owner status in the page itself, so a toast on each visit was pure noise.
- * Only a *failed* check warns, and only once per address: the tracking lives at
- * module scope rather than in a ref because navigating between admin pages
- * unmounts the hook, which would reset a ref and re-fire the warning.
+ * The result is silent either way: each screen that needs the owner wallet
+ * says so itself. A failed read is retried, then reported as `checkFailed`.
  */
-let warnedForAddress: string | null = null;
-
 export function useContractOwner(): ContractOwnerState {
     const { address } = useStellarAccount();
     const [contractOwner, setContractOwner] = useState('');
-    const [isOwner, setIsOwner] = useState(false);
     const [isChecking, setIsChecking] = useState(true);
+    const [checkFailed, setCheckFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
 
         const checkOwnership = async () => {
+            setCheckFailed(false);
+            setContractOwner('');
             if (!address) {
                 setIsChecking(false);
-                setIsOwner(false);
-                setContractOwner('');
                 return;
             }
 
             setIsChecking(true);
-
-            try {
-                const owner = await getContractOwner(address);
+            for (const delay of RETRY_DELAYS_MS) {
+                if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
                 if (cancelled) return;
-
-                const ownerCheck = address.toLowerCase() === owner.toLowerCase();
-                setContractOwner(owner);
-                setIsOwner(ownerCheck);
-
-                if (ownerCheck) {
-                    debugLog('Connected wallet verified as contract owner.');
-                    // No toast: the page itself already shows owner status.
-                    warnedForAddress = null;
-                } else {
-                    debugWarn('Connected wallet is not the contract owner.');
-                    if (warnedForAddress !== address) {
-                        warnedForAddress = address;
-                        toast.error('This wallet is not the contract owner');
+                try {
+                    // An empty answer means the contract could not be read.
+                    const owner = await getContractOwner(address);
+                    if (cancelled) return;
+                    if (owner) {
+                        setContractOwner(owner);
+                        setIsChecking(false);
+                        return;
                     }
-                }
-            } catch (error) {
-                if (cancelled) return;
-                captureException(error, { context: 'useContractOwner' });
-                toast.error(
-                    'Failed to verify ownership: ' +
-                        (error instanceof Error ? error.message : 'unknown error'),
-                );
-            } finally {
-                if (!cancelled) {
-                    setIsChecking(false);
+                } catch (error) {
+                    captureException(error, { context: 'useContractOwner' });
                 }
             }
+            if (cancelled) return;
+            setCheckFailed(true);
+            setIsChecking(false);
         };
 
         checkOwnership();
@@ -89,7 +77,16 @@ export function useContractOwner(): ContractOwnerState {
         return () => {
             cancelled = true;
         };
-    }, [address]);
+    }, [address, attempt]);
 
-    return { contractOwner, isOwner, isChecking, address };
+    const recheck = useCallback(() => setAttempt((value) => value + 1), []);
+
+    return {
+        contractOwner,
+        isOwner: Boolean(address && contractOwner) && address === contractOwner,
+        isChecking,
+        checkFailed,
+        recheck,
+        address,
+    };
 }

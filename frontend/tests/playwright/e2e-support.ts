@@ -313,6 +313,75 @@ export async function installE2eRoutes(page: Page, { team = soloTeam() }: { team
         });
     });
 
+    await page.route('**/api/admin/contract-state', async (route) => {
+        const state = await readE2eState(page);
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                success: true,
+                contract: {
+                    owner: state?.contractOwner ?? '',
+                    pendingOwner: null,
+                    paused: Boolean(state?.contractPaused),
+                    pendingUpgrade: null,
+                },
+            }),
+        });
+    });
+
+    await page.route('**/api/admin/activity**', (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                success: true,
+                total: 1,
+                page: 1,
+                pageSize: 25,
+                entries: [
+                    {
+                        id: 'log-1',
+                        action: 'suspend_institution',
+                        actorEmail: 'admin@acredia.test',
+                        institutionId: 'inst-1',
+                        institutionName: 'Acredia Academy',
+                        requesterEmail: null,
+                        previousPocEmail: null,
+                        newPocEmail: null,
+                        details: { reason: 'Lost accreditation', transactionHash: 'a'.repeat(64) },
+                        createdAt: '2026-12-01T10:00:00Z',
+                    },
+                ],
+            }),
+        }),
+    );
+
+    await page.route('**/api/admin/messages**', (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                success: true,
+                total: 1,
+                unread: 1,
+                page: 1,
+                pageSize: 25,
+                messages: [
+                    {
+                        id: 'msg-1',
+                        name: 'Visitor',
+                        email: 'visitor@example.test',
+                        message: 'Can our college join?',
+                        status: 'new',
+                        createdAt: '2026-12-01T10:00:00Z',
+                        handledAt: null,
+                    },
+                ],
+            }),
+        }),
+    );
+
     await page.route('**/api/admin/stats**', async (route) => {
         const state = await readE2eState(page);
 

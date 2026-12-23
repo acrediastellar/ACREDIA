@@ -107,6 +107,49 @@ describe('invokeContractMethod with a keypair signer', () => {
         expect(result.returnValue).toBe(BigInt(7));
     });
 
+    describe('when a request drops after signing', () => {
+        async function invoke() {
+            const { invokeContractMethod } = await loadContracts();
+            const { createKeypairSigner } = await import('../src/lib/stellarSigner');
+            const signer = createKeypairSigner(issuerKeypair);
+            const sign = vi.spyOn(signer, 'signTransaction');
+            const promise = invokeContractMethod(CONTRACT_ID, 'issue_credential', [], signer);
+            promise.catch(() => {});
+            await vi.advanceTimersByTimeAsync(20_000);
+            return { promise, sign };
+        }
+
+        it('sends the same signed transaction again, never a second one', async () => {
+            rpc.sendTransaction.mockRejectedValueOnce(new Error('Failed to fetch'));
+
+            const { promise, sign } = await invoke();
+
+            expect((await promise).transactionHash).toBe('stub-tx-hash');
+            expect(sign).toHaveBeenCalledTimes(1);
+            const sent = rpc.sendTransaction.mock.calls as unknown as [{ toXDR(): string }][];
+            expect(sent).toHaveLength(2);
+            expect(sent[1][0].toXDR()).toBe(sent[0][0].toXDR());
+        });
+
+        it('trusts the ledger when the resend is refused because the first one arrived', async () => {
+            rpc.sendTransaction
+                .mockRejectedValueOnce(new Error('Failed to fetch'))
+                .mockResolvedValueOnce({ status: 'ERROR' } as never);
+
+            const { promise } = await invoke();
+
+            expect((await promise).transactionHash).toMatch(/^[0-9a-f]{64}$/);
+        });
+
+        it('keeps polling through a dropped confirmation request', async () => {
+            rpc.getTransaction.mockRejectedValueOnce(new Error('Failed to fetch'));
+
+            const { promise } = await invoke();
+
+            expect((await promise).returnValue).toBe(BigInt(7));
+        });
+    });
+
     it('explains a fee no transaction can pay, before asking for a signature', async () => {
         rpc.simulateTransaction.mockResolvedValue({ result: { retval: null }, minResourceFee: '5894155157' } as never);
         const { invokeContractMethod } = await loadContracts();

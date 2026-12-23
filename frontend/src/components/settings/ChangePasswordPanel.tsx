@@ -58,7 +58,7 @@ export function ChangePasswordPanel() {
     };
 
     return (
-        <Card className="p-6">
+        <Card className="gap-0 p-6">
             <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <KeyRound className="h-5 w-5" />
@@ -85,9 +85,8 @@ export function ChangePasswordPanel() {
                         aria-describedby="new-password-hint"
                     />
                     <p id="new-password-hint" className="text-xs text-muted-foreground">
-                        {tooShort
-                            ? `Use at least ${MIN_PASSWORD_LENGTH} characters.`
-                            : `Minimum ${MIN_PASSWORD_LENGTH} characters.`}
+                        At least {MIN_PASSWORD_LENGTH} characters, with an upper-case letter, a
+                        lower-case letter and a number.
                     </p>
                 </div>
 

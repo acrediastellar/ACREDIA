@@ -10,10 +10,13 @@ import {
     Copy,
     FileText,
     History,
+    Pencil,
     KeyRound,
     Mail,
     ShieldAlert,
     ShieldCheck,
+    StickyNote,
+    Globe,
     UserCheck,
     UserMinus,
     UserPlus,
@@ -36,7 +39,13 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { AuditEntryList } from '@/components/admin/AuditEntryList';
+import { EditInstitutionDialog } from '@/components/admin/EditInstitutionDialog';
+import { IssuingRightsCard } from '@/components/admin/IssuingRightsCard';
+import { OwnerActionDialog } from '@/components/admin/OwnerActionDialog';
+import { platformRevokeCredential } from '@/lib/contracts';
 import { captureException } from '@/lib/debug';
+import { getExplorerTxUrl } from '@/lib/stellar';
 import { CONTINUITY_LABELS, continuityBadgeClass } from '@/lib/institutionContinuity';
 import {
     adminFetch,
@@ -52,6 +61,10 @@ interface DetailResponse {
     auditLogs?: AdminAuditLog[];
     credentials: AdminInstitutionCredential[];
 }
+
+/** How many audit entries and credentials the detail route returns. */
+const AUDIT_LIMIT = 20;
+const CREDENTIAL_LIMIT = 50;
 
 function DetailRow({
     icon: Icon,
@@ -94,6 +107,9 @@ function InstitutionDetailContent() {
     } | null>(null);
     const [copiedLink, setCopiedLink] = useState(false);
 
+    const [editing, setEditing] = useState(false);
+    const [revoking, setRevoking] = useState<AdminInstitutionCredential | null>(null);
+
     // POC Handover Dialog & Form State
     const [handoverOpen, setHandoverOpen] = useState(false);
     const [handoverSubmitting, setHandoverSubmitting] = useState(false);
@@ -101,15 +117,16 @@ function InstitutionDetailContent() {
         newPocName: '',
         newPocEmail: '',
         requesterEmail: '',
-        verificationMethod: 'Institutional domain email verification',
+        verificationMethod: '',
         notes: '',
     });
 
-    const load = useCallback(async () => {
+    const load = useCallback(async (silent = false) => {
         if (!institutionId) return;
 
         try {
-            setLoading(true);
+            // After an action the page updates in place instead of blanking.
+            if (!silent) setLoading(true);
             const response = await adminFetch<DetailResponse>(
                 `/api/admin/institutions/${institutionId}`,
             );
@@ -118,8 +135,9 @@ function InstitutionDetailContent() {
         } catch (err) {
             captureException(err, { context: 'adminInstitutionDetail' });
             const message = err instanceof Error ? err.message : 'Failed to load institution';
-            setError(message);
-            toast.error(message);
+            // The page shows a first-load failure itself.
+            if (silent) toast.error(message);
+            else setError(message);
         } finally {
             setLoading(false);
         }
@@ -154,8 +172,7 @@ function InstitutionDetailContent() {
             });
 
             toast.success(result.message || 'Direct access link generated successfully');
-            // Refresh audit logs
-            load();
+            load(true);
         } catch (err) {
             captureException(err, { context: 'generateRecoveryLink' });
             const message = err instanceof Error ? err.message : 'Failed to generate link';
@@ -182,12 +199,12 @@ function InstitutionDetailContent() {
         if (!institutionId) return;
 
         if (!handoverForm.newPocName.trim() || !handoverForm.newPocEmail.trim()) {
-            toast.error('Please provide the new POC name and email');
+            toast.error("Enter the new contact's name and email");
             return;
         }
 
         if (!handoverForm.requesterEmail.trim()) {
-            toast.error('Please specify the requester email for the audit record');
+            toast.error('Enter who asked for the handover');
             return;
         }
 
@@ -203,13 +220,13 @@ function InstitutionDetailContent() {
                 body: JSON.stringify(handoverForm),
             });
 
-            toast.success(result.message || 'POC handover completed successfully');
+            toast.success(result.message || 'Handover complete');
             setHandoverOpen(false);
 
             if (result.inviteLink) {
                 setGeneratedLink({
                     url: result.inviteLink,
-                    type: 'recovery',
+                    type: 'sign-in',
                     expiresInHours: 24,
                 });
             }
@@ -219,14 +236,14 @@ function InstitutionDetailContent() {
                 newPocName: '',
                 newPocEmail: '',
                 requesterEmail: '',
-                verificationMethod: 'Institutional domain email verification',
+                verificationMethod: '',
                 notes: '',
             });
 
-            await load();
+            await load(true);
         } catch (err) {
             captureException(err, { context: 'adminPocHandoverSubmit' });
-            const message = err instanceof Error ? err.message : 'Failed to complete POC handover';
+            const message = err instanceof Error ? err.message : 'Failed to hand over';
             toast.error(message);
         } finally {
             setHandoverSubmitting(false);
@@ -242,33 +259,41 @@ function InstitutionDetailContent() {
             title={institution?.name ?? 'Institution'}
             subtitle={institution?.email ?? 'Institution details'}
             actions={
-                <Button asChild variant="outline" size="sm">
-                    <Link href="/admin/institutions">
-                        <ArrowLeft className="h-4 w-4" />
-                        All institutions
-                    </Link>
-                </Button>
+                <div className="flex items-center gap-2">
+                    <Button asChild variant="outline" size="sm">
+                        <Link href="/admin/institutions">
+                            <ArrowLeft className="h-4 w-4" />
+                            All institutions
+                        </Link>
+                    </Button>
+                    {institution && (
+                        <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                            <Pencil className="h-4 w-4" />
+                            Edit details
+                        </Button>
+                    )}
+                </div>
             }
         >
             {loading ? (
                 <div className="space-y-4">
-                    <Card className="p-6">
+                    <Card className="gap-0 p-6">
                         <Skeleton className="h-5 w-40" />
                         <Skeleton className="mt-4 h-4 w-72" />
                         <Skeleton className="mt-2 h-4 w-56" />
                     </Card>
-                    <Card className="p-6">
+                    <Card className="gap-0 p-6">
                         <Skeleton className="h-5 w-32" />
                         <Skeleton className="mt-4 h-4 w-full" />
                     </Card>
                 </div>
             ) : error || !institution ? (
-                <Card className="border-destructive/25 bg-destructive/8 p-6">
+                <Card className="gap-0 border-destructive/25 bg-destructive/8 p-6">
                     <p className="text-sm font-semibold text-destructive">
                         {error || 'Institution not found'}
                     </p>
                     <div className="mt-4 flex gap-2">
-                        <Button variant="outline" size="sm" onClick={load}>
+                        <Button variant="outline" size="sm" onClick={() => load()}>
                             Try again
                         </Button>
                         <Button asChild variant="ghost" size="sm">
@@ -279,7 +304,7 @@ function InstitutionDetailContent() {
             ) : (
                 <div className="space-y-6">
                     {/* Institution Overview */}
-                    <Card className="p-6">
+                    <Card className="gap-0 p-6">
                         <div className="mb-6 flex flex-wrap items-center gap-3">
                             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                                 <Building2 className="h-5 w-5" />
@@ -300,7 +325,7 @@ function InstitutionDetailContent() {
                         </div>
 
                         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                            <DetailRow icon={Mail} label="Contact / POC Email">
+                            <DetailRow icon={Mail} label="Contact email">
                                 {institution.email}
                             </DetailRow>
                             <DetailRow icon={Wallet} label="Wallet address">
@@ -312,29 +337,42 @@ function InstitutionDetailContent() {
                                     <span className="text-warning">Not linked</span>
                                 )}
                             </DetailRow>
-                            <DetailRow icon={FileText} label="Authorization transaction">
-                                {institution.authorizationTxHash ? (
-                                    <span className="font-mono text-xs">
+                            <DetailRow icon={Globe} label="Country or region">
+                                {institution.country ?? (
+                                    <span className="text-muted-foreground">Not recorded</span>
+                                )}
+                            </DetailRow>
+                            <DetailRow icon={ShieldCheck} label="Accreditation">
+                                {institution.accreditationRef ?? (
+                                    <span className="text-muted-foreground">Not recorded</span>
+                                )}
+                            </DetailRow>
+                            {institution.authorizationTxHash && (
+                                <DetailRow icon={FileText} label="Authorization transaction">
+                                    <a
+                                        href={getExplorerTxUrl(institution.authorizationTxHash)}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="font-mono text-xs text-primary hover:underline"
+                                    >
                                         {institution.authorizationTxHash}
+                                    </a>
+                                </DetailRow>
+                            )}
+                            {institution.internalNotes && (
+                                <DetailRow icon={StickyNote} label="Internal notes">
+                                    <span className="break-words whitespace-pre-wrap">
+                                        {institution.internalNotes}
                                     </span>
-                                ) : (
-                                    <span className="text-muted-foreground">
-                                        Not authorized on-chain
-                                    </span>
-                                )}
-                            </DetailRow>
-                            <DetailRow icon={Building2} label="Verified">
-                                {institution.verified ? (
-                                    <span className="text-success">Yes</span>
-                                ) : (
-                                    <span className="text-warning">No</span>
-                                )}
-                            </DetailRow>
+                                </DetailRow>
+                            )}
                         </div>
                     </Card>
 
+                    <IssuingRightsCard institution={institution} onChanged={() => load(true)} />
+
                     {/* POC & Account Recovery Management Card */}
-                    <Card className="p-6">
+                    <Card className="gap-0 p-6">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5 mb-5">
                             <div className="flex items-center gap-3">
                                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -342,10 +380,10 @@ function InstitutionDetailContent() {
                                 </span>
                                 <div>
                                     <h3 className="text-base font-semibold text-foreground">
-                                        Point of Contact (POC) & Access Recovery
+                                        Contact person
                                     </h3>
                                     <p className="text-xs text-muted-foreground">
-                                        Manage account access, deliverability fallbacks, and personnel handover
+                                        Who runs this institution&apos;s account, and how they get in
                                     </p>
                                 </div>
                             </div>
@@ -355,25 +393,25 @@ function InstitutionDetailContent() {
                                 <DialogTrigger asChild>
                                     <Button variant="outline" size="sm" className="gap-1.5">
                                         <Users className="h-4 w-4" />
-                                        Initiate POC Handover
+                                        Hand over to someone else
                                     </Button>
                                 </DialogTrigger>
-                                <DialogContent className="max-w-md">
+                                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
                                     <DialogHeader>
                                         <DialogTitle className="flex items-center gap-2">
                                             <ShieldAlert className="h-5 w-5 text-warning" />
-                                            POC Handover Procedure
+                                            Hand over to a new contact
                                         </DialogTitle>
                                         <DialogDescription>
-                                            Transfer institution management to a new Point of Contact.
-                                            The previous account will be deactivated (preserving audit history)
-                                            and a fresh access link will be generated.
+                                            The new contact gets access and the current one loses it.
+                                            Confirm the request is genuine first: this gives
+                                            control of the institution to someone else.
                                         </DialogDescription>
                                     </DialogHeader>
 
                                     <form onSubmit={handlePocHandoverSubmit} className="space-y-4 py-2">
                                         <div className="space-y-1.5">
-                                            <Label htmlFor="requesterEmail">Requester Email *</Label>
+                                            <Label htmlFor="requesterEmail">Who asked for this (email)</Label>
                                             <Input
                                                 id="requesterEmail"
                                                 type="email"
@@ -388,17 +426,17 @@ function InstitutionDetailContent() {
                                                 required
                                             />
                                             <p className="text-[11px] text-muted-foreground">
-                                                Email of the authority requesting the handover (recorded in audit logs)
+                                                Kept in the activity log.
                                             </p>
                                         </div>
 
                                         <div className="space-y-1.5">
                                             <Label htmlFor="verificationMethod">
-                                                Identity Verification Method *
+                                                How you checked their identity
                                             </Label>
                                             <Input
                                                 id="verificationMethod"
-                                                placeholder="e.g. Domain matching + official registrar letterhead"
+                                                placeholder="Called the registrar on the published number"
                                                 value={handoverForm.verificationMethod}
                                                 onChange={(e) =>
                                                     setHandoverForm((f) => ({
@@ -408,14 +446,11 @@ function InstitutionDetailContent() {
                                                 }
                                                 required
                                             />
-                                            <p className="text-[11px] text-muted-foreground">
-                                                Defensible proof of identity check performed before actioning
-                                            </p>
                                         </div>
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
-                                                <Label htmlFor="newPocName">New POC Name *</Label>
+                                                <Label htmlFor="newPocName">New contact&apos;s name</Label>
                                                 <Input
                                                     id="newPocName"
                                                     placeholder="Dr. Jane Smith"
@@ -431,7 +466,7 @@ function InstitutionDetailContent() {
                                             </div>
 
                                             <div className="space-y-1.5">
-                                                <Label htmlFor="newPocEmail">New POC Email *</Label>
+                                                <Label htmlFor="newPocEmail">New contact&apos;s email</Label>
                                                 <Input
                                                     id="newPocEmail"
                                                     type="email"
@@ -449,10 +484,10 @@ function InstitutionDetailContent() {
                                         </div>
 
                                         <div className="space-y-1.5">
-                                            <Label htmlFor="notes">Admin Notes / Ticket Reference</Label>
+                                            <Label htmlFor="notes">Notes (optional)</Label>
                                             <Input
                                                 id="notes"
-                                                placeholder="Support Ticket #1042 / Registrar verified"
+                                                placeholder="Ticket number or anything worth recording"
                                                 value={handoverForm.notes}
                                                 onChange={(e) =>
                                                     setHandoverForm((f) => ({
@@ -461,15 +496,6 @@ function InstitutionDetailContent() {
                                                     }))
                                                 }
                                             />
-                                        </div>
-
-                                        <div className="rounded-lg bg-warning/10 border border-warning/25 p-3 text-xs text-foreground space-y-1">
-                                            <p className="font-semibold text-warning">Security Safeguards:</p>
-                                            <ul className="list-disc list-inside space-y-0.5 text-muted-foreground">
-                                                <li>Previous POC ({institution.email}) is deactivated, never deleted.</li>
-                                                <li>Handover action is permanently recorded in the audit trail.</li>
-                                                <li>New single-use recovery link will be immediately available.</li>
-                                            </ul>
                                         </div>
 
                                         <DialogFooter className="gap-2 pt-2">
@@ -482,7 +508,7 @@ function InstitutionDetailContent() {
                                                 Cancel
                                             </Button>
                                             <Button type="submit" disabled={handoverSubmitting}>
-                                                {handoverSubmitting ? 'Actioning Handover…' : 'Confirm & Hand Over'}
+                                                {handoverSubmitting ? 'Handing over…' : 'Hand over'}
                                             </Button>
                                         </DialogFooter>
                                     </form>
@@ -496,9 +522,13 @@ function InstitutionDetailContent() {
                             <div className="rounded-xl border border-border bg-secondary/20 p-4 space-y-2">
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs uppercase font-medium text-muted-foreground">
-                                        Current POC Profile
+                                        Current contact
                                     </span>
-                                    {poc?.isActive !== false ? (
+                                    {!poc || poc.status === 'invited' ? (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-warning bg-warning/12 px-2 py-0.5 rounded-full">
+                                            {poc ? 'Invited' : 'Nobody'}
+                                        </span>
+                                    ) : poc.isActive ? (
                                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success bg-success/10 px-2 py-0.5 rounded-full">
                                             <ShieldCheck className="h-3 w-3" /> Active
                                         </span>
@@ -509,11 +539,18 @@ function InstitutionDetailContent() {
                                     )}
                                 </div>
                                 <p className="font-semibold text-sm text-foreground">
-                                    {poc?.fullName || institution.name}
+                                    {poc ? poc.fullName || 'Name not recorded' : 'No contact has access'}
                                 </p>
-                                <p className="text-xs text-muted-foreground break-all">
-                                    {institution.email}
-                                </p>
+                                {poc && (
+                                    <p className="text-xs text-muted-foreground break-all">
+                                        {poc.email ?? institution.email}
+                                    </p>
+                                )}
+                                {poc?.status === 'invited' && (
+                                    <p className="text-xs text-muted-foreground">
+                                        Has not accepted the invitation yet.
+                                    </p>
+                                )}
                                 {poc?.deactivatedReason && (
                                     <p className="text-xs text-destructive/90 bg-destructive/5 p-2 rounded border border-destructive/20 mt-2">
                                         {poc.deactivatedReason}
@@ -526,53 +563,61 @@ function InstitutionDetailContent() {
                                 <div>
                                     <h4 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                                         <KeyRound className="h-4 w-4 text-primary" />
-                                        Direct Single-Use Access Link (Deliverability Fallback)
+                                        Access link
                                     </h4>
                                     <p className="text-xs text-muted-foreground mt-0.5">
-                                        Generate copyable links if university mail servers delay or filter Supabase emails.
-                                        Regenerating immediately invalidates previous tokens.
+                                        {!poc
+                                            ? 'Hand over to a new contact to give someone access.'
+                                            : poc.status === 'invited'
+                                              ? 'Create a new invitation link and send it to the contact yourself. It replaces the earlier one.'
+                                              : 'If the contact is locked out, create a password reset link and send it to them yourself. Check it is really them first.'}
                                     </p>
                                 </div>
 
                                 <div className="flex flex-wrap gap-2 pt-1">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => handleGenerateLink('recovery')}
-                                        disabled={generatingLink}
-                                        className="gap-1.5"
-                                    >
-                                        <KeyRound className="h-3.5 w-3.5" />
-                                        {generatingLink ? 'Generating…' : 'Generate Reset Link'}
-                                    </Button>
-
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => handleGenerateLink('invite')}
-                                        disabled={generatingLink}
-                                        className="gap-1.5"
-                                    >
-                                        <UserPlus className="h-3.5 w-3.5" />
-                                        {generatingLink ? 'Generating…' : 'Generate Invite Link'}
-                                    </Button>
+                                    {poc && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                handleGenerateLink(
+                                                    poc.status === 'invited' ? 'invite' : 'recovery',
+                                                )
+                                            }
+                                            disabled={generatingLink}
+                                        >
+                                            {poc.status === 'invited' ? (
+                                                <UserPlus className="h-3.5 w-3.5" />
+                                            ) : (
+                                                <KeyRound className="h-3.5 w-3.5" />
+                                            )}
+                                            {generatingLink
+                                                ? 'Creating…'
+                                                : poc.status === 'invited'
+                                                  ? 'Create invitation link'
+                                                  : 'Create password reset link'}
+                                        </Button>
+                                    )}
                                 </div>
 
                                 {/* Generated Link Display Box */}
                                 {generatedLink && (
                                     <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2 mt-3 animate-in fade-in">
                                         <div className="flex items-center justify-between text-xs">
-                                            <span className="font-semibold text-primary capitalize">
-                                                {generatedLink.type} Link Generated (Single-Use · Valid {generatedLink.expiresInHours}h)
-                                            </span>
-                                            <span className="text-[11px] text-muted-foreground">
-                                                Previous links invalidated
+                                            <span className="font-semibold text-primary">
+                                                {generatedLink.type === 'invite'
+                                                    ? 'Invitation link'
+                                                    : generatedLink.type === 'recovery'
+                                                      ? 'Password reset link'
+                                                      : 'Access link for the new contact'}
+                                                {' · '}works once, for {generatedLink.expiresInHours} hours
                                             </span>
                                         </div>
 
                                         <div className="flex items-center gap-2">
                                             <Input
                                                 readOnly
+                                                aria-label="Access link"
                                                 value={generatedLink.url}
                                                 className="font-mono text-xs bg-background h-8"
                                             />
@@ -590,7 +635,7 @@ function InstitutionDetailContent() {
                                                 ) : (
                                                     <>
                                                         <Copy className="h-3.5 w-3.5" />
-                                                        Copy Link
+                                                        Copy link
                                                     </>
                                                 )}
                                             </Button>
@@ -603,7 +648,7 @@ function InstitutionDetailContent() {
 
                     {/* Team & continuity (Issue #307): who else could act if the POC cannot */}
                     {institution.continuity && (
-                        <Card className="overflow-hidden">
+                        <Card className="gap-0 overflow-hidden py-0">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
                                 <div className="flex items-center gap-2">
                                     <Users className="h-4 w-4 text-muted-foreground" />
@@ -617,7 +662,7 @@ function InstitutionDetailContent() {
                             </div>
                             {(institution.members ?? []).length === 0 ? (
                                 <p className="px-6 py-4 text-sm text-muted-foreground">
-                                    No active members or pending invitations. Use POC handover to provision one.
+                                    No active members or pending invitations. Hand over to a new contact to add one.
                                 </p>
                             ) : (
                                 <ul className="divide-y divide-border">
@@ -651,82 +696,29 @@ function InstitutionDetailContent() {
                         </Card>
                     )}
 
-                    {/* Admin Audit Trail Card */}
-                    <Card className="overflow-hidden">
+                    <Card className="gap-0 overflow-hidden py-0">
                         <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-4">
                             <div className="flex items-center gap-2">
                                 <History className="h-4 w-4 text-muted-foreground" />
-                                <h3 className="text-base font-semibold text-foreground">
-                                    Administrative & POC Turnover Audit Trail
-                                </h3>
+                                <h3 className="text-base font-semibold text-foreground">Activity</h3>
                             </div>
-                            <span className="text-xs text-muted-foreground">
-                                {auditLogs.length} recorded events
-                            </span>
+                            {auditLogs.length === AUDIT_LIMIT && (
+                                <span className="text-xs text-muted-foreground">
+                                    Latest {AUDIT_LIMIT}
+                                </span>
+                            )}
                         </div>
-
                         {auditLogs.length === 0 ? (
-                            <div className="px-6 py-8 text-center">
-                                <p className="text-sm text-muted-foreground">
-                                    No administrative handover or direct link events logged for this institution yet.
-                                </p>
-                            </div>
+                            <p className="px-6 py-8 text-center text-sm text-muted-foreground">
+                                Nothing has been recorded for this institution yet.
+                            </p>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="border-b border-border bg-secondary/40">
-                                        <tr className="text-xs uppercase tracking-wide text-muted-foreground">
-                                            <th className="px-6 py-3 font-semibold">Action</th>
-                                            <th className="px-6 py-3 font-semibold">Requester</th>
-                                            <th className="px-6 py-3 font-semibold">POC Transition</th>
-                                            <th className="px-6 py-3 font-semibold">Details</th>
-                                            <th className="px-6 py-3 font-semibold">Timestamp</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border">
-                                        {auditLogs.map((log) => (
-                                            <tr key={log.id} className="text-xs">
-                                                <td className="px-6 py-3 font-medium capitalize text-foreground">
-                                                    <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 font-mono text-[11px]">
-                                                        {log.action.replace(/_/g, ' ')}
-                                                    </span>
-                                                </td>
-                                                <td className="px-6 py-3 text-muted-foreground">
-                                                    {log.requesterEmail || '—'}
-                                                </td>
-                                                <td className="px-6 py-3 text-foreground">
-                                                    {log.previousPocEmail && log.newPocEmail ? (
-                                                        <span className="flex items-center gap-1 font-mono text-[11px]">
-                                                            <span className="line-through text-muted-foreground">
-                                                                {log.previousPocEmail}
-                                                            </span>
-                                                            {' → '}
-                                                            <span className="font-semibold text-primary">
-                                                                {log.newPocEmail}
-                                                            </span>
-                                                        </span>
-                                                    ) : (
-                                                        log.newPocEmail || '—'
-                                                    )}
-                                                </td>
-                                                <td className="px-6 py-3 text-muted-foreground">
-                                                    {(log.details?.verificationMethod as string) ||
-                                                        (log.details?.reason as string) ||
-                                                        'Direct link generated'}
-                                                </td>
-                                                <td className="px-6 py-3 text-muted-foreground whitespace-nowrap">
-                                                    {formatDate(log.createdAt)}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                            <AuditEntryList entries={auditLogs} />
                         )}
                     </Card>
 
                     {/* Credentials List Card */}
-                    <Card className="overflow-hidden">
+                    <Card className="gap-0 overflow-hidden py-0">
                         <div className="flex items-center justify-between gap-3 border-b border-border px-6 py-4">
                             <h3 className="text-base font-semibold text-foreground">
                                 Credentials issued
@@ -734,6 +726,8 @@ function InstitutionDetailContent() {
                             <span className="text-sm text-muted-foreground">
                                 {institution.credentialCount} total ·{' '}
                                 {institution.activeCredentialCount} active
+                                {institution.credentialCount > CREDENTIAL_LIMIT &&
+                                    ` · latest ${CREDENTIAL_LIMIT} shown`}
                             </span>
                         </div>
 
@@ -752,6 +746,9 @@ function InstitutionDetailContent() {
                                             <th className="px-6 py-3 font-semibold">Degree</th>
                                             <th className="px-6 py-3 font-semibold">Issued</th>
                                             <th className="px-6 py-3 font-semibold">Status</th>
+                                            <th className="px-6 py-3">
+                                                <span className="sr-only">Actions</span>
+                                            </th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border">
@@ -777,6 +774,19 @@ function InstitutionDetailContent() {
                                                         </span>
                                                     )}
                                                 </td>
+                                                <td className="px-6 py-2 text-right">
+                                                    {!credential.revoked && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="text-destructive"
+                                                            aria-label={`Revoke token ${credential.tokenId}`}
+                                                            onClick={() => setRevoking(credential)}
+                                                        >
+                                                            Revoke
+                                                        </Button>
+                                                    )}
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -784,6 +794,34 @@ function InstitutionDetailContent() {
                             </div>
                         )}
                     </Card>
+                    {editing && (
+                        <EditInstitutionDialog
+                            institution={institution}
+                            onClose={() => setEditing(false)}
+                            onSaved={() => load(true)}
+                        />
+                    )}
+                    <OwnerActionDialog
+                        open={revoking !== null}
+                        onOpenChange={(open) => !open && setRevoking(null)}
+                        title={`Revoke token ${revoking?.tokenId ?? ''}?`}
+                        description={`${revoking?.degree ?? 'This credential'}, issued by ${institution.name} on ${formatDate(revoking?.issuedAt ?? null)}. Prefer asking the institution to revoke it; use this when they cannot or will not.`}
+                        consequences={[
+                            'This is permanent. Nobody can undo it.',
+                            'Anyone checking the credential will see that the platform revoked it.',
+                        ]}
+                        confirmLabel="Revoke permanently"
+                        destructive
+                        sign={(signer) => platformRevokeCredential(signer, revoking!.tokenId)}
+                        record={async (transactionHash, reason) => {
+                            await adminFetch(`/api/admin/credentials/${revoking!.id}/revoke`, {
+                                method: 'POST',
+                                body: JSON.stringify({ transactionHash, reason }),
+                            });
+                        }}
+                        successMessage="Credential revoked"
+                        onDone={() => load(true)}
+                    />
                 </div>
             )}
         </ConsolePage>

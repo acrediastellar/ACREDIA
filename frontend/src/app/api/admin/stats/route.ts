@@ -39,37 +39,16 @@ export async function GET(request: NextRequest) {
             structuredLog('ERROR', 'Error fetching institutions', requestId, { error: institutionsError });
         }
 
-        // Fetch authorized institutions (those with wallet_address or verified status)
-        // An institution is considered authorized if:
-        // 1. They have a wallet_address set, OR
-        // 2. They have issued at least one credential
-
-        // First, get institutions with wallet addresses
-        const { data: institutionsWithWallet, error: walletError } = await supabase
+        // Authorized means approved on-chain, which is what 'verified' records. A
+        // linked wallet alone cannot issue.
+        const { count: authorizedInstitutions, error: authorizedError } = await supabase
             .from('institutions')
-            .select('id')
-            .not('wallet_address', 'is', null);
+            .select('*', { count: 'exact', head: true })
+            .eq('status', 'verified');
 
-        if (walletError) {
-            structuredLog('ERROR', 'Error fetching institutions with wallet', requestId, { error: walletError });
+        if (authorizedError) {
+            structuredLog('ERROR', 'Error fetching authorized institutions', requestId, { error: authorizedError });
         }
-
-        // Second, get institutions that have issued credentials
-        const { data: institutionsWithCredentials, error: credsError } = await supabase
-            .from('credentials')
-            .select('institution_id');
-
-        if (credsError) {
-            structuredLog('ERROR', 'Error fetching institutions with credentials', requestId, { error: credsError });
-        }
-
-        // Combine and deduplicate
-        const authorizedInstitutionIds = new Set([
-            ...(institutionsWithWallet?.map((i) => i.id) || []),
-            ...(institutionsWithCredentials?.map((c) => c.institution_id) || []),
-        ]);
-
-        const authorizedInstitutions = authorizedInstitutionIds.size;
 
         // Fetch total credentials
         const { count: totalCredentials, error: credentialsError } = await supabase

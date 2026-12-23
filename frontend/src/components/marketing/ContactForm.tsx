@@ -49,16 +49,20 @@ export function ContactForm() {
         startedAt.current = Date.now();
     }, []);
 
+    // One field at a time. Validating them all on the first blur put an error
+    // under fields not reached yet; it vanished on the way to the button, which
+    // then moved, and the click missed it.
+    const check = (key: keyof Fields, values: Fields) =>
+        setErrors((prev) => ({ ...prev, [key]: validate(values)[key] }));
+
     const update = (key: keyof Fields) => (value: string) => {
         setFields((prev) => ({ ...prev, [key]: value }));
-        if (touched[key]) {
-            setErrors(validate({ ...fields, [key]: value }));
-        }
+        if (touched[key]) check(key, { ...fields, [key]: value });
     };
 
     const blur = (key: keyof Fields) => () => {
         setTouched((prev) => ({ ...prev, [key]: true }));
-        setErrors(validate(fields));
+        check(key, fields);
     };
 
     const handleSubmit = async (event: React.FormEvent) => {

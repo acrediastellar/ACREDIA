@@ -34,7 +34,8 @@ export type AuthorizationVerificationFailureCode =
 export type AuthorizationVerificationResult =
     | {
           ok: true;
-          transactionHash: string;
+          /** Null when the contract's current state was the only proof. */
+          transactionHash: string | null;
           walletAddress: string;
           contractId: string;
       }
@@ -292,6 +293,11 @@ async function defaultIsAuthorizedIssuerOnChain(
     return scValToNative(resultScVal) === true;
 }
 
+/**
+ * Confirms that the contract authorizes a wallet now and, when a transaction is
+ * given, that it is the one that did so. Authorizing an already authorized
+ * wallet emits no event, so in that case there is no transaction to give.
+ */
 export async function verifyAdminAuthorizationTransaction(
     walletAddressInput: unknown,
     transactionHashInput: unknown,
@@ -303,7 +309,7 @@ export async function verifyAdminAuthorizationTransaction(
 
     const walletAddress = walletAddressInput.trim();
     const transactionHash = normalizeTransactionHash(transactionHashInput);
-    if (!transactionHash) {
+    if (!transactionHash && transactionHashInput != null) {
         return failure(
             'invalid-transaction-hash',
             'Transaction hash must be a 64-character hexadecimal Stellar transaction hash.',
@@ -326,37 +332,39 @@ export async function verifyAdminAuthorizationTransaction(
 
     const server = deps.server ?? defaultServer;
 
-    let transaction: unknown;
-    try {
-        transaction = await server.getTransaction(transactionHash);
-    } catch {
-        return failure(
-            'rpc-unavailable',
-            'Unable to fetch authorization transaction from Stellar RPC.',
-            503,
-        );
-    }
+    if (transactionHash) {
+        let transaction: unknown;
+        try {
+            transaction = await server.getTransaction(transactionHash);
+        } catch {
+            return failure(
+                'rpc-unavailable',
+                'Unable to fetch authorization transaction from Stellar RPC.',
+                503,
+            );
+        }
 
-    const status = getTransactionStatus(transaction);
-    if (status === 'NOT_FOUND') {
-        return failure(
-            'wrong-network',
-            'Transaction was not found on the configured Stellar network. Confirm it was submitted on the configured network and has finalized.',
-            409,
-        );
-    }
+        const status = getTransactionStatus(transaction);
+        if (status === 'NOT_FOUND') {
+            return failure(
+                'wrong-network',
+                'Transaction was not found on the configured Stellar network. Confirm it was submitted on the configured network and has finalized.',
+                409,
+            );
+        }
 
-    if (status === 'FAILED') {
-        return failure('failed', 'Authorization transaction failed on Stellar.', 422);
-    }
+        if (status === 'FAILED') {
+            return failure('failed', 'Authorization transaction failed on Stellar.', 422);
+        }
 
-    if (status !== 'SUCCESS') {
-        return failure('pending', 'Authorization transaction has not succeeded yet.', 409);
-    }
+        if (status !== 'SUCCESS') {
+            return failure('pending', 'Authorization transaction has not succeeded yet.', 409);
+        }
 
-    const eventMismatch = findAuthorizeIssuerEvent(transaction, walletAddress, contractId);
-    if (eventMismatch) {
-        return eventMismatch;
+        const eventMismatch = findAuthorizeIssuerEvent(transaction, walletAddress, contractId);
+        if (eventMismatch) {
+            return eventMismatch;
+        }
     }
 
     // eslint-disable-next-line no-useless-assignment

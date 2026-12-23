@@ -63,7 +63,14 @@ interface ContractInvocationResult<T = unknown> {
 async function waitForConfirmation(hash: string, maxAttempts = 20): Promise<unknown> {
     for (let i = 0; i < maxAttempts; i++) {
         await new Promise((res) => setTimeout(res, 1500));
-        const response = await sorobanServer.getTransaction(hash);
+        let response;
+        try {
+            response = await sorobanServer.getTransaction(hash);
+        } catch (error) {
+            // Already submitted: a dropped poll says nothing about the outcome.
+            debugWarn('Could not poll for confirmation; trying again.', error);
+            continue;
+        }
 
         if (response.status === 'SUCCESS') {
             return response;
@@ -81,8 +88,58 @@ async function waitForConfirmation(hash: string, maxAttempts = 20): Promise<unkn
         debugLog(`Waiting for transaction confirmation (attempt ${i + 1}).`);
     }
 
-    throw new Error(`Transaction ${hash} not confirmed after ${maxAttempts} attempts`);
+    throw new Error(
+        `Transaction ${hash} was submitted but not confirmed after ${maxAttempts} attempts. ` +
+            'It may still go through, so check it before trying again.',
+    );
 }
+
+const SUBMIT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
+
+/**
+ * Submits a signed transaction and returns its hash.
+ *
+ * A failed request does not mean the network did not get the transaction, and
+ * a caller told "failed" would sign a second one and, say, issue a credential
+ * twice. The same signed transaction can only ever apply once, so it is sent
+ * again, and an error after a lost reply is checked against the ledger first.
+ */
+async function submitSignedTransaction(signedXdr: string): Promise<string> {
+    const signedTx = TransactionBuilder.fromXDR(signedXdr, activeNetwork.networkPassphrase);
+    const localHash = Buffer.from(signedTx.hash()).toString('hex');
+    let replyLost = false;
+
+    for (let attempt = 0; ; attempt++) {
+        try {
+            const response = await sorobanServer.sendTransaction(signedTx as never);
+            if (response.status === 'ERROR') {
+                if (replyLost) {
+                    const known = await sorobanServer.getTransaction(localHash);
+                    if (known.status !== 'NOT_FOUND') return localHash;
+                }
+                throw new SubmissionRejectedError(
+                    `Submission failed: ${response.errorResult?.toXDR('base64') || 'Unknown error'}`,
+                );
+            }
+            if (response.status !== 'TRY_AGAIN_LATER') return response.hash;
+        } catch (error) {
+            if (error instanceof SubmissionRejectedError) throw error;
+            debugWarn('Could not submit the transaction; trying again.', error);
+            replyLost = true;
+        }
+
+        if (attempt >= SUBMIT_RETRY_DELAYS_MS.length) {
+            if (!replyLost) {
+                throw new Error('The Stellar network is busy and did not accept this. Try again shortly.');
+            }
+            // It may have arrived. Confirmation polling settles it.
+            return localHash;
+        }
+        await new Promise((resolve) => setTimeout(resolve, SUBMIT_RETRY_DELAYS_MS[attempt]));
+    }
+}
+
+class SubmissionRejectedError extends Error {}
 
 /** `ContractError::ContractPaused` (code 10) as Soroban reports it in a simulation error. */
 const CONTRACT_PAUSED_ERROR = /Error\(Contract, #?10\)/;
@@ -196,25 +253,18 @@ export async function invokeContractMethod(
         throw new Error(WALLET_MESSAGES.signingFailed(msg), { cause: signError });
     }
 
-    const signedTx = TransactionBuilder.fromXDR(finalXdr, activeNetwork.networkPassphrase);
     onProgress?.('submitting');
     debugLog('Submitting signed transaction to Stellar.');
-    const sendResponse = await sorobanServer.sendTransaction(signedTx as never);
-
-    if (sendResponse.status === 'ERROR') {
-        throw new Error(
-            `Submission failed: ${sendResponse.errorResult?.toXDR('base64') || 'Unknown error'}`,
-        );
-    }
+    const transactionHash = await submitSignedTransaction(finalXdr);
 
     // Wait for on-chain confirmation
-    onProgress?.('confirming', sendResponse.hash);
-    debugLog(`⏳ Waiting for confirmation (hash: ${sendResponse.hash})...`);
-    const confirmation = await waitForConfirmation(sendResponse.hash);
+    onProgress?.('confirming', transactionHash);
+    debugLog(`⏳ Waiting for confirmation (hash: ${transactionHash})...`);
+    const confirmation = await waitForConfirmation(transactionHash);
     debugLog(`✅ ${method} confirmed on-chain.`);
 
     return {
-        transactionHash: sendResponse.hash,
+        transactionHash,
         returnValue: decodeTransactionReturnValue(confirmation),
     };
 }
@@ -382,6 +432,64 @@ export async function authorizeIssuer(
         const contractId = getContractAddress('CREDENTIAL_NFT');
         const args = [new Address(issuerAddress).toScVal()];
         const result = await invokeContractMethod(contractId, 'authorize_issuer', args, admin, onProgress);
+        return result.transactionHash;
+    });
+}
+
+/** Withdraws an issuer's right to issue. Credentials already issued stay valid. */
+export async function revokeIssuer(
+    admin: StellarSigner,
+    issuerAddress: string,
+    onProgress?: ContractProgressCallback,
+): Promise<string> {
+    return executeLedgerOperation('revoke_issuer', [issuerAddress], admin, async () => {
+        const result = await invokeContractMethod(
+            getContractAddress('CREDENTIAL_NFT'),
+            'revoke_issuer',
+            [new Address(issuerAddress).toScVal()],
+            admin,
+            onProgress,
+        );
+        return result.transactionHash;
+    });
+}
+
+/** Stops, or resumes, all issuing and revoking on the contract. */
+export async function setContractPaused(
+    admin: StellarSigner,
+    paused: boolean,
+    onProgress?: ContractProgressCallback,
+): Promise<string> {
+    return executeLedgerOperation('set_paused', [paused], admin, async () => {
+        const result = await invokeContractMethod(
+            getContractAddress('CREDENTIAL_NFT'),
+            paused ? 'pause' : 'unpause',
+            [],
+            admin,
+            onProgress,
+        );
+        return result.transactionHash;
+    });
+}
+
+/**
+ * Revokes any credential as the platform, not its issuer. Permanent, and
+ * recorded on-chain as a platform revocation (docs/decisions/0004).
+ */
+export async function platformRevokeCredential(
+    admin: StellarSigner,
+    tokenId: string,
+    onProgress?: ContractProgressCallback,
+): Promise<string> {
+    const validatedTokenId = normalizeTokenId(tokenId);
+    return executeLedgerOperation('admin_revoke_credential', [validatedTokenId], admin, async () => {
+        const result = await invokeContractMethod(
+            getContractAddress('CREDENTIAL_NFT'),
+            'admin_revoke_credential',
+            [nativeToScVal(BigInt(validatedTokenId), { type: 'u64' })],
+            admin,
+            onProgress,
+        );
         return result.transactionHash;
     });
 }

@@ -70,6 +70,9 @@ Consequences of choosing B:
   "System statistics and contract status" subtitle stated the same fact three
   times in one viewport.
 
+> **Changed 2026-12-23:** the overview no longer needs a wallet. See
+> [0009](0009-owner-actions-in-the-admin-console.md).
+
 ## Alternatives considered
 
 **Unlock statistics without a wallet.** `/api/admin/stats` is authenticated by

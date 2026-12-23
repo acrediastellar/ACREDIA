@@ -8,6 +8,7 @@ const {
     mockSingle,
     mockUpdate,
     mockEqAfterUpdate,
+    mockAuditInsert,
 } = vi.hoisted(() => ({
     mockGetServiceRoleClient: vi.fn(),
     mockRequireAdminRequest: vi.fn(),
@@ -15,6 +16,7 @@ const {
     mockSingle: vi.fn(),
     mockUpdate: vi.fn(),
     mockEqAfterUpdate: vi.fn(),
+    mockAuditInsert: vi.fn(),
 }));
 
 vi.mock('../src/lib/serverAuth', () => ({
@@ -41,6 +43,7 @@ describe('admin update authorization route', () => {
         vi.clearAllMocks();
         mockRequireAdminRequest.mockResolvedValue({ ok: true, userId: 'admin-1' });
         mockEqAfterUpdate.mockResolvedValue({ error: null });
+        mockAuditInsert.mockResolvedValue({ error: null });
         mockUpdate.mockReturnValue({ eq: mockEqAfterUpdate });
         mockSingle.mockResolvedValue({
             data: { id: 'institution-1', wallet_address: 'GWALLET' },
@@ -62,6 +65,8 @@ describe('admin update authorization route', () => {
                     });
                     return builder;
                 }
+
+                if (table === 'admin_audit_logs') return { insert: mockAuditInsert };
 
                 if (table === 'jobs') {
                     return { insert: vi.fn(async () => ({ error: null })) };
@@ -103,6 +108,13 @@ describe('admin update authorization route', () => {
             authorization_tx_hash: 'a'.repeat(64),
         });
         expect(mockEqAfterUpdate).toHaveBeenCalledWith('id', 'institution-1');
+        expect(mockAuditInsert).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: 'authorize_institution',
+                actor_admin_id: 'admin-1',
+                target_institution_id: 'institution-1',
+            }),
+        );
     });
 
     it('returns verifier failure states without updating the database', async () => {
@@ -130,15 +142,18 @@ describe('admin update authorization route', () => {
         expect(mockUpdate).not.toHaveBeenCalled();
     });
 
-    it('requires a transaction hash before verification can run', async () => {
-        const response = await POST(request({ walletAddress: 'GVERIFIEDWALLET' }));
-        const payload = await response.json();
-
-        expect(response.status).toBe(400);
-        expect(payload).toEqual({
-            success: false,
-            error: 'Authorization transaction hash is required',
+    it('brings the record up to date for a wallet the contract already authorizes', async () => {
+        mockVerifyAdminAuthorizationTransaction.mockResolvedValue({
+            ok: true,
+            walletAddress: 'GVERIFIEDWALLET',
+            transactionHash: null,
+            contractId: 'CCONTRACT',
         });
-        expect(mockVerifyAdminAuthorizationTransaction).not.toHaveBeenCalled();
+
+        const response = await POST(request({ walletAddress: 'GVERIFIEDWALLET' }));
+
+        expect(response.status).toBe(200);
+        // No transaction happened, so none is recorded over an earlier one.
+        expect(mockUpdate).toHaveBeenCalledWith({ verified: true, status: 'verified' });
     });
 });

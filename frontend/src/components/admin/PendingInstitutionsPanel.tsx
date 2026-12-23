@@ -13,9 +13,7 @@ import { captureException } from '@/lib/debug';
  * (ACREDIA-STELLAR#225).
  *
  * The count comes from the institution `status` column via the existing admin
- * institutions route — deliberately *not* from the overview's
- * `authorizedInstitutions` stat, which counts "has a wallet or has issued"
- * rather than "approved by an admin" and would make this claim untrue.
+ * institutions route.
  */
 export function PendingInstitutionsPanel({ refreshToken }: { refreshToken?: number }) {
     const [pending, setPending] = useState<number | null>(null);
@@ -66,7 +64,7 @@ export function PendingInstitutionsPanel({ refreshToken }: { refreshToken?: numb
 
     if (pending === 0) {
         return (
-            <Card className="flex items-center gap-3 p-5">
+            <Card className="flex-row items-center gap-3 p-5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-success/12 text-success">
                     <CheckCircle2 className="h-5 w-5" />
                 </span>

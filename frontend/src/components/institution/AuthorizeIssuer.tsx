@@ -1,275 +1,185 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Shield } from 'lucide-react';
-import { toast } from 'sonner';
+import { useSearchParams } from 'next/navigation';
+import { CheckCircle2, ExternalLink, ShieldAlert } from 'lucide-react';
+import { ownerActionError } from '@/components/admin/OwnerActionDialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { authorizeIssuer, getContractOwner, isAuthorizedIssuer } from '@/lib/contracts';
-import { debugLog, debugWarn, captureException } from '@/lib/debug';
-import { api } from '@/lib/client/apiClient';
 import { useStellarAccount } from '@/contexts/StellarContext';
-import {
-    WalletNetworkMismatchError,
-    WalletUserRejectedError,
-    WALLET_MESSAGES,
-} from '@/lib/wallet/types';
-import { activeNetwork } from '@/lib/stellar';
+import { api } from '@/lib/client/apiClient';
+import { authorizeIssuer, isAuthorizedIssuer, isValidStellarAddress } from '@/lib/contracts';
+import { captureException } from '@/lib/debug';
+import { getExplorerTxUrl } from '@/lib/stellar';
+import { WalletUserRejectedError } from '@/lib/wallet/types';
 
+type Outcome =
+    | { kind: 'authorized'; address: string; hash?: string; note?: string }
+    | { kind: 'not-authorized'; address: string }
+    | { kind: 'error'; message: string };
+
+/** Grants a wallet issuing rights. Rendered only for the contract owner's wallet. */
 export function AuthorizeIssuer() {
     const { address, signer } = useStellarAccount();
-    const [walletToAuthorize, setWalletToAuthorize] = useState('');
-    const [isAuthorizing, setIsAuthorizing] = useState(false);
-    const [isChecking, setIsChecking] = useState(false);
-    const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
-    const [contractOwner, setContractOwner] = useState('');
+    const requested = useSearchParams().get('wallet') ?? '';
+    const [wallet, setWallet] = useState(requested);
+    const [busy, setBusy] = useState<'checking' | 'authorizing' | null>(null);
+    const [outcome, setOutcome] = useState<Outcome | null>(null);
 
     useEffect(() => {
-        const loadOwner = async () => {
-            if (!address) return;
+        setWallet(requested);
+        setOutcome(null);
+    }, [requested]);
 
-            try {
-                const owner = await getContractOwner(address);
-                setContractOwner(owner);
-            } catch (error) {
-                captureException(error, { context: 'loadOwner' });
-            }
-        };
+    const target = wallet.trim();
 
-        if (address) {
-            loadOwner();
-        }
-    }, [address]);
+    const targetIsValid = () => {
+        if (isValidStellarAddress(target)) return true;
+        setOutcome({
+            kind: 'error',
+            message: 'This is not a Stellar wallet address. It starts with G and has 56 characters.',
+        });
+        return false;
+    };
 
-    const checkAuthorization = async (addressToCheck = walletToAuthorize) => {
-        if (!addressToCheck) {
-            toast.error('Please enter a wallet address');
-            return;
-        }
-
-        setIsChecking(true);
+    const check = async () => {
+        if (!targetIsValid()) return;
+        setBusy('checking');
+        setOutcome(null);
         try {
-            const isInMapping = await isAuthorizedIssuer(addressToCheck, address || '');
-            const isOwner = addressToCheck.toLowerCase() === contractOwner?.toLowerCase();
-            const isAuthorizedResult = isInMapping || isOwner;
-
-            setIsAuthorized(isAuthorizedResult);
-
-            if (!isAuthorizedResult) {
-                toast.warning('Wallet is not authorized');
-                return;
-            }
-
-            if (isOwner) {
-                toast.success('Authorized as Contract Owner');
-            } else {
-                toast.success('Wallet is authorized');
-            }
+            const authorized = await isAuthorizedIssuer(target, address ?? '');
+            setOutcome({ kind: authorized ? 'authorized' : 'not-authorized', address: target });
         } catch (error) {
             captureException(error, { context: 'checkAuthorization' });
-            toast.error('Failed to check authorization');
+            setOutcome({ kind: 'error', message: ownerActionError(error) });
         } finally {
-            setIsChecking(false);
+            setBusy(null);
         }
     };
 
-    const handleAuthorizeWallet = async () => {
-        if (!address) {
-            toast.error('Please connect your wallet first');
-            return;
-        }
-
-        if (!walletToAuthorize) {
-            toast.error('Please enter a wallet address to authorize');
-            return;
-        }
-
-        if (address.toLowerCase() !== contractOwner?.toLowerCase()) {
-            toast.error('Only the contract owner can authorize wallets');
-            return;
-        }
-
-        setIsAuthorizing(true);
+    const authorize = async () => {
+        if (!signer || !targetIsValid()) return;
+        setBusy('authorizing');
+        setOutcome(null);
         try {
-            toast.loading('Preparing transaction...', { id: 'authorize' });
-
-            if (!contractOwner) {
-                toast.error('Contract owner not established', { id: 'authorize' });
-                return;
-            }
-
-            if (!signer) {
-                toast.error('Connect your wallet to authorize', { id: 'authorize' });
-                return;
-            }
-
-            const hash = await authorizeIssuer(signer, walletToAuthorize);
-            toast.success('Wallet authorized successfully!', { id: 'authorize' });
-            toast.success(`Transaction: ${hash.slice(0, 10)}...`);
-
+            // An authorized wallet needs no transaction, only its record brought
+            // up to date.
+            const already = await isAuthorizedIssuer(target, address ?? '');
+            const hash = already ? undefined : await authorizeIssuer(signer, target);
+            let note = already ? 'It already had issuing rights, so nothing was signed.' : undefined;
             try {
                 await api.post('/api/admin/update-authorization', {
-                    walletAddress: walletToAuthorize,
+                    walletAddress: target,
                     transactionHash: hash,
                 });
-                debugLog('Issuer authorization synced to the database.');
             } catch (error) {
-                debugWarn('Failed to sync issuer authorization to the database.', error);
-                toast.warning(
-                    `Wallet authorized on-chain, but database sync failed: ${
-                        error instanceof Error ? (error instanceof Error ? error.message : String(error)) : 'Unknown error'
-                    }`,
-                );
+                captureException(error, { context: 'syncAuthorization' });
+                note = `The institution's record was not updated: ${ownerActionError(error)} Choose Authorize again to update it; no new transaction is needed.`;
             }
-
-            await checkAuthorization(walletToAuthorize);
-        } catch (error: unknown) {
-            captureException(error, { context: 'handleAuthorizeWallet' });
-            let msg: string;
-            if (error instanceof WalletUserRejectedError) {
-                msg = WALLET_MESSAGES.canceled;
-            } else if (error instanceof WalletNetworkMismatchError) {
-                msg = WALLET_MESSAGES.networkMismatch(error.expected || activeNetwork.networkName);
-            } else {
-                msg = (error instanceof Error ? error.message : String(error)) || 'Failed to authorize wallet';
+            setOutcome({ kind: 'authorized', address: target, hash, note });
+        } catch (error) {
+            if (!(error instanceof WalletUserRejectedError)) {
+                captureException(error, { context: 'handleAuthorizeWallet' });
             }
-            toast.error(msg, { id: 'authorize' });
+            setOutcome({ kind: 'error', message: ownerActionError(error) });
         } finally {
-            setIsAuthorizing(false);
+            setBusy(null);
         }
-    };
-
-    const checkMyWallet = () => {
-        if (!address) {
-            return;
-        }
-
-        setWalletToAuthorize(address);
-        checkAuthorization(address);
     };
 
     return (
-        <Card className="p-6">
-            <div className="mb-4 flex items-center space-x-3">
-                <Shield className="h-6 w-6 text-primary" />
-                <h2 className="text-2xl font-bold text-foreground">Authorize Issuer</h2>
-            </div>
+        <Card className="max-w-2xl gap-0 p-6">
+            <form
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    authorize();
+                }}
+            >
+                <Label htmlFor="walletAddress">Wallet address to authorize</Label>
+                <Input
+                    id="walletAddress"
+                    placeholder="G…"
+                    value={wallet}
+                    onChange={(event) => {
+                        setWallet(event.target.value);
+                        setOutcome(null);
+                    }}
+                    spellCheck={false}
+                    autoComplete="off"
+                    className="mt-2 font-mono text-sm"
+                    aria-describedby="walletAddress-hint"
+                />
+                <p id="walletAddress-hint" className="mt-2 text-sm text-muted-foreground">
+                    Check it against what the institution sent you. Once authorized, this wallet can
+                    issue credentials immediately.
+                </p>
 
-            <p className="mb-6 text-muted-foreground">
-                Only authorized wallets can issue credentials. Use the contract owner wallet to
-                authorize other wallets.
-            </p>
-
-            {contractOwner && (
-                <div className="mb-4 rounded-lg border border-info/25 bg-info/8 p-4">
-                    <p className="mb-1 text-sm font-medium text-foreground">Contract Owner Address</p>
-                    <p className="break-all text-xs font-mono text-muted-foreground">{contractOwner}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                        Only this wallet can authorize other institutions
-                    </p>
-                </div>
-            )}
-
-            <div className="mb-6 rounded-lg border border-primary/20 bg-primary/5 p-4">
-                <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                        <p className="mb-1 text-sm font-medium text-foreground">
-                            Your Connected Wallet
-                        </p>
-                        <p className="break-all text-xs font-mono text-muted-foreground">
-                            {address || 'Not connected'}
-                        </p>
-                        {address &&
-                            contractOwner &&
-                            address.toLowerCase() === contractOwner.toLowerCase() && (
-                                <p className="mt-2 text-xs font-medium text-success">
-                                    You are the contract owner and can authorize other wallets.
-                                </p>
-                            )}
-                    </div>
+                <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                    <Button type="submit" disabled={busy !== null || !target || !signer}>
+                        {busy === 'authorizing' ? 'Authorizing…' : 'Authorize wallet'}
+                    </Button>
                     <Button
-                        onClick={checkMyWallet}
+                        type="button"
                         variant="outline"
-                        size="sm"
-                        disabled={!address || isChecking}
-                        className="ml-2"
+                        onClick={check}
+                        disabled={busy !== null || !target}
                     >
-                        {isChecking ? 'Checking...' : 'Check Status'}
+                        {busy === 'checking' ? 'Checking…' : 'Check status'}
                     </Button>
                 </div>
+            </form>
 
-                {isAuthorized !== null && (
-                    <div className="mt-3 flex items-center space-x-2">
-                        {isAuthorized ? (
-                            <>
-                                <CheckCircle2 className="h-5 w-5 text-success" />
-                                <span className="text-sm font-medium text-success">
-                                    Authorized to issue credentials
-                                </span>
-                            </>
-                        ) : (
-                            <>
-                                <Shield className="h-5 w-5 text-warning" />
-                                <span className="text-sm font-medium text-warning">
-                                    Not authorized - approval required
-                                </span>
-                            </>
-                        )}
+            <div aria-live="polite">
+                {outcome?.kind === 'authorized' && (
+                    <div className="mt-5 flex items-start gap-3 rounded-lg border border-success/25 bg-success/8 p-4">
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />
+                        <div className="min-w-0 text-sm">
+                            <p className="font-semibold text-foreground">
+                                Authorized to issue credentials
+                            </p>
+                            <p className="mt-1 font-mono text-xs break-all text-muted-foreground">
+                                {outcome.address}
+                            </p>
+                            {outcome.note && (
+                                <p className="mt-2 text-muted-foreground">{outcome.note}</p>
+                            )}
+                            {outcome.hash && (
+                                <a
+                                    href={getExplorerTxUrl(outcome.hash)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="mt-2 inline-flex items-center gap-1 text-primary hover:underline"
+                                >
+                                    View transaction
+                                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                </a>
+                            )}
+                        </div>
                     </div>
                 )}
-            </div>
-
-            <div className="space-y-4">
-                <div>
-                    <Label htmlFor="walletAddress">Wallet Address to Authorize</Label>
-                    <Input
-                        id="walletAddress"
-                        placeholder="G..."
-                        value={walletToAuthorize}
-                        onChange={(event) => setWalletToAuthorize(event.target.value)}
-                    />
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        Enter the Stellar public key (`G...`) that should be authorized to issue
-                        credentials
+                {outcome?.kind === 'not-authorized' && (
+                    <div className="mt-5 flex items-start gap-3 rounded-lg border border-warning/25 bg-warning/8 p-4">
+                        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+                        <div className="min-w-0 text-sm">
+                            <p className="font-semibold text-foreground">
+                                Not authorized to issue credentials
+                            </p>
+                            <p className="mt-1 font-mono text-xs break-all text-muted-foreground">
+                                {outcome.address}
+                            </p>
+                        </div>
+                    </div>
+                )}
+                {outcome?.kind === 'error' && (
+                    <p
+                        role="alert"
+                        className="mt-5 rounded-lg border border-destructive/25 bg-destructive/8 p-4 text-sm break-words text-destructive"
+                    >
+                        {outcome.message}
                     </p>
-                </div>
-
-                <div className="flex space-x-3">
-                    <Button
-                        onClick={handleAuthorizeWallet}
-                        disabled={
-                            isAuthorizing ||
-                            !walletToAuthorize ||
-                            !address ||
-                            address.toLowerCase() !== contractOwner?.toLowerCase()
-                        }
-                        className="flex-1"
-                    >
-                        {isAuthorizing ? 'Authorizing...' : 'Authorize Wallet'}
-                    </Button>
-
-                    <Button
-                        onClick={() => checkAuthorization(walletToAuthorize)}
-                        disabled={isChecking || !walletToAuthorize}
-                        variant="outline"
-                    >
-                        {isChecking ? 'Checking...' : 'Check Status'}
-                    </Button>
-                </div>
-            </div>
-
-            <div className="mt-6 rounded-lg border border-border bg-secondary/40 p-4">
-                <h3 className="mb-2 text-sm font-semibold text-foreground">Important:</h3>
-                <ul className="list-inside list-disc space-y-1 text-xs text-muted-foreground">
-                    <li>
-                        You must be the <strong>contract owner</strong> to authorize other wallets
-                    </li>
-                    <li>Contract owner: the wallet that deployed the CredentialNFT contract</li>
-                    <li>After authorization, the wallet can issue credentials immediately</li>
-                    <li>You can authorize multiple institution wallets</li>
-                </ul>
+                )}
             </div>
         </Card>
     );

@@ -57,7 +57,7 @@ authorization. It does not.
 | Plan says | System reality | Result |
 |---|---|---|
 | `revoke_issuer(G…FRAUD)`, two holders sign (§7.4 step 2) | Works, including while paused — `test_revoke_issuer_works_while_paused`. | ✅ |
-| Execute via CLI (§6.4) | The admin console has **no** revoke-issuer, admin-revoke or pause action; this is CLI-only. Holders must have the CLI, hardware wallet and multisig envelope flow ready. | ⚠️ **F-7** |
+| Execute via CLI (§6.4) | The admin console has **no** revoke-issuer, admin-revoke or pause action; this is CLI-only. Holders must have the CLI, hardware wallet and multisig envelope flow ready. | ⚠️ **F-7** (single-key owners can use the console since 2026-12-23, [0009](../../decisions/0009-owner-actions-in-the-admin-console.md)) |
 
 ### T+2 days +40 min — What do verifiers see now?
 

@@ -41,14 +41,14 @@ function TableRow({
     policy: string;
 }) {
     return (
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
+        <div className="flex items-baseline justify-between gap-x-4 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0">
                 <p className="text-sm font-medium text-foreground">{name}</p>
                 <p className="text-xs text-muted-foreground">Kept {policy}</p>
             </div>
-            <div className="text-right">
+            <div className="shrink-0 text-right">
                 <p className="text-sm font-semibold tabular-nums text-foreground">
-                    {rows.total.toLocaleString()} rows
+                    {rows.total.toLocaleString()} {rows.total === 1 ? 'row' : 'rows'}
                 </p>
                 <p
                     className={
@@ -121,7 +121,7 @@ export function RetentionPanel({ refreshToken }: { refreshToken?: number }) {
     const unhealthy = status.stale || status.overdueRows > 0;
 
     return (
-        <Card className={unhealthy ? 'border-destructive/30 bg-destructive/8 p-5' : 'p-5'}>
+        <Card className={unhealthy ? 'gap-0 border-destructive/30 bg-destructive/8 p-5' : 'gap-0 p-5'}>
             <div className="flex items-center gap-3">
                 <span
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${

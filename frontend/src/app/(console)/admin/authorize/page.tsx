@@ -1,15 +1,17 @@
 'use client';
 
+import { Suspense } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { ConsolePage } from '@/components/console/ConsoleShell';
 import { ConnectWalletNotice } from '@/components/admin/ConnectWalletNotice';
 import { AuthorizeIssuer } from '@/components/institution/AuthorizeIssuer';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useContractOwner } from '@/hooks/useContractOwner';
 
 function AuthorizeContent() {
-    const { address, isOwner, isChecking, contractOwner } = useContractOwner();
+    const { address, isOwner, isChecking, checkFailed, recheck, contractOwner } = useContractOwner();
 
     return (
         <ConsolePage
@@ -17,11 +19,20 @@ function AuthorizeContent() {
             subtitle="Grant a wallet permission to issue credentials on-chain"
         >
             {!address ? (
-                <ConnectWalletNotice message="Authorizing an issuer is an on-chain action signed by the contract owner wallet. Connect that wallet to continue." />
+                <ConnectWalletNotice message="Only the contract owner wallet can grant issuing rights. Connect it to continue." />
             ) : isChecking ? (
                 <Card className="p-6">
                     <Skeleton className="h-5 w-48" />
                     <Skeleton className="mt-4 h-4 w-full max-w-md" />
+                </Card>
+            ) : checkFailed ? (
+                <Card className="items-start gap-4 p-6">
+                    <p className="text-sm text-foreground">
+                        Could not check this wallet against the contract.
+                    </p>
+                    <Button variant="outline" size="sm" onClick={recheck}>
+                        Check again
+                    </Button>
                 </Card>
             ) : !isOwner ? (
                 <Card className="border-warning/25 bg-warning/8 p-6">
@@ -32,8 +43,8 @@ function AuthorizeContent() {
                                 This wallet cannot authorize issuers
                             </h3>
                             <p className="mt-1.5 text-sm text-muted-foreground">
-                                Only the contract owner can grant issuing rights. Connect the wallet
-                                that deployed the contract and try again.
+                                Only the contract owner can grant issuing rights. Switch to the owner
+                                wallet and try again.
                             </p>
                             <p className="mt-3 text-xs text-muted-foreground">
                                 Connected:{' '}
@@ -44,14 +55,16 @@ function AuthorizeContent() {
                             <p className="mt-1 text-xs text-muted-foreground">
                                 Contract owner:{' '}
                                 <span className="break-all font-mono text-foreground">
-                                    {contractOwner || 'Could not fetch'}
+                                    {contractOwner}
                                 </span>
                             </p>
                         </div>
                     </div>
                 </Card>
             ) : (
-                <AuthorizeIssuer />
+                <Suspense>
+                    <AuthorizeIssuer />
+                </Suspense>
             )}
         </ConsolePage>
     );

@@ -1,9 +1,12 @@
 import {
     BarChart2,
     Building2,
+    FileCode2,
     FileSpreadsheet,
+    History,
     LayoutDashboard,
     List,
+    MessageSquare,
     Settings,
     ShieldCheck,
     Upload,
@@ -56,6 +59,24 @@ const ADMIN_NAV: ConsoleNav = {
             href: '/admin/authorize',
             icon: ShieldCheck,
             description: 'Grant issuing rights',
+        },
+        {
+            label: 'Contract',
+            href: '/admin/contract',
+            icon: FileCode2,
+            description: 'Status and emergency stop',
+        },
+        {
+            label: 'Activity',
+            href: '/admin/activity',
+            icon: History,
+            description: 'Who did what',
+        },
+        {
+            label: 'Messages',
+            href: '/admin/messages',
+            icon: MessageSquare,
+            description: 'From the contact form',
         },
         {
             // Stays inside the admin console — sending admins to

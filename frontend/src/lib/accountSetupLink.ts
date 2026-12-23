@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+/** Supabase's `otp_expiry`: how long a generated link works. */
+export const SETUP_LINK_VALID_HOURS = 24;
+
 /**
  * A single-use link that lets an invited person set their first password.
  *

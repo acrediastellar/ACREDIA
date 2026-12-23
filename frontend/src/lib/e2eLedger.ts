@@ -154,6 +154,24 @@ export const e2eLedgerWrites = {
         requireEnabledState();
         return `e2e-revoke-${tokenId}`;
     },
+
+    revokeIssuer(issuerAddress: string): string {
+        requireEnabledState();
+        updateE2eState((draft) => {
+            draft.authorizedIssuers = (draft.authorizedIssuers ?? []).filter(
+                (address) => address !== issuerAddress,
+            );
+        });
+        return 'e2e-revoke-issuer-tx';
+    },
+
+    setPaused(paused: boolean): string {
+        requireEnabledState();
+        updateE2eState((draft) => {
+            draft.contractPaused = paused;
+        });
+        return paused ? 'e2e-pause-tx' : 'e2e-unpause-tx';
+    },
 };
 
 /**
