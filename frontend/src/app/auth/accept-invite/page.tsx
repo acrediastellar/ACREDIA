@@ -44,7 +44,12 @@ function AcceptInviteForm() {
     // What the membership activation returned, so the confirmation can say
     // what happened instead of assuming success (Issue #307).
     const [acceptance, setAcceptance] = useState<
-        | { ok: true; role: string | null; institutionName: string | null }
+        | {
+              ok: true;
+              role: string | null;
+              institutionName: string | null;
+              canIssue: boolean;
+          }
         | { ok: false; message: string }
         | null
     >(null);
@@ -114,7 +119,8 @@ function AcceptInviteForm() {
         try {
             const { error: updateError } = await updatePassword(password);
 
-            if (updateError) {
+            // Retrying a half-finished invitation with the same password is fine.
+            if (updateError && updateError.code !== 'same_password') {
                 setError(updateError.message);
                 return;
             }
@@ -130,12 +136,13 @@ function AcceptInviteForm() {
                 const payload = await api.post<{
                     success: true;
                     role?: string | null;
-                    institution?: { name?: string | null } | null;
+                    institution?: { name?: string | null; verified?: boolean } | null;
                 }>('/api/auth/accept-invite');
                 setAcceptance({
                     ok: true,
                     role: payload.role ?? null,
                     institutionName: payload.institution?.name ?? null,
+                    canIssue: payload.institution?.verified === true,
                 });
             } catch (markError) {
                 if (markError instanceof ApiAuthError && !markError.payload) {
@@ -296,7 +303,7 @@ function AcceptInviteForm() {
                             ? 'Your password is set.'
                             : acceptance.role === 'student'
                               ? `Your account is ready. Credentials${acceptance.institutionName ? ` from ${acceptance.institutionName}` : ''} appear in your dashboard as they are issued.`
-                              : `Your account is active${acceptance.institutionName ? ` for ${acceptance.institutionName}` : ''}. Before you can issue credentials, Acredia must also authorize your institution’s wallet.`}
+                              : `Your account is active${acceptance.institutionName ? ` for ${acceptance.institutionName}` : ''}.${acceptance.canIssue ? '' : ' Before you can issue credentials, Acredia must also authorize your institution’s wallet.'}`}
                     </div>
                     {acceptance?.role === 'owner' && (
                         // The moment to fix the single point of contact is

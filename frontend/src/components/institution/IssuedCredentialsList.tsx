@@ -215,12 +215,6 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                     <Skeleton className="h-10 w-full" />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <Skeleton className="h-24 w-full rounded-lg" />
-                    <Skeleton className="h-24 w-full rounded-lg" />
-                    <Skeleton className="h-24 w-full rounded-lg" />
-                </div>
-
                 <div className="space-y-4">
                     {[1, 2, 3].map((i) => (
                         <Skeleton key={i} className="h-40 w-full rounded-xl" />
@@ -284,20 +278,26 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                     <option value="active">Active</option>
                     <option value="revoked">Revoked</option>
                 </select>
-                <input
-                    type="date"
-                    value={dateFrom}
-                    onChange={e => updateParams({ dateFrom: e.target.value })}
-                    aria-label="Issued on or after"
-                    className="border border-border rounded-md px-3 py-2 text-sm"
-                />
-                <input
-                    type="date"
-                    value={dateTo}
-                    onChange={e => updateParams({ dateTo: e.target.value })}
-                    aria-label="Issued on or before"
-                    className="border border-border rounded-md px-3 py-2 text-sm"
-                />
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    From
+                    <input
+                        type="date"
+                        value={dateFrom}
+                        onChange={e => updateParams({ dateFrom: e.target.value })}
+                        aria-label="Issued on or after"
+                        className="border border-border rounded-md px-3 py-2 text-sm text-foreground"
+                    />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    To
+                    <input
+                        type="date"
+                        value={dateTo}
+                        onChange={e => updateParams({ dateTo: e.target.value })}
+                        aria-label="Issued on or before"
+                        className="border border-border rounded-md px-3 py-2 text-sm text-foreground"
+                    />
+                </label>
                 {(search || status !== 'all' || dateFrom || dateTo) && (
                     <Button
                         variant="outline"
@@ -310,25 +310,9 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                 )}
             </div>
 
-            {/* Stats */}
-            <div
-                className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6"
-                role="region"
-                aria-label="Credential statistics"
-            >
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Showing</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{total}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{page} of {totalPages || 1}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Per page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{PAGE_SIZE}</p>
-                </div>
-            </div>
+            <p className="mb-4 text-sm text-muted-foreground" role="status">
+                {total === 1 ? '1 credential' : `${total} credentials`}
+            </p>
 
             {/* Empty state */}
             {credentials.length === 0 ? (
@@ -486,8 +470,8 @@ function CredentialCard({
 
     return (
         <div className="border border-border rounded-xl p-5 transition-all hover:border-primary/30 hover:shadow-sm">
-            <div className="flex items-start justify-between">
-                <div className="flex-1 space-y-3">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1 space-y-3">
                     <div className="flex items-center space-x-3">
                         <Award className="h-5 w-5 text-primary" />
                         <h3 className="font-semibold text-foreground">{formatCredentialType(metadata.credentialType || 'credential')}</h3>
@@ -536,11 +520,11 @@ function CredentialCard({
                         />
                     )}
                 </div>
-                <div className="flex flex-col space-y-2">
+                <div className="flex flex-wrap gap-2 sm:flex-col sm:items-end">
                     {blockchainUrl && (
                         <a href={blockchainUrl} target="_blank" rel="noopener noreferrer">
                             <Button variant="outline" size="sm">
-                                <ExternalLink className="h-4 w-4 mr-1" />Txn
+                                <ExternalLink className="h-4 w-4 mr-1" />View on Stellar
                             </Button>
                         </a>
                     )}

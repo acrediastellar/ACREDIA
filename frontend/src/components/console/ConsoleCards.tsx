@@ -58,10 +58,11 @@ export function VerificationRequiredCard({ status }: { status: string }) {
     return (
         <Card className="border-warning/25 bg-warning/8 p-8 text-center">
             <Shield className="mx-auto mb-4 h-12 w-12 text-warning" />
-            <h3 className="text-lg font-bold text-foreground">Waiting for approval</h3>
+            <h3 className="text-lg font-bold text-foreground">{status === 'suspended' ? 'Issuing is suspended' : 'Waiting for approval'}</h3>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                Your institution&apos;s status is <strong>{status}</strong>. You can issue credentials
-                once Acredia has approved your institution and authorized its wallet.
+                {status === 'suspended'
+                    ? 'Acredia has suspended your institution, so it cannot issue or revoke credentials. Credentials you already issued stay valid. Contact Acredia to resolve this.'
+                    : 'You can issue credentials once Acredia has approved your institution and authorized its wallet.'}
             </p>
         </Card>
     );

@@ -144,6 +144,17 @@ class SubmissionRejectedError extends Error {}
 /** `ContractError::ContractPaused` (code 10) as Soroban reports it in a simulation error. */
 const CONTRACT_PAUSED_ERROR = /Error\(Contract, #?10\)/;
 
+/** What a refusal by the contract means to the person signing (codes: contracts/src/lib.rs). */
+const CONTRACT_REFUSALS: Record<string, string> = {
+    '2': 'This wallet is not authorized by Acredia, so it cannot issue or revoke credentials: {wallet}. Connect your institution’s authorized wallet, or contact Acredia.',
+    '3': 'This exact credential has already been issued.',
+    '4': 'This credential was not found on Stellar.',
+    '5': 'This credential has already been revoked.',
+    '6': 'Only the wallet that issued this credential can revoke it.',
+    '18': 'The expiry date must be in the future.',
+    '19': 'No emergency wallet is set.',
+};
+
 /**
  * Shown when the contract's emergency pause is engaged
  * (docs/ops/incident-response.md). A pause is a deliberate, temporary
@@ -195,13 +206,9 @@ export async function invokeContractMethod(
         if (CONTRACT_PAUSED_ERROR.test(errStr)) {
             throw new Error(CONTRACT_PAUSED_MESSAGE);
         }
-        if (errStr.includes('Issuer not authorized') || errStr.includes('UnreachableCodeReached')) {
-            throw new Error(
-                `Your wallet is not authorized to issue credentials.\n\n` +
-                    `The contract owner (admin) must first authorize your Stellar address:\n` +
-                    `"${signerAddress}"\n\n` +
-                    `Ask the admin to use Admin Dashboard -> Authorize Wallet.`,
-            );
+        const refusal = CONTRACT_REFUSALS[/Error\(Contract, #?(\d+)\)/.exec(errStr)?.[1] ?? ''];
+        if (refusal) {
+            throw new Error(refusal.replace('{wallet}', signerAddress));
         }
 
         throw new Error(`Simulation failed: ${errStr}`);
@@ -558,7 +565,7 @@ export async function issueCredentialOnStellar(
         const authorized = await isAuthorizedIssuer(issuerAddress, issuerAddress);
         if (!authorized) {
             throw new Error(
-                'This wallet is not authorized to issue credentials. Connect the wallet Acredia authorized for your institution, or contact Acredia.',
+                CONTRACT_REFUSALS['2'].replace('{wallet}', issuerAddress),
             );
         }
 
@@ -697,7 +704,7 @@ export async function batchIssueCredentialOnStellar(
         const authorized = await isAuthorizedIssuer(issuerAddress, issuerAddress);
         if (!authorized) {
             throw new Error(
-                'This wallet is not authorized to issue credentials. Connect the wallet Acredia authorized for your institution, or contact Acredia.',
+                CONTRACT_REFUSALS['2'].replace('{wallet}', issuerAddress),
             );
         }
 

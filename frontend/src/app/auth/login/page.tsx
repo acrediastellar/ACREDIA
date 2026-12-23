@@ -58,7 +58,9 @@ function LoginForm() {
     const [loading, setLoading] = useState(false);
     const [resending, setResending] = useState(false);
     const [error, setError] = useState('');
-    const [message, setMessage] = useState('');
+    const [message, setMessage] = useState(
+        searchParams.get('deleted') === '1' ? 'Your account has been deleted.' : '',
+    );
     const [canResendVerification, setCanResendVerification] = useState(false);
 
     useEffect(() => {
@@ -84,7 +86,11 @@ function LoginForm() {
             const { error } = await signIn(email, password);
 
             if (error) {
-                setError(error.message);
+                setError(
+                    /invalid login credentials/i.test(error.message)
+                        ? 'The email or password is not correct.'
+                        : error.message,
+                );
                 setCanResendVerification(isEmailConfirmationError(error.message));
                 return;
             }
@@ -136,11 +142,15 @@ function LoginForm() {
             footer={
                 <div className="space-y-4 text-center">
                     <p className="text-sm text-muted-foreground">
-                        Accounts are created by your administrator.{' '}
+                        No account? Students can use the invite link from their institution, or{' '}
+                        <Link href="/claim" className="font-semibold text-primary hover:underline">
+                            claim with a wallet
+                        </Link>
+                        . Institutions can{' '}
                         <Link href="/contact" className="font-semibold text-primary hover:underline">
-                            Contact us
-                        </Link>{' '}
-                        to get set up.
+                            contact us
+                        </Link>
+                        .
                     </p>
                     <Link
                         href="/auth/admin-login"

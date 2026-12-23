@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
 
             const { data: institution, error: institutionError } = await supabase
                 .from('institutions')
-                .select('id, name, invite_accepted_at')
+                .select('id, name, status, invite_accepted_at')
                 .eq('id', active.institution_id)
                 .maybeSingle();
 
@@ -186,7 +186,11 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({
                 success: true,
                 alreadyAccepted: true,
-                institution: { id: institution.id, name: institution.name },
+                institution: {
+                    id: institution.id,
+                    name: institution.name,
+                    verified: institution.status === 'verified',
+                },
                 role: normalizeMemberRole(active.role),
             });
         }
@@ -243,7 +247,7 @@ export async function POST(request: NextRequest) {
 
         const { data: institution } = await supabase
             .from('institutions')
-            .select('id, name')
+            .select('id, name, status')
             .eq('id', firstAccepted!.institutionId)
             .maybeSingle();
 
@@ -258,6 +262,7 @@ export async function POST(request: NextRequest) {
             institution: {
                 id: firstAccepted!.institutionId,
                 name: (institution?.name as string | undefined) ?? null,
+                verified: institution?.status === 'verified',
             },
             role: normalizeMemberRole(firstAccepted!.role),
         });

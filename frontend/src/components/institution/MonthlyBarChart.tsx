@@ -30,11 +30,11 @@ export function MonthlyBarChart({
     return (
         <ResponsiveContainer width="100%" height={height}>
             <BarChart data={data}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="month" tick={{ fontSize: 11 }} tickFormatter={(value) => monthLabel(value, false)} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip labelFormatter={(value) => monthLabel(value, true)} />
-                <Bar dataKey="count" name="Total" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="count" name="Total" fill="var(--primary)" radius={[4, 4, 0, 0]} />
             </BarChart>
         </ResponsiveContainer>
     );

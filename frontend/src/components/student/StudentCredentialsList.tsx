@@ -161,12 +161,6 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
                     <Skeleton className="h-10 w-full" />
                 </div>
 
-                <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-                    <Skeleton className="h-24 w-full rounded-lg" />
-                    <Skeleton className="h-24 w-full rounded-lg" />
-                    <Skeleton className="h-24 w-full rounded-lg" />
-                </div>
-
                 <div className="space-y-4">
                     {[1, 2, 3].map((i) => (
                         <Skeleton key={i} className="h-40 w-full rounded-xl" />
@@ -228,20 +222,26 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
                     <option value="active">Active</option>
                     <option value="revoked">Revoked</option>
                 </select>
-                <input
-                    type="date"
-                    value={dateFrom}
-                    onChange={e => updateParams({ dateFrom: e.target.value })}
-                    aria-label="Issued on or after"
-                    className="border border-border rounded-md px-3 py-2 text-sm"
-                />
-                <input
-                    type="date"
-                    value={dateTo}
-                    onChange={e => updateParams({ dateTo: e.target.value })}
-                    aria-label="Issued on or before"
-                    className="border border-border rounded-md px-3 py-2 text-sm"
-                />
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    From
+                    <input
+                        type="date"
+                        value={dateFrom}
+                        onChange={e => updateParams({ dateFrom: e.target.value })}
+                        aria-label="Issued on or after"
+                        className="border border-border rounded-md px-3 py-2 text-sm text-foreground"
+                    />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    To
+                    <input
+                        type="date"
+                        value={dateTo}
+                        onChange={e => updateParams({ dateTo: e.target.value })}
+                        aria-label="Issued on or before"
+                        className="border border-border rounded-md px-3 py-2 text-sm text-foreground"
+                    />
+                </label>
                 {(search || status !== 'all' || dateFrom || dateTo) && (
                     <Button variant="outline" size="sm" onClick={() => router.replace(pathname)} className="text-muted-foreground">
                         Clear filters
@@ -249,24 +249,9 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
                 )}
             </div>
 
-            <div
-                className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3"
-                role="region"
-                aria-label="Credential statistics"
-            >
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Total</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{total}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{page} of {totalPages || 1}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-secondary/40 p-4">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Per page</p>
-                    <p className="mt-1 text-2xl font-bold text-foreground">{PAGE_SIZE}</p>
-                </div>
-            </div>
+            <p className="mb-4 text-sm text-muted-foreground" role="status">
+                {total === 1 ? '1 credential' : `${total} credentials`}
+            </p>
 
             {/* Empty state */}
             {credentials.length === 0 ? (

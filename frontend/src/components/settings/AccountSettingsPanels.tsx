@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { AlertTriangle, Mail, ShieldOff, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -32,7 +31,6 @@ import { CONTACT_EMAIL, CONTACT_MAILTO } from '@/lib/contact';
  */
 export function AccountSettingsPanels() {
     const { user, userRole, signOut: ctxSignOut } = useAuth();
-    const router = useRouter();
 
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [confirmText, setConfirmText] = useState('');
@@ -53,10 +51,11 @@ export function AccountSettingsPanels() {
         try {
             await api.post('/api/account/erase');
 
-            toast.success('Your account has been deleted. Redirecting…');
-            // Sign out locally — auth user is already deleted server-side.
+                        // Sign out locally — auth user is already deleted server-side.
             await ctxSignOut();
-            router.push('/');
+            // A full navigation, so the signed-out guard on this page cannot
+            // send them to the ordinary sign-in screen first.
+            window.location.replace('/auth/login?deleted=1');
         } catch (err) {
             if (err instanceof ApiAuthError && !err.payload) {
                 toast.error('Session expired. Please sign in again.');

@@ -334,7 +334,7 @@ describe('invokeContractMethod with a keypair signer', () => {
         const { invokeContractMethod } = await loadContracts();
         const { createKeypairSigner } = await import('../src/lib/stellarSigner');
         rpc.simulateTransaction.mockResolvedValueOnce({
-            error: 'HostError: Issuer not authorized',
+            error: 'HostError: Error(Contract, #2)',
         } as never);
 
         await expect(
@@ -360,6 +360,23 @@ describe('invokeContractMethod with a keypair signer', () => {
             invokeContractMethod(CONTRACT_ID, 'issue_credential', [], createKeypairSigner(issuerKeypair)),
         ).rejects.toThrow(CONTRACT_PAUSED_MESSAGE);
         expect(rpc.sendTransaction).not.toHaveBeenCalled();
+    });
+
+    it('explains why the contract refused, in plain words', async () => {
+        const { invokeContractMethod } = await loadContracts();
+        const { createKeypairSigner } = await import('../src/lib/stellarSigner');
+        for (const [code, text] of [
+            [5, /already been revoked/],
+            [6, /Only the wallet that issued/],
+            [18, /must be in the future/],
+        ] as const) {
+            rpc.simulateTransaction.mockResolvedValueOnce({
+                error: `HostError: Error(Contract, #${code})`,
+            } as never);
+            await expect(
+                invokeContractMethod(CONTRACT_ID, 'revoke_credential', [], createKeypairSigner(issuerKeypair)),
+            ).rejects.toThrow(text);
+        }
     });
 
     it('does not mistake other contract errors for a pause', async () => {

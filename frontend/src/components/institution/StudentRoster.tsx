@@ -269,7 +269,7 @@ export function StudentRoster() {
 
             toast.success(
                 deactivating
-                    ? 'Student deactivated. Their issued credentials are unaffected.'
+                    ? 'Student deactivated. They keep the credentials you already issued.'
                     : 'Student reactivated',
             );
             load(true);
