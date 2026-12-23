@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { ConsolePage } from '@/components/console/ConsoleShell';
 import { AdminAccessPanel } from '@/components/admin/AdminAccessPanel';
 import { ChangePasswordPanel } from '@/components/settings/ChangePasswordPanel';
@@ -38,7 +37,7 @@ export default function AdminSettingsPage() {
                     <ChangePasswordPanel />
                     <AdminAccessPanel />
 
-                    <Card className="p-6">
+                    <Card className="gap-0 p-6">
                         <h2 className="text-lg font-semibold text-foreground">
                             Removing an administrator
                         </h2>
@@ -49,12 +48,8 @@ export default function AdminSettingsPage() {
                             self-service.
                         </p>
                         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                            To transfer or revoke administrator access, follow the procedure in the{' '}
-                            <Link href="/contact" className="text-primary underline">
-                                support runbook
-                            </Link>
-                            : provision the replacement first, verify they can sign in, then revoke
-                            the outgoing account.
+                            To replace an administrator, provision the new one first, check they can
+                            sign in, then remove the old account.
                         </p>
                     </Card>
                 </div>

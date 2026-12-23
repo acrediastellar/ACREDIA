@@ -9,6 +9,9 @@ type Operations = {
     issue_credential: { args: []; result: { tokenId: string; transactionHash: string } };
     batch_issue_credential: { args: [count: number]; result: BatchIssueOutcome };
     revoke_credential: { args: [tokenId: string]; result: string };
+    revoke_issuer: { args: [address: string]; result: string };
+    set_paused: { args: [paused: boolean]; result: string };
+    admin_revoke_credential: { args: [tokenId: string]; result: string };
 };
 
 /**
@@ -59,6 +62,15 @@ export async function executeLedgerOperation<M extends keyof Operations>(
             };
             break;
         }
+        case 'revoke_issuer':
+            if (!signer) throw new Error('A signer is required for contract writes.');
+            result = e2eLedgerWrites.revokeIssuer(args[0] as string);
+            break;
+        case 'set_paused':
+            if (!signer) throw new Error('A signer is required for contract writes.');
+            result = e2eLedgerWrites.setPaused(args[0] as boolean);
+            break;
+        case 'admin_revoke_credential':
         case 'revoke_credential':
             if (!signer) throw new Error('A signer is required for contract writes.');
             result = e2eLedgerWrites.revokeCredential(args[0] as string);

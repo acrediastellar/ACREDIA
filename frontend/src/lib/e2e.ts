@@ -77,6 +77,7 @@ export interface E2eState {
     roleResolutionDelayMs?: number;
     walletAddress?: string | null;
     contractOwner?: string;
+    contractPaused?: boolean;
     authorizedIssuers?: string[];
     institution?: {
         id: string;

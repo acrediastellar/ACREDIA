@@ -50,12 +50,8 @@ function happySupabaseClient() {
                 return {
                     select: vi.fn(() => ({
                         // For exact-count head query
-                        not: vi.fn(() => ({
-                            // institutions with wallet addresses
-                            data: [{ id: 'inst-1' }] as unknown[],
-                            error: null,
-                            count: 3,
-                        })),
+                        // approved on-chain (status 'verified')
+                        eq: vi.fn(() => ({ data: null, error: null, count: 2 })),
                         count: 3,
                         error: null,
                         data: null,
@@ -159,7 +155,7 @@ describe('GET /api/admin/stats', () => {
         const payload = await response.json();
         expect(payload.success).toBe(true);
         expect(payload.stats).toBeDefined();
-        expect(typeof payload.stats.totalInstitutions).toBe('number');
+        expect(payload.stats).toMatchObject({ totalInstitutions: 3, authorizedInstitutions: 2 });
         expect(typeof payload.stats.totalCredentials).toBe('number');
         expect(typeof payload.stats.totalStudents).toBe('number');
         expect(payload.stats.verificationActivity).toBeDefined();

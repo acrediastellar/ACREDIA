@@ -6,6 +6,8 @@ export interface AdminPocInfo {
     fullName: string | null;
     email: string | null;
     isActive: boolean;
+    /** 'invited' until this contact has accepted the invitation. */
+    status: 'active' | 'invited';
     deactivatedAt: string | null;
     deactivatedReason: string | null;
 }
@@ -14,6 +16,7 @@ export interface AdminAuditLog {
     id: string;
     action: string;
     actorAdminId: string | null;
+    actorEmail: string | null;
     requesterEmail: string | null;
     previousPocEmail: string | null;
     newPocEmail: string | null;
@@ -33,6 +36,12 @@ export interface AdminInstitutionSummary {
     credentialCount: number;
     activeCredentialCount: number;
     poc?: AdminPocInfo | null;
+    /** Returned by the detail route only, as are the fields below. */
+    country?: string | null;
+    accreditationRef?: string | null;
+    internalNotes?: string | null;
+    /** What the contract says now; null when the network could not be asked. */
+    authorizedOnChain?: boolean | null;
     onboardingState?: OnboardingState;
     invitedAt?: string | null;
     inviteExpiresAt?: string | null;
@@ -90,6 +99,13 @@ export function formatDate(value: string | null): string {
         month: 'short',
         day: 'numeric',
     });
+}
+
+export function formatDateTime(value: string | null): string {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export function shortenAddress(value: string | null): string {

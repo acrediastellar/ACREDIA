@@ -194,8 +194,13 @@ test('authorizes an issuer from the admin dashboard', async ({ page }) => {
     await expect(page).toHaveURL(/\/admin\/authorize$/);
     await expect(page.getByRole('heading', { name: 'Authorize issuer', level: 1 })).toBeVisible();
 
-    await page.getByLabel('Wallet Address to Authorize').fill(issuerWallet);
-    await page.getByRole('button', { name: 'Authorize Wallet' }).click();
+    const wallet = page.getByLabel('Wallet address to authorize');
+    await wallet.fill('GNOTAWALLET');
+    await page.getByRole('button', { name: 'Authorize wallet' }).click();
+    await expect(page.getByText(/This is not a Stellar wallet address/)).toBeVisible();
+
+    await wallet.fill(studentWallet);
+    await page.getByRole('button', { name: 'Authorize wallet' }).click();
     await expect(page.getByText('Authorized to issue credentials', { exact: true })).toBeVisible();
 });
 
@@ -244,9 +249,7 @@ test('admin console is the only admin landing screen', async ({ page }) => {
     await expect(page.getByText('admin@acredia.test')).toBeVisible();
 });
 
-test('the admin wallet gate is unmissable when disconnected and gone when connected', async ({
-    page,
-}) => {
+test('the overview needs no wallet; only owner actions ask for one', async ({ page }) => {
     const disconnected = createE2eState({
         role: 'admin',
         walletAddress: null,
@@ -261,24 +264,52 @@ test('the admin wallet gate is unmissable when disconnected and gone when connec
     await installE2eRoutes(page);
 
     await page.goto('/admin');
+    await expect(page.getByRole('heading', { name: 'Verification outcomes' })).toBeVisible();
+
+    await page.goto('/admin/authorize');
     const gate = page.getByRole('heading', { name: 'Wallet connection required' });
     await expect(gate).toBeVisible();
 
-    // The gate is centred in the content area, so the screen does not end
-    // half-way down the viewport (ACREDIA-STELLAR#225).
-    const filled = await page.evaluate(() => {
-        const main = document.querySelector('main');
-        const bottom = main?.getBoundingClientRect().bottom ?? 0;
-        return bottom / window.innerHeight;
-    });
-    expect(filled, 'the admin landing screen must not end half-way down').toBeGreaterThan(0.8);
-
-    // Connected: the gate disappears entirely and the wallet becomes a quiet
-    // sidebar control.
     await applyE2eState(page, { ...disconnected, walletAddress: adminWallet });
-
     await expect(gate).toBeHidden();
-    await expect(page.getByRole('heading', { name: 'Verification outcomes' })).toBeVisible();
+    await expect(page.getByLabel('Wallet address to authorize')).toBeVisible();
+});
+
+test('pausing the contract needs a reason and the owner wallet', async ({ page }) => {
+    const state = createE2eState({ role: 'admin', walletAddress: studentWallet, contractOwner: adminWallet });
+    await seedE2eState(page, state);
+    await installE2eRoutes(page);
+
+    await page.goto('/admin/contract');
+    await expect(page.getByRole('heading', { name: 'The contract is running' })).toBeVisible();
+    await page.getByRole('button', { name: 'Pause contract' }).click();
+
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: 'Pause contract' });
+    await expect(dialog.getByText('The connected wallet is not the contract owner.')).toBeVisible();
+    await dialog.getByLabel('Reason').fill('Suspected stolen key');
+    await expect(confirm).toBeDisabled();
+
+    await applyE2eState(page, { ...state, walletAddress: adminWallet });
+    // Switching the wallet reloaded the page.
+    await page.getByRole('button', { name: 'Pause contract' }).click();
+    await dialog.getByLabel('Reason').fill('Suspected stolen key');
+    await confirm.click();
+    await expect(page.getByRole('heading', { name: 'The contract is paused' })).toBeVisible();
+});
+
+test('the contact form sends on the first click', async ({ page }) => {
+    await installE2eRoutes(page);
+    await page.route('**/api/contact', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":true}' }),
+    );
+    await page.goto('/contact');
+    await page.getByLabel('Name', { exact: true }).fill('Visitor');
+    await page.getByLabel('Email', { exact: true }).fill('visitor@example.test');
+    // An error for a field not reached yet used to appear here, then move the button.
+    await page.getByLabel('Message', { exact: true }).fill('Can our college join Acredia?');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByText('Message sent')).toBeVisible();
 });
 
 test('the verification verdict leads the page at every size', async ({ page }) => {

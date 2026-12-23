@@ -96,7 +96,7 @@ Revisit and migrate to a dedicated transactional provider (e.g. Resend, Postmark
 ### Fallback Path (Admin-Generated Link)
 If an institution POC is unable to receive email (due to university spam filtering, inbox quotas, or mail delays):
 1. Admin navigates to `/admin/institutions/[id]`.
-2. Under **Direct Single-Use Access Link**, admin clicks **Generate Reset Link** or **Generate Invite Link**.
+2. Under **Access link**, admin clicks **Create password reset link**, or **Create invitation link** if the contact has not accepted yet.
 3. The server calls `supabase.auth.admin.generateLink({ type: 'recovery' | 'invite' })`.
 4. The generated link is valid for **24 hours**, is **single-use**, and automatically **invalidates any previous recovery token**.
 5. Admin copies the link and transmits it to the verified POC via secure out-of-band communication.

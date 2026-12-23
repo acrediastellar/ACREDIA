@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
+import { PocAccountError, provisionPocAccount } from '@/lib/pocAccount';
+import { validationMessage } from '@/lib/validationMessage';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,22 +75,22 @@ export async function POST(
             return NextResponse.json(
                 {
                     success: false,
-                    error: 'Invalid handover payload',
+                    error: validationMessage(parsedBody.error),
                     details: parsedBody.error.flatten(),
                 },
                 { status: 400 },
             );
         }
 
-        const { newPocName, newPocEmail, requesterEmail, verificationMethod, notes } =
-            parsedBody.data;
+        const { newPocName, requesterEmail, verificationMethod, notes } = parsedBody.data;
+        const newPocEmail = parsedBody.data.newPocEmail.toLowerCase();
 
         const supabase = getServiceRoleClient();
 
         // 1. Fetch target institution
         const { data: institution, error: institutionError } = await supabase
             .from('institutions')
-            .select('id, name, email')
+            .select('id, name, email, invite_accepted_at')
             .eq('id', parsedId.data)
             .maybeSingle();
 
@@ -111,24 +113,28 @@ export async function POST(
         }
 
         const oldPocEmail = institution.email;
+        if (newPocEmail === oldPocEmail?.toLowerCase()) {
+            return NextResponse.json(
+                { success: false, error: 'This person is already the point of contact.' },
+                { status: 409 },
+            );
+        }
 
-        // 2. Find the current active owner via institution_users and deactivate them (never delete).
-        const { data: currentOwner, error: currentOwnerError } = await supabase
+        // 2. Everyone who holds, was invited to, or has lost the owner role. An
+        //    invitation that is still open would let the outgoing contact in later.
+        const { data: ownerRows, error: ownersError } = await supabase
             .from('institution_users')
-            .select('auth_user_id')
+            .select('auth_user_id, status')
             .eq('institution_id', institution.id)
-            .eq('status', 'active')
             .in('role', ['owner', 'poc'])
-            .order('created_at', { ascending: true })
-            .limit(1)
-            .maybeSingle();
+            .order('created_at', { ascending: true });
 
-        // Fail closed: with the legacy column gone this lookup is the only
-        // record of who the outgoing POC is. Treating an error as "no owner"
-        // would hand over the institution while the old POC kept access.
-        if (currentOwnerError) {
+        // Fail closed: this lookup is the only record of who the outgoing POC
+        // is. Treating an error as "no owner" would hand over the institution
+        // while the old POC kept access.
+        if (ownersError) {
             structuredLog('ERROR', 'Failed to look up the current POC membership', requestId, {
-                error: currentOwnerError,
+                error: ownersError,
                 institutionId: institution.id,
             });
             return NextResponse.json(
@@ -137,33 +143,33 @@ export async function POST(
             );
         }
 
-        const oldAuthUserId = (currentOwner?.auth_user_id as string | undefined) ?? null;
+        const owners = (ownerRows ?? []) as Array<{ auth_user_id: string; status: string }>;
+        const ownerIds = owners.map((owner) => owner.auth_user_id).filter(Boolean);
+        const { data: ownerProfiles, error: ownerProfilesError } = ownerIds.length
+            ? await supabase.from('profiles').select('id, email').in('id', ownerIds)
+            : { data: [], error: null };
+        if (ownerProfilesError) throw ownerProfilesError;
 
-        // 2. Deactivate old POC (never delete)
-        if (oldAuthUserId) {
-            const { error: deactivateProfileError } = await supabase
-                .from('profiles')
-                .update({
-                    is_active: false,
-                    deactivated_at: new Date().toISOString(),
-                    deactivated_reason: `Replaced during POC handover to ${newPocEmail} on ${new Date().toISOString()}`,
-                })
-                .eq('id', oldAuthUserId);
+        // The outgoing POC is the owner whose email the institution carries,
+        // even if an earlier attempt already removed them. Other owners are
+        // colleagues and keep their access.
+        const oldAuthUserId =
+            ownerProfiles?.find((profile) => profile.email?.toLowerCase() === oldPocEmail?.toLowerCase())?.id ??
+            owners.find((owner) => owner.status === 'active')?.auth_user_id ??
+            owners.find((owner) => owner.status === 'invited')?.auth_user_id ??
+            null;
 
-            if (deactivateProfileError) {
-                structuredLog(
-                    'WARN',
-                    'Failed to update old POC profile deactivation state',
-                    requestId,
-                    {
-                        error: deactivateProfileError,
-                        oldAuthUserId,
-                    },
-                );
-            }
+        // 3. The new POC's account first, so an email that cannot be used
+        //    changes nothing.
+        const newAuthUserId = await provisionPocAccount(
+            supabase,
+            { email: newPocEmail, name: newPocName, institutionId: institution.id },
+            requestId,
+        );
 
-            // Also mark as inactive in institution_users. This is what actually
-            // revokes the old POC's access, so it must not fail silently.
+        // 4. Deactivate the old POC (never delete). The membership is what
+        //    grants access, so it must not fail silently.
+        if (oldAuthUserId && oldAuthUserId !== newAuthUserId) {
             const { error: deactivateMembershipError } = await supabase
                 .from('institution_users')
                 .update({ status: 'deactivated' })
@@ -181,88 +187,47 @@ export async function POST(
                     { status: 500 },
                 );
             }
-        }
 
-        // 3. Provision or locate new POC user in Supabase Auth
-        let newAuthUserId: string | null = null;
+            const { error: deactivateProfileError } = await supabase
+                .from('profiles')
+                .update({
+                    is_active: false,
+                    deactivated_at: new Date().toISOString(),
+                    deactivated_reason: `Replaced during POC handover to ${newPocEmail} on ${new Date().toISOString()}`,
+                })
+                .eq('id', oldAuthUserId);
 
-        // Try creating new user first
-        const { data: createdUser, error: createUserError } =
-            await supabase.auth.admin.createUser({
-                email: newPocEmail,
-                email_confirm: true,
-                user_metadata: {
-                    name: newPocName,
-                    role: 'institution',
-                },
-            });
-
-        if (createUserError) {
-            // If user already exists in auth, retrieve existing user ID
-            if (createUserError.message.toLowerCase().includes('already')) {
-                // List users to locate existing user ID
-                const { data: listData, error: listError } =
-                    await supabase.auth.admin.listUsers({ perPage: 1000 });
-                if (!listError && listData?.users) {
-                    const existing = listData.users.find(
-                        (u) => u.email?.toLowerCase() === newPocEmail.toLowerCase(),
-                    );
-                    if (existing) {
-                        newAuthUserId = existing.id;
-                    }
-                }
-            }
-
-            if (!newAuthUserId) {
-                structuredLog('ERROR', 'Failed to create new POC user account', requestId, {
-                    error: createUserError,
-                    newPocEmail,
+            if (deactivateProfileError) {
+                structuredLog('WARN', 'Failed to update old POC profile deactivation state', requestId, {
+                    error: deactivateProfileError,
+                    oldAuthUserId,
                 });
-                return NextResponse.json(
-                    {
-                        success: false,
-                        error: `Failed to provision new POC user: ${createUserError.message}`,
-                    },
-                    { status: 500 },
-                );
             }
-        } else if (createdUser.user) {
-            newAuthUserId = createdUser.user.id;
         }
 
-        if (!newAuthUserId) {
-            return NextResponse.json(
-                { success: false, error: 'Could not resolve new POC user identifier' },
-                { status: 500 },
-            );
-        }
-
-        // 4. Ensure profile is provisioned as active institution role
-        const { error: profileUpsertError } = await supabase.from('profiles').upsert(
+        // 5. Give the new POC access.
+        const { error: membershipError } = await supabase.from('institution_users').upsert(
             {
-                id: newAuthUserId,
-                email: newPocEmail,
-                role: 'institution',
-                full_name: newPocName,
-                is_active: true,
-                deactivated_at: null,
-                deactivated_reason: null,
+                institution_id: institution.id,
+                auth_user_id: newAuthUserId,
+                role: 'owner',
+                status: 'active',
+                accepted_at: new Date().toISOString(),
+                invited_by: adminCheck.userId,
             },
-            { onConflict: 'id' },
+            { onConflict: 'institution_id,auth_user_id' },
         );
+        if (membershipError) throw membershipError;
 
-        if (profileUpsertError) {
-            structuredLog('WARN', 'Failed to upsert new POC profile', requestId, {
-                error: profileUpsertError,
-                newAuthUserId,
-            });
-        }
-
-        // 5. Update institution email to reflect the new POC.
+        // 6. The institution's email last: it names the outgoing POC, so a retry
+        //    after a failure above still finds the right person.
         const { error: institutionUpdateError } = await supabase
             .from('institutions')
             .update({
                 email: newPocEmail,
+                poc_name: newPocName,
+                // The new contact is active at once, so nothing is left to accept.
+                invite_accepted_at: institution.invite_accepted_at ?? new Date().toISOString(),
             })
             .eq('id', institution.id);
 
@@ -276,18 +241,6 @@ export async function POST(
                 { status: 500 },
             );
         }
-
-        // 6. Record in institution_users
-        await supabase.from('institution_users').upsert(
-            {
-                institution_id: institution.id,
-                auth_user_id: newAuthUserId,
-                role: 'owner',
-                status: 'active',
-                invited_by: adminCheck.userId,
-            },
-            { onConflict: 'institution_id,auth_user_id' },
-        );
 
         // 7. Generate direct recovery / access link for the new POC
         const origin = request.nextUrl.origin || 'http://localhost:3000';
@@ -346,7 +299,7 @@ export async function POST(
         return NextResponse.json({
             success: true,
             message:
-                'POC handover completed successfully. Previous POC account was deactivated and fresh access credentials generated.',
+                'Handover complete. The previous contact no longer has access. Send the new contact the link below.',
             inviteLink: actionLink,
             institution: {
                 id: institution.id,
@@ -355,10 +308,13 @@ export async function POST(
             },
             previousPoc: {
                 email: oldPocEmail,
-                deactivated: true,
+                deactivated: Boolean(oldAuthUserId),
             },
         });
     } catch (error) {
+        if (error instanceof PocAccountError) {
+            return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+        }
         captureException(error, { context: 'adminPocHandover', requestId });
         return NextResponse.json(
             { success: false, error: 'Failed to complete POC handover' },

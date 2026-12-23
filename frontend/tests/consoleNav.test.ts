@@ -16,6 +16,9 @@ describe('Console Navigation & Role Scoping', () => {
         expect(hrefs).toContain('/admin');
         expect(hrefs).toContain('/admin/institutions');
         expect(hrefs).toContain('/admin/authorize');
+        expect(hrefs).toContain('/admin/contract');
+        expect(hrefs).toContain('/admin/activity');
+        expect(hrefs).toContain('/admin/messages');
         expect(hrefs).toContain('/admin/settings');
     });
 

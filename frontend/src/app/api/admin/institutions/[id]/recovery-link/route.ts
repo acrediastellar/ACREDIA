@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateAccountSetupLink } from '@/lib/accountSetupLink';
+import { generateAccountSetupLink, SETUP_LINK_VALID_HOURS } from '@/lib/accountSetupLink';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -17,8 +17,6 @@ const idSchema = z.string().uuid();
 
 /** Matches the invite lifetime used when an institution is first provisioned. */
 const INVITE_TTL_DAYS = 7;
-/** Supabase caps any emailed or generated link at 24 hours (`otp_expiry`). */
-const LINK_VALID_HOURS = 24;
 
 const requestSchema = z.object({
     type: z.enum(['recovery', 'invite']).default('recovery'),
@@ -125,6 +123,44 @@ export async function POST(
                 ? `${origin}/auth/accept-invite?next=/dashboard`
                 : `${origin}/auth/reset-password?next=/dashboard`;
 
+        // Acceptance is checked per membership (Issue #307), so an invitation
+        // needs a pending owner. Checked before the link is made: generating
+        // one invalidates whatever link the contact already holds.
+        let pocMemberUserId: string | null = null;
+        if (linkType === 'invite') {
+            const { data: ownerMembership, error: ownerMembershipError } = await supabase
+                .from('institution_users')
+                .select('auth_user_id')
+                .eq('institution_id', institution.id)
+                .in('role', ['owner', 'poc'])
+                .eq('status', 'invited')
+                .order('created_at', { ascending: true })
+                .limit(1)
+                .maybeSingle();
+
+            if (ownerMembershipError) {
+                structuredLog('ERROR', 'Failed to look up the pending POC membership', requestId, {
+                    error: ownerMembershipError,
+                    institutionId: institution.id,
+                });
+                return NextResponse.json(
+                    { success: false, error: 'Failed to refresh the invitation window' },
+                    { status: 500 },
+                );
+            }
+
+            pocMemberUserId = ownerMembership?.auth_user_id ?? null;
+            if (!pocMemberUserId) {
+                return NextResponse.json(
+                    {
+                        success: false,
+                        error: 'This contact has already accepted the invitation. Generate a password reset link instead.',
+                    },
+                    { status: 409 },
+                );
+            }
+        }
+
         // 3. Generate single-use link via Supabase Auth Admin API
         const { data: linkData, error: linkError } = await generateAccountSetupLink(
             supabase,
@@ -163,52 +199,25 @@ export async function POST(
                 invitedAt.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
             ).toISOString();
 
-            const { error: inviteUpdateError } = await supabase
-                .from('institutions')
-                .update({
-                    invited_at: invitedAt.toISOString(),
-                    invite_expires_at: inviteExpiresAt,
-                    invite_accepted_at: null,
-                })
-                .eq('id', institution.id);
-
-            if (inviteUpdateError) {
-                structuredLog('WARN', 'Failed to record the new invite window', requestId, {
-                    error: inviteUpdateError,
-                    institutionId: institution.id,
-                });
-            }
-
-            // Acceptance is checked per membership (Issue #307), so the POC's
-            // pending membership must move to the same window — otherwise a
-            // regenerated link would be refused as expired.
-            // Look up the owner's membership rather than the deprecated column.
-            const { data: ownerMembership, error: ownerMembershipError } = await supabase
-                .from('institution_users')
-                .select('auth_user_id')
-                .eq('institution_id', institution.id)
-                .in('role', ['owner', 'poc'])
-                .eq('status', 'invited')
-                .order('created_at', { ascending: true })
-                .limit(1)
-                .maybeSingle();
-
-            // Without the membership the regenerated link would be refused as
-            // expired; say so now rather than hand the admin a dead link.
-            if (ownerMembershipError) {
-                structuredLog('ERROR', 'Failed to look up the pending POC membership', requestId, {
-                    error: ownerMembershipError,
-                    institutionId: institution.id,
-                });
-                return NextResponse.json(
-                    { success: false, error: 'Failed to refresh the invitation window' },
-                    { status: 500 },
-                );
-            }
-
-            const pocMemberUserId = ownerMembership?.auth_user_id ?? null;
-
             if (pocMemberUserId) {
+                // Only while the invitation is open: resetting it for a contact
+                // who has accepted would show the institution as not onboarded.
+                const { error: inviteUpdateError } = await supabase
+                    .from('institutions')
+                    .update({
+                        invited_at: invitedAt.toISOString(),
+                        invite_expires_at: inviteExpiresAt,
+                        invite_accepted_at: null,
+                    })
+                    .eq('id', institution.id);
+
+                if (inviteUpdateError) {
+                    structuredLog('WARN', 'Failed to record the new invite window', requestId, {
+                        error: inviteUpdateError,
+                        institutionId: institution.id,
+                    });
+                }
+
                 const { error: membershipUpdateError } = await supabase
                     .from('institution_users')
                     .update({
@@ -246,7 +255,7 @@ export async function POST(
                 linkType,
                 singleUse: true,
                 regenerated: isRegeneration,
-                expiresInHours: LINK_VALID_HOURS,
+                expiresInHours: SETUP_LINK_VALID_HOURS,
                 inviteExpiresAt,
             },
         });
@@ -269,7 +278,7 @@ export async function POST(
             link: actionLink,
             type: linkType,
             email: institution.email,
-            expiresInHours: LINK_VALID_HOURS,
+            expiresInHours: SETUP_LINK_VALID_HOURS,
             inviteExpiresAt,
             message: `Single-use ${linkType} link generated. Any previously generated link has been invalidated.`,
         });

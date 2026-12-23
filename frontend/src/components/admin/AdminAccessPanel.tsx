@@ -51,13 +51,13 @@ function Row({
  */
 export function AdminAccessPanel() {
     const { user } = useAuth();
-    const { address, isOwner, isChecking, contractOwner } = useContractOwner();
+    const { address, isOwner, isChecking, checkFailed, contractOwner } = useContractOwner();
 
     const shorten = (value: string | null | undefined) =>
         value && value.length > 12 ? `${value.slice(0, 6)}…${value.slice(-4)}` : value || '—';
 
     return (
-        <Card className="p-6">
+        <Card className="gap-0 p-6">
             <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <ShieldCheck className="h-5 w-5" />
@@ -65,7 +65,8 @@ export function AdminAccessPanel() {
                 <div>
                     <h2 className="text-lg font-semibold text-foreground">Administrator access</h2>
                     <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                        Admin actions pass three independent checks. All three must hold.
+                        Your account opens this console. Changes to the contract also need the
+                        contract owner wallet.
                     </p>
                 </div>
             </div>
@@ -90,14 +91,18 @@ export function AdminAccessPanel() {
                             ? 'Checking the connected wallet against the contract…'
                             : isOwner
                               ? 'Connected wallet owns the credential contract'
-                              : 'Connect the deploying wallet to authorize issuers'
+                              : 'Needed only to authorize, suspend, revoke or pause'
                     }
                     value={
                         isChecking
                             ? 'checking…'
                             : isOwner
                               ? shorten(address)
-                              : shorten(contractOwner) || 'not connected'
+                              : checkFailed
+                                ? 'could not check'
+                              : address
+                                ? `needs ${shorten(contractOwner)}`
+                                : 'not connected'
                     }
                     state={isOwner ? 'ok' : 'warn'}
                 />
@@ -105,7 +110,7 @@ export function AdminAccessPanel() {
                     label="Network"
                     hint="Switching networks is a deployment configuration change"
                     value={activeNetwork.networkName}
-                    state={activeNetwork.kind === 'mainnet' ? 'ok' : 'warn'}
+                    state="ok"
                 />
                 <Row
                     label="Credential contract"

@@ -14,7 +14,7 @@ export function AccountInformationPanel() {
     const { user } = useAuth();
 
     return (
-        <Card className="p-6">
+        <Card className="gap-0 p-6">
             <h2 className="text-lg font-semibold text-foreground">Account information</h2>
             <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex items-center justify-between gap-4">

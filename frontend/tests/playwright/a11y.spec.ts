@@ -155,12 +155,27 @@ test.describe('WCAG 2.1 AA accessibility audit', () => {
         // centred), so it gets audited in its own right (ACREDIA-STELLAR#225).
         await applyE2eState(page, { ...admin, walletAddress: null });
 
-        await page.goto('/admin');
+        await page.goto('/admin/authorize');
         await expect(page.getByRole('heading', { name: 'Wallet connection required' })).toBeVisible();
         results = await runAxe(page);
         expect(
             results.violations,
-            `/admin wallet gate violations: ${JSON.stringify(results.violations, null, 2)}`,
+            `/admin/authorize wallet gate violations: ${JSON.stringify(results.violations, null, 2)}`,
         ).toEqual([]);
+    });
+
+    test('admin contract, activity and messages', async ({ page }) => {
+        await seedE2eState(page, adminState());
+        await installE2eRoutes(page);
+
+        await expectNoViolations(page, '/admin/contract');
+        await expectNoViolations(page, '/admin/activity');
+        await expectNoViolations(page, '/admin/messages');
+
+        await page.goto('/admin/contract');
+        await page.getByRole('button', { name: 'Pause contract' }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        const results = await runAxe(page);
+        expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
     });
 });

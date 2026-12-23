@@ -44,7 +44,7 @@ If any of the four cannot be satisfied, **do not proceed.** Escalate instead.
 
 ### 1.3 Actioning the handover
 
-1. Open **Admin console → Institutions → [institution] → POC handover**.
+1. Open **Admin console → Institutions → [institution] → Hand over to someone else**.
 2. Enter the new POC's name and email.
 3. Record, in the reason field: who requested it, on what date, through which
    channel, and how identity was verified.

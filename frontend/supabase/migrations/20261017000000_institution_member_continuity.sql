@@ -247,6 +247,6 @@ ALTER TABLE public.admin_audit_logs
             'remove_member',
             'change_member_role'
         )
-    );
+    ) NOT VALID;
 
 COMMIT;

@@ -52,7 +52,7 @@ export default function AdminLoginPage() {
             }
 
             if (data.user) {
-                toast.success('Login successful! Now connect your contract owner wallet.');
+                toast.success('Signed in');
                 router.push('/admin');
             }
         } catch (error: unknown) {

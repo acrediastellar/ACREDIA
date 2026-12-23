@@ -266,7 +266,7 @@ describe('POST /api/admin/institutions/[id]/recovery-link', () => {
         expect(state.membershipUpdates).toHaveLength(0);
     });
 
-    it('still issues the link when there is no pending membership to move', async () => {
+    it('refuses an invitation once the contact has accepted, leaving their link and status alone', async () => {
         const { POST } = await import('../src/app/api/admin/institutions/[id]/recovery-link/route');
         state.pendingOwner = null;
 
@@ -274,7 +274,8 @@ describe('POST /api/admin/institutions/[id]/recovery-link', () => {
             params: Promise.resolve({ id: '22222222-2222-4222-a222-222222222222' }),
         });
 
-        expect(response.status).toBe(200);
+        expect(response.status).toBe(409);
         expect(state.membershipUpdates).toHaveLength(0);
+        expect(state.auditLogs).toHaveLength(0);
     });
 });

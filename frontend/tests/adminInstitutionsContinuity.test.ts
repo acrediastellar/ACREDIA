@@ -17,6 +17,7 @@ const { mockRequireAdminRequest, mockGetServiceRoleClient } = vi.hoisted(() => (
 vi.mock('../src/lib/serverAuth', () => ({
     requireAdminRequest: mockRequireAdminRequest,
     getServiceRoleClient: mockGetServiceRoleClient,
+    isTrustedAdminEmail: (email: string) => email === 'boss@acredia.test',
 }));
 vi.mock('../src/lib/rateLimit', () => ({ enforceRateLimit: vi.fn(async () => null) }));
 
@@ -52,7 +53,11 @@ beforeEach(() => {
             },
         ],
     };
-    mockGetServiceRoleClient.mockReturnValue(createFakeSupabase(tables).client);
+    mockGetServiceRoleClient.mockReturnValue(
+        createFakeSupabase(tables, {
+            rpc: () => ({ data: [{ institution_id: SOLO, total: 1200, active: 1150 }], error: null }),
+        }).client,
+    );
 });
 
 describe('GET /api/admin/institutions — continuity', () => {
@@ -75,6 +80,9 @@ describe('GET /api/admin/institutions — continuity', () => {
             memberLossAt: '2026-10-10T00:00:00Z',
         });
         expect(byName['Solo College'].memberLossAt).toBeNull();
+        // Counted by the database, so not capped at the API's 1,000 rows.
+        expect(byName['Solo College']).toMatchObject({ credentialCount: 1200, activeCredentialCount: 1150 });
+        expect(byName['Covered University'].credentialCount).toBe(0);
     });
 });
 
@@ -172,9 +180,13 @@ describe('migration 20261017000000_institution_member_continuity', () => {
 
     it('defines the final audit vocabulary validated, after earlier ones that tolerate re-runs', () => {
         // The latest definition must validate every row …
-        const finalDefinition = migration.slice(migration.indexOf('ADD CONSTRAINT admin_audit_logs_action_check'));
+        const latest = read('20261223000000_admin_controls.sql');
+        const finalDefinition = latest.slice(latest.indexOf('ADD CONSTRAINT admin_audit_logs_action_check'));
         expect(finalDefinition.slice(0, finalDefinition.indexOf(';'))).not.toMatch(/NOT VALID/);
-        for (const action of ['invite_member', 'resend_member_invite', 'remove_member', 'change_member_role']) {
+        for (const action of [
+            'invite_member', 'resend_member_invite', 'remove_member', 'change_member_role',
+            'authorize_institution', 'suspend_institution', 'revoke_credential', 'pause_contract', 'resume_contract',
+        ]) {
             expect(finalDefinition).toContain(`'${action}'`);
         }
         // … while older, narrower ones must not abort a schema.sql re-run.
@@ -182,6 +194,7 @@ describe('migration 20261017000000_institution_member_continuity', () => {
             '20260807000000_institution_provisioning.sql',
             '20260809000000_triage_self_signups.sql',
             '20260810000000_student_provisioning_and_claim.sql',
+            '20261017000000_institution_member_continuity.sql',
         ]) {
             expect(read(older), older).toMatch(/\)\s*NOT VALID;/);
         }
