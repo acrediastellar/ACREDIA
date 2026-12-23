@@ -4,8 +4,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    getCachedIssuerAuthorization,
+    getCachedRevocationStatus,
     getLastKnownVerification,
     LAST_KNOWN_TTL_SECONDS,
+    REVOCATION_TTL_SECONDS,
+    setCachedIssuerAuthorization,
+    setCachedRevocationStatus,
     setLastKnownVerification,
     type LastKnownVerification,
 } from '../src/lib/verificationCache';
@@ -30,22 +35,36 @@ function record(overrides: Partial<LastKnownVerification> = {}): LastKnownVerifi
     };
 }
 
-/** An in-memory Upstash REST API: GET /get/:key and POST /set/:key. */
+type Command = [name: string, key: string, value?: string, option?: string, ttl?: number];
+
+/**
+ * An in-memory Upstash REST API, following its documented protocol: one
+ * command as a JSON array POSTed to the root URL, or several to /pipeline.
+ * Anything else is refused, so a wrongly shaped request cannot pass here and
+ * fail against the real service.
+ */
 function stubRedis(initial: Record<string, string> = {}) {
     const store = new Map(Object.entries(initial));
     const ttls = new Map<string, number>();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(String(input));
-        const [, op, rawKey] = url.pathname.split('/');
-        const key = decodeURIComponent(rawKey);
-        if (op === 'get') return Response.json({ result: store.get(key) ?? null });
-        if (op === 'set') {
-            const [value, , ttl] = JSON.parse(String(init?.body)) as [string, string, number];
+    const run = ([name, key, value, option, ttl]: Command) => {
+        const command = name.toUpperCase();
+        if (command === 'GET') return { result: store.get(key) ?? null };
+        if (command === 'SET' && value !== undefined && option?.toUpperCase() === 'EX' && ttl) {
             store.set(key, value);
             ttls.set(key, ttl);
-            return Response.json({ result: 'OK' });
+            return { result: 'OK' };
         }
-        return new Response('unknown', { status: 400 });
+        return { error: 'ERR unknown command' };
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(input));
+        if (init?.method === 'POST' && pathname === '/pipeline') {
+            return Response.json((JSON.parse(String(init.body)) as Command[]).map(run));
+        }
+        if (init?.method === 'POST' && pathname === '/') {
+            return Response.json(run(JSON.parse(String(init.body)) as Command));
+        }
+        return Response.json({ error: 'ERR unexpected request' }, { status: 400 });
     });
     vi.stubGlobal('fetch', fetchMock);
     return { store, ttls, fetchMock };
@@ -116,5 +135,41 @@ describe('last known verification', () => {
         vi.stubGlobal('fetch', fetchMock);
         await expect(getLastKnownVerification('7')).resolves.toBeNull();
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('short-lived flags', () => {
+    it.each([true, false])('round-trips %s for revocation and issuer authorization, with an expiry', async (flag) => {
+        const { store, ttls } = stubRedis();
+        await setCachedRevocationStatus('7', flag);
+        await setCachedIssuerAuthorization('GISSUER', flag);
+
+        expect(store.get('verify:revoked:7')).toBe(flag ? '1' : '0');
+        await expect(getCachedRevocationStatus('7')).resolves.toBe(flag);
+        await expect(getCachedIssuerAuthorization('GISSUER')).resolves.toBe(flag);
+        expect(ttls.get('verify:revoked:7')).toBe(REVOCATION_TTL_SECONDS);
+        expect(ttls.get('verify:issuer:GISSUER')).toBe(REVOCATION_TTL_SECONDS);
+    });
+
+    it('is a miss, not an error, when Redis refuses the request or the URL is invalid', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Unauthorized' }, { status: 401 })));
+        await expect(getCachedRevocationStatus('7')).resolves.toBeNull();
+
+        vi.stubEnv('UPSTASH_REDIS_REST_URL', 'not-a-url');
+        await expect(getCachedRevocationStatus('7')).resolves.toBeNull();
+        await expect(setCachedRevocationStatus('7', true)).resolves.toBeUndefined();
+    });
+
+    it('does not log what it was storing when Redis refuses a write', async () => {
+        const logged: string[] = [];
+        for (const method of ['log', 'info', 'warn', 'error'] as const) {
+            vi.spyOn(console, method).mockImplementation((...args) => void logged.push(args.map(String).join(' ')));
+        }
+        vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'ERR max requests limit' }, { status: 400 })));
+        await setLastKnownVerification('7', record());
+        vi.restoreAllMocks();
+
+        expect(logged.join()).toContain('ERR max requests limit');
+        expect(logged.join()).not.toContain('GSTUDENT');
     });
 });
