@@ -65,8 +65,10 @@
         "zod": "^4.6.7"
     },
     "overrides": {
-        "axios": "^1.16.1",
+        "axios": "^1.21.0",
+        "es-toolkit": "^1.53.1",
         "postcss": "^8.5.10",
+        "semver@7": "^7.8.6",
         "toml": "^4.3.0"
     },
     "devDependencies": {
