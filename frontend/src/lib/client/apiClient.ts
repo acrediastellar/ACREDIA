@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
 export type QueryParamValue = string | number | boolean | null | undefined;
@@ -120,6 +121,14 @@ async function fetchWithAuthRetry(
         const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
 
         if (refreshError || !refreshed?.session) {
+            // The session is over (signed out elsewhere, or deleted). The server
+            // has already cleared its cookie, so the auth client reports nothing
+            // by itself, and the page would stay up with every request failing.
+            // This tells it, and `ProtectedRoute` then asks for a new sign-in.
+            // A failed connection is not that: the session may still be good.
+            if (!isAuthRetryableFetchError(refreshError)) {
+                await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+            }
             const payload = await readErrorPayload(response);
             throw new ApiAuthError(
                 payload?.error || 'Your session expired. Please sign in again.',

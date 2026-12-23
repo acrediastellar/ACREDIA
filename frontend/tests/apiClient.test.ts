@@ -1,15 +1,18 @@
+import { AuthRetryableFetchError, AuthSessionMissingError } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockRefreshSession } = vi.hoisted(() => ({
+const { mockRefreshSession, mockSignOut } = vi.hoisted(() => ({
     mockRefreshSession: vi.fn(),
+    mockSignOut: vi.fn(),
 }));
 
 vi.mock('../src/lib/supabase', () => ({
     supabase: {
         auth: {
             refreshSession: mockRefreshSession,
+            signOut: mockSignOut,
         },
     },
 }));
@@ -30,6 +33,7 @@ describe('apiClient', () => {
         vi.stubGlobal('fetch', fetchMock);
         fetchMock.mockReset();
         mockRefreshSession.mockReset();
+        mockSignOut.mockReset().mockResolvedValue({ error: null });
     });
 
     afterEach(() => {
@@ -184,6 +188,21 @@ describe('apiClient', () => {
 
         await expect(api.get('/api/student/credentials')).rejects.toBeInstanceOf(ApiAuthError);
         expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('signs out locally when the session is over, but not when the refresh could not connect', async () => {
+        fetchMock.mockImplementation(async () => jsonResponse({ success: false, error: 'Unauthorized' }, 401));
+
+        mockRefreshSession.mockResolvedValue({
+            data: { session: null },
+            error: new AuthRetryableFetchError('Failed to fetch', 0),
+        });
+        await expect(api.get('/api/test')).rejects.toBeInstanceOf(ApiAuthError);
+        expect(mockSignOut).not.toHaveBeenCalled();
+
+        mockRefreshSession.mockResolvedValue({ data: { session: null }, error: new AuthSessionMissingError() });
+        await expect(api.get('/api/test')).rejects.toBeInstanceOf(ApiAuthError);
+        expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
     });
 
     it('propagates network errors without wrapping them as ApiAuthError', async () => {
