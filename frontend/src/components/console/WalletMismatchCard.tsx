@@ -48,8 +48,8 @@ export function WalletMismatchCard({ profile }: { profile: InstitutionProfile })
                         <DialogTitle>Change your institution&apos;s wallet?</DialogTitle>
                         <DialogDescription>
                             Your institution will lose its verified status and cannot issue credentials until
-                            Acredia authorizes the new wallet. Credentials you already issued stay valid, but only
-                            the old wallet can revoke them.
+                            Acredia authorizes the new wallet. Credentials you already issued stay valid, but the
+                            new wallet cannot revoke them: only the old wallet or Acredia can.
                         </DialogDescription>
                     </DialogHeader>
                     <p className="break-all font-mono text-xs text-foreground">{profile.address}</p>

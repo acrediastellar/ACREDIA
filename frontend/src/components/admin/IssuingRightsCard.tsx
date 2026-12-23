@@ -123,7 +123,7 @@ export function IssuingRightsCard({
                 consequences={[
                     'It cannot issue new credentials.',
                     'Credentials it has already issued stay valid. Revoke those separately if needed.',
-                    'It can still revoke credentials it issued.',
+                    'It cannot revoke credentials either. You still can.',
                 ]}
                 confirmLabel="Suspend institution"
                 destructive

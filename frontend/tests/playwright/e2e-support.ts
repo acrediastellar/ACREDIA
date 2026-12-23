@@ -322,7 +322,8 @@ export async function installE2eRoutes(page: Page, { team = soloTeam() }: { team
                 success: true,
                 contract: {
                     owner: state?.contractOwner ?? '',
-                    pendingOwner: null,
+                    pendingOwner: state?.contractPendingOwner ?? null,
+                    guardian: state?.contractGuardian ?? null,
                     paused: Boolean(state?.contractPaused),
                     pendingUpgrade: null,
                 },

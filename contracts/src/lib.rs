@@ -99,6 +99,8 @@ pub enum ContractError {
     UpgradeTimelockActive = 16,
     /// `expires_at` is not after the ledger time at issuance.
     InvalidExpiry = 18,
+    /// `guardian_pause` was called but no guardian is set.
+    NoGuardian = 19,
 }
 
 #[contracttype]
@@ -114,6 +116,7 @@ pub enum DataKey {
     Paused,
     IssuerProfile(Address),
     PendingUpgrade,
+    Guardian,
 }
 
 /// An issued credential.
@@ -232,6 +235,21 @@ pub struct OwnerTransferAccepted {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnerTransferCancelled {
+    #[topic]
+    pub owner: Address,
+    pub new_owner: Address,
+}
+
+/// The emergency pause key was set, replaced or (`None`) removed.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GuardianChanged {
+    pub guardian: Option<Address>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IssuerAuthorized {
     #[topic]
     pub issuer: Address,
@@ -295,7 +313,10 @@ pub struct CredentialRevokedByOwner {
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Paused {}
+pub struct Paused {
+    /// The owner or the guardian, whichever paused.
+    pub by: Address,
+}
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -394,6 +415,12 @@ fn contract_is_paused(env: &Env) -> bool {
         .instance()
         .get::<DataKey, bool>(&DataKey::Paused)
         .unwrap_or(false)
+}
+
+fn set_paused_by(env: &Env, by: Address) {
+    env.storage().instance().set(&DataKey::Paused, &true);
+    extend_instance_ttl(env);
+    Paused { by }.publish(env);
 }
 
 /// Whether `issuer` is authorized, extending the authorization's TTL when it
@@ -503,6 +530,25 @@ impl AcrediaCredential {
         Ok(())
     }
 
+    /// Withdraw an ownership transfer that has not been accepted. Without it, a
+    /// transfer proposed to a wrong or lost address could be accepted forever.
+    pub fn cancel_owner_transfer(env: Env) -> Result<(), ContractError> {
+        let owner = read_owner(&env);
+        owner.require_auth();
+
+        let new_owner: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::PendingOwner)
+            .ok_or(ContractError::NoPendingOwner)?;
+        env.storage().instance().remove(&DataKey::PendingOwner);
+        extend_instance_ttl(&env);
+
+        OwnerTransferCancelled { owner, new_owner }.publish(&env);
+
+        Ok(())
+    }
+
     /// Allow `issuer` to issue credentials. Idempotent: authorizing an issuer
     /// that is already authorized succeeds without emitting an event, so a
     /// retried admin transaction never shows as a failure.
@@ -527,11 +573,12 @@ impl AcrediaCredential {
         Ok(())
     }
 
-    /// Revoke an issuer's permission to issue new credentials.
+    /// Revoke an issuer's permission to issue and revoke credentials.
     ///
-    /// This does not mutate previously issued credentials. Existing credentials
-    /// remain verifiable and keep their original issuance metadata, while the
-    /// issuer is simply prevented from issuing new credentials in the future.
+    /// This does not mutate previously issued credentials: they remain
+    /// verifiable. While the issuer is not authorized, only the owner can
+    /// revoke them (`admin_revoke_credential`), so a stolen or fraudulent
+    /// issuer wallet cannot permanently destroy genuine credentials.
     ///
     /// Idempotent: revoking an issuer that is not authorized succeeds without
     /// emitting an event.
@@ -853,6 +900,8 @@ impl AcrediaCredential {
         Ok(results)
     }
 
+    /// Revoke a credential as the issuer that issued it. The issuer must still
+    /// be authorized; see `revoke_issuer`.
     pub fn revoke_credential(
         env: Env,
         token_id: u64,
@@ -873,6 +922,9 @@ impl AcrediaCredential {
         if credential.issuer != issuer {
             return Err(ContractError::UnauthorizedRevoker);
         }
+        if !check_and_extend_authorization(&env, &issuer) {
+            return Err(ContractError::IssuerNotAuthorized);
+        }
         if credential.revoked {
             return Err(ContractError::AlreadyRevoked);
         }
@@ -892,13 +944,11 @@ impl AcrediaCredential {
         Ok(())
     }
 
+    /// Revoke any credential as the platform. Works while paused, so fraudulent
+    /// credentials can be revoked without letting anyone issue again.
     pub fn admin_revoke_credential(env: Env, token_id: u64) -> Result<(), ContractError> {
         let owner = read_owner(&env);
         owner.require_auth();
-
-        if contract_is_paused(&env) {
-            return Err(ContractError::ContractPaused);
-        }
 
         let mut credential: Credential = env
             .storage()
@@ -1022,22 +1072,56 @@ impl AcrediaCredential {
 
     /// Emergency circuit breaker for credential state.
     ///
-    /// While paused, `issue_credential`, `batch_issue_credential`,
-    /// `revoke_credential` and `admin_revoke_credential` fail with
-    /// `ContractPaused`. Reads, verification and `bump_credential` keep
-    /// working, so existing credentials stay verifiable and alive.
+    /// While paused, `issue_credential`, `batch_issue_credential` and
+    /// `revoke_credential` fail with `ContractPaused`. Reads, verification and
+    /// `bump_credential` keep working, so existing credentials stay verifiable
+    /// and alive.
     ///
-    /// Owner governance is *not* paused: `authorize_issuer`, `revoke_issuer`,
-    /// ownership transfer, upgrades and `unpause` all still work. Pause is
+    /// The owner is *not* paused: `admin_revoke_credential`,
+    /// `authorize_issuer`, `revoke_issuer`, ownership transfer, upgrades and
+    /// `unpause` all still work. Pause is
     /// therefore no defence against a compromised owner key. See
     /// docs/ops/incident-response.md for when to use it.
     pub fn pause(env: Env) -> Result<(), ContractError> {
         let owner = read_owner(&env);
         owner.require_auth();
-        env.storage().instance().set(&DataKey::Paused, &true);
-        extend_instance_ttl(&env);
-        Paused {}.publish(&env);
+        set_paused_by(&env, owner);
         Ok(())
+    }
+
+    /// Pause with the guardian key. The owner is a multisig, which takes time
+    /// to sign; the guardian is one key that can stop the contract at once and
+    /// do nothing else. Only the owner can unpause.
+    pub fn guardian_pause(env: Env) -> Result<(), ContractError> {
+        let guardian: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Guardian)
+            .ok_or(ContractError::NoGuardian)?;
+        guardian.require_auth();
+        set_paused_by(&env, guardian);
+        Ok(())
+    }
+
+    /// Set, replace or (with `None`) remove the guardian. If its key is
+    /// stolen, remove it before unpausing, or it can pause again.
+    pub fn set_guardian(env: Env, guardian: Option<Address>) -> Result<(), ContractError> {
+        let owner = read_owner(&env);
+        owner.require_auth();
+
+        match &guardian {
+            Some(address) => env.storage().instance().set(&DataKey::Guardian, address),
+            None => env.storage().instance().remove(&DataKey::Guardian),
+        }
+        extend_instance_ttl(&env);
+
+        GuardianChanged { guardian }.publish(&env);
+        Ok(())
+    }
+
+    pub fn get_guardian(env: Env) -> Option<Address> {
+        extend_instance_ttl(&env);
+        env.storage().instance().get(&DataKey::Guardian)
     }
 
     /// Restore normal operation after an emergency pause.
@@ -2714,11 +2798,14 @@ mod tests {
 
     #[test]
     fn test_pause_event() {
-        let (env, contract, _, _, _) = setup();
+        let (env, contract, owner, _, _) = setup();
         env.as_contract(&contract, || {
             AcrediaCredential::pause(env.clone()).unwrap();
         });
-        assert_eq!(last_event(&env), Paused {}.to_xdr(&env, &contract));
+        assert_eq!(
+            last_event(&env),
+            Paused { by: owner }.to_xdr(&env, &contract)
+        );
     }
 
     #[test]
@@ -2742,9 +2829,9 @@ mod tests {
     // ---------------------------------------------------------------------------
 
     #[test]
-    fn test_pause_blocks_admin_revoke() {
-        // Pausing also blocks the platform override: a responder who pauses
-        // must unpause before revoking fraudulent credentials.
+    fn test_admin_revoke_works_while_paused() {
+        // A responder can stop all issuing first, then revoke the fraudulent
+        // credentials, without reopening the contract in between.
         let (env, contract, _, issuer, student) = setup();
         let token_id = env.as_contract(&contract, || {
             AcrediaCredential::issue_credential(
@@ -2760,10 +2847,170 @@ mod tests {
             AcrediaCredential::pause(env.clone()).unwrap();
         });
         env.as_contract(&contract, || {
-            let result = AcrediaCredential::admin_revoke_credential(env.clone(), token_id);
-            assert_eq!(result, Err(ContractError::ContractPaused));
-            assert!(!AcrediaCredential::is_revoked(env.clone(), token_id));
+            AcrediaCredential::admin_revoke_credential(env.clone(), token_id).unwrap();
+            assert!(AcrediaCredential::is_revoked(env.clone(), token_id));
+            assert!(AcrediaCredential::is_paused(env.clone()));
         });
+    }
+
+    #[test]
+    fn test_deauthorized_issuer_cannot_revoke() {
+        let (env, contract, _, issuer, student) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        let token_id = client.issue_credential(&student, &issuer, &dummy_hash(&env, 43), &None);
+
+        client.revoke_issuer(&issuer);
+        assert_eq!(
+            client.try_revoke_credential(&token_id, &issuer),
+            Err(Ok(ContractError::IssuerNotAuthorized))
+        );
+        assert!(!client.is_revoked(&token_id));
+
+        // Reinstating the issuer gives the right back.
+        client.authorize_issuer(&issuer);
+        client.revoke_credential(&token_id, &issuer);
+        assert!(client.is_revoked(&token_id));
+    }
+
+    // Guardian
+
+    /// Runs `call` with exactly one address able to authorize, and only for
+    /// `fn_name`.
+    fn authorize_only(
+        env: &Env,
+        contract: &Address,
+        signer: &Address,
+        fn_name: &'static str,
+        args: Vec<soroban_sdk::Val>,
+    ) {
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: signer,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract,
+                fn_name,
+                args,
+                sub_invokes: &[],
+            },
+        }]);
+    }
+
+    #[test]
+    fn test_guardian_can_pause_but_not_unpause() {
+        let (env, contract, _, _, _) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        let guardian = Address::generate(&env);
+        client.set_guardian(&Some(guardian.clone()));
+        assert_eq!(client.get_guardian(), Some(guardian.clone()));
+
+        authorize_only(&env, &contract, &guardian, "guardian_pause", Vec::new(&env));
+        client.guardian_pause();
+        assert_eq!(
+            last_event(&env),
+            Paused {
+                by: guardian.clone()
+            }
+            .to_xdr(&env, &contract)
+        );
+        assert!(client.is_paused());
+
+        authorize_only(&env, &contract, &guardian, "unpause", Vec::new(&env));
+        assert!(client.try_unpause().is_err());
+        authorize_only(
+            &env,
+            &contract,
+            &guardian,
+            "set_guardian",
+            (None::<Address>,).into_val(&env),
+        );
+        assert!(client.try_set_guardian(&None).is_err());
+        assert!(client.is_paused());
+        assert_eq!(client.get_guardian(), Some(guardian));
+    }
+
+    #[test]
+    fn test_guardian_pause_requires_the_guardian() {
+        let (env, contract, owner, _, _) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        assert_eq!(
+            client.try_guardian_pause(),
+            Err(Ok(ContractError::NoGuardian))
+        );
+
+        client.set_guardian(&Some(Address::generate(&env)));
+        authorize_only(&env, &contract, &owner, "guardian_pause", Vec::new(&env));
+        assert!(client.try_guardian_pause().is_err());
+        assert!(!client.is_paused());
+    }
+
+    #[test]
+    fn test_removed_guardian_cannot_pause() {
+        let (env, contract, _, _, _) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        client.set_guardian(&Some(Address::generate(&env)));
+        client.set_guardian(&None);
+        assert_eq!(
+            last_event(&env),
+            GuardianChanged { guardian: None }.to_xdr(&env, &contract)
+        );
+        assert_eq!(client.get_guardian(), None);
+        assert_eq!(
+            client.try_guardian_pause(),
+            Err(Ok(ContractError::NoGuardian))
+        );
+    }
+
+    #[test]
+    fn test_set_guardian_requires_owner_auth() {
+        let (env, contract, _, _, _) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+
+        env.set_auths(&[]);
+        assert!(client
+            .try_set_guardian(&Some(Address::generate(&env)))
+            .is_err());
+        assert_eq!(client.get_guardian(), None);
+    }
+
+    // Cancelling an ownership transfer
+
+    #[test]
+    fn test_cancelled_owner_transfer_cannot_be_accepted() {
+        let (env, contract, owner, _, _) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        let new_owner = Address::generate(&env);
+        client.transfer_owner(&new_owner);
+
+        client.cancel_owner_transfer();
+        assert_eq!(
+            last_event(&env),
+            OwnerTransferCancelled {
+                owner: owner.clone(),
+                new_owner
+            }
+            .to_xdr(&env, &contract)
+        );
+        assert_eq!(client.get_pending_owner(), None);
+        assert_eq!(
+            client.try_accept_owner(),
+            Err(Ok(ContractError::NoPendingOwner))
+        );
+        assert_eq!(client.get_owner(), owner);
+        assert_eq!(
+            client.try_cancel_owner_transfer(),
+            Err(Ok(ContractError::NoPendingOwner))
+        );
+    }
+
+    #[test]
+    fn test_cancel_owner_transfer_requires_owner_auth() {
+        let (env, contract, _, _, _) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        let new_owner = Address::generate(&env);
+        client.transfer_owner(&new_owner);
+
+        env.set_auths(&[]);
+        assert!(client.try_cancel_owner_transfer().is_err());
+        assert_eq!(client.get_pending_owner(), Some(new_owner));
     }
 
     #[test]

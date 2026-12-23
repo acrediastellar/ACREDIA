@@ -51,6 +51,9 @@ export function OwnerActionDialog({
     confirmLabel,
     destructive = false,
     needsReason = true,
+    guardian = null,
+    ready = true,
+    children,
     sign,
     record,
     successMessage,
@@ -64,6 +67,11 @@ export function OwnerActionDialog({
     confirmLabel: string;
     destructive?: boolean;
     needsReason?: boolean;
+    /** The emergency wallet, for the one action it may sign besides the owner. */
+    guardian?: string | null;
+    /** False while the fields passed as children are incomplete. */
+    ready?: boolean;
+    children?: ReactNode;
     /** The transaction hash, or null when the contract needs no change. */
     sign: (signer: StellarSigner) => Promise<string | null>;
     record: (transactionHash: string | null, reason: string) => Promise<void>;
@@ -77,6 +85,7 @@ export function OwnerActionDialog({
     const [error, setError] = useState('');
     const [signed, setSigned] = useState<{ hash: string | null } | null>(null);
 
+    const canSign = isOwner || Boolean(address && guardian && address === guardian);
     const busy = step !== 'idle';
     const reasonReady = !needsReason || reason.trim().length >= MIN_REASON_LENGTH;
 
@@ -95,7 +104,7 @@ export function OwnerActionDialog({
         let result = signed;
         try {
             if (!result) {
-                if (!signer) throw new Error('Connect the contract owner wallet first.');
+                if (!signer) throw new Error('Connect the wallet first.');
                 setStep('signing');
                 result = { hash: await sign(signer) };
                 // Nothing signed means nothing to protect: a retry asks again.
@@ -138,6 +147,8 @@ export function OwnerActionDialog({
                     </ul>
                 )}
 
+                {children}
+
                 {needsReason && (
                     <div className="space-y-2">
                         <Label htmlFor="owner-action-reason">Reason</Label>
@@ -158,23 +169,31 @@ export function OwnerActionDialog({
                 {!address ? (
                     <div className="space-y-3 rounded-lg border border-border bg-secondary/40 p-4">
                         <p className="text-sm text-foreground">
-                            This is signed by the contract owner wallet. Connect it to continue.
+                            {guardian
+                                ? 'This is signed by the contract owner wallet or the emergency wallet. Connect either to continue.'
+                                : 'This is signed by the contract owner wallet. Connect it to continue.'}
                         </p>
                         <ConnectWallet />
                     </div>
-                ) : checkFailed ? (
+                ) : checkFailed && !canSign ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/25 bg-warning/8 p-4 text-sm text-foreground">
                         <p>Could not check the wallet against the contract.</p>
                         <Button size="sm" variant="outline" onClick={recheck}>
                             Check again
                         </Button>
                     </div>
-                ) : !isChecking && !isOwner ? (
+                ) : !isChecking && !canSign ? (
                     <div className="rounded-lg border border-warning/25 bg-warning/8 p-4 text-sm text-foreground">
                         <p>The connected wallet is not the contract owner. Switch to:</p>
                         <p className="mt-1 font-mono text-xs break-all">
                             {contractOwner}
                         </p>
+                        {guardian && (
+                            <>
+                                <p className="mt-2">Or to the emergency wallet:</p>
+                                <p className="mt-1 font-mono text-xs break-all">{guardian}</p>
+                            </>
+                        )}
                     </div>
                 ) : null}
 
@@ -194,7 +213,7 @@ export function OwnerActionDialog({
                     <Button
                         variant={destructive ? 'destructive' : 'default'}
                         onClick={run}
-                        disabled={busy || !reasonReady || (!signed && (!isOwner || !signer))}
+                        disabled={busy || !ready || !reasonReady || (!signed && (!canSign || !signer))}
                     >
                         {step === 'signing'
                             ? 'Waiting for the wallet…'
@@ -202,7 +221,7 @@ export function OwnerActionDialog({
                               ? 'Saving…'
                               : signed
                                 ? 'Try again'
-                                : address && isChecking
+                                : address && isChecking && !canSign
                                   ? 'Checking wallet…'
                                   : confirmLabel}
                     </Button>

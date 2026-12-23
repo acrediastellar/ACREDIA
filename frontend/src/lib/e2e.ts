@@ -78,6 +78,8 @@ export interface E2eState {
     walletAddress?: string | null;
     contractOwner?: string;
     contractPaused?: boolean;
+    contractGuardian?: string | null;
+    contractPendingOwner?: string | null;
     authorizedIssuers?: string[];
     institution?: {
         id: string;

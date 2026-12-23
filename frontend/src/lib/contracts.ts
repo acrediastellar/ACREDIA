@@ -454,16 +454,55 @@ export async function revokeIssuer(
     });
 }
 
-/** Stops, or resumes, all issuing and revoking on the contract. */
+/**
+ * Stops, or resumes, issuing and revoking by every institution. The guardian
+ * signs its own call, which can only pause.
+ */
 export async function setContractPaused(
     admin: StellarSigner,
     paused: boolean,
+    asGuardian = false,
     onProgress?: ContractProgressCallback,
 ): Promise<string> {
     return executeLedgerOperation('set_paused', [paused], admin, async () => {
         const result = await invokeContractMethod(
             getContractAddress('CREDENTIAL_NFT'),
-            paused ? 'pause' : 'unpause',
+            !paused ? 'unpause' : asGuardian ? 'guardian_pause' : 'pause',
+            [],
+            admin,
+            onProgress,
+        );
+        return result.transactionHash;
+    });
+}
+
+/** Sets the emergency pause key, or removes it with null. */
+export async function setContractGuardian(
+    admin: StellarSigner,
+    guardian: string | null,
+    onProgress?: ContractProgressCallback,
+): Promise<string> {
+    return executeLedgerOperation('set_guardian', [guardian], admin, async () => {
+        const result = await invokeContractMethod(
+            getContractAddress('CREDENTIAL_NFT'),
+            'set_guardian',
+            [guardian ? new Address(guardian).toScVal() : xdr.ScVal.scvVoid()],
+            admin,
+            onProgress,
+        );
+        return result.transactionHash;
+    });
+}
+
+/** Withdraws an ownership transfer that has not been accepted. */
+export async function cancelOwnerTransfer(
+    admin: StellarSigner,
+    onProgress?: ContractProgressCallback,
+): Promise<string> {
+    return executeLedgerOperation('cancel_owner_transfer', [], admin, async () => {
+        const result = await invokeContractMethod(
+            getContractAddress('CREDENTIAL_NFT'),
+            'cancel_owner_transfer',
             [],
             admin,
             onProgress,

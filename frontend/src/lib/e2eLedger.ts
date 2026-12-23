@@ -172,6 +172,22 @@ export const e2eLedgerWrites = {
         });
         return paused ? 'e2e-pause-tx' : 'e2e-unpause-tx';
     },
+
+    setGuardian(guardian: string | null): string {
+        requireEnabledState();
+        updateE2eState((draft) => {
+            draft.contractGuardian = guardian;
+        });
+        return 'e2e-guardian-tx';
+    },
+
+    cancelOwnerTransfer(): string {
+        requireEnabledState();
+        updateE2eState((draft) => {
+            draft.contractPendingOwner = null;
+        });
+        return 'e2e-cancel-transfer-tx';
+    },
 };
 
 /**

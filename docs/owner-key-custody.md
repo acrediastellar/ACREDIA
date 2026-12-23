@@ -88,9 +88,10 @@ and Stellar enforces its multisig threshold. Treat this as an active owner
 compromise: stop privileged operator workflows, notify institutions and the
 incident team, preserve chain evidence, and publish the incident timeline.
 If the attackers have already changed the signer set, recovery may require a
-new contract and publicly documented migration. Do not assume a unilateral
-emergency pause is available. A paused contract also blocks revocation, so a
-pause is not a harmless issuance-only switch.
+new contract and publicly documented migration. The guardian can
+pause alone ([ADR 0010](decisions/0010-emergency-controls.md)), but attackers
+holding the owner account can remove it and unpause. A pause also stops
+institutions revoking, so it is not a harmless issuance-only switch.
 
 ### 3.3 Owner key entirely lost (all holders unavailable)
 

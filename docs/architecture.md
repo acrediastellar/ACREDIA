@@ -73,7 +73,7 @@ Acredia manages the PostgreSQL schema, seed data, and backups using the **Supaba
 - **On-chain is the source of truth.** The database is a convenience index. Status checks read the contract directly, and the share page re-hashes the stored credential and compares it with the on-chain hash, so editing a database row cannot make a credential verify.
 - **Only a hash goes on-chain** — no PII and no pointer to it. The SHA-256 hash is computed over the canonical credential payload.
 - **A token ID shows status only.** The holder's name, the credential's content and its document are visible only through the holder's share link (`/credentials/<share_token>`).
-- **Issuer authorization is owner-gated.** Only the contract owner can `authorize_issuer`; only authorized addresses can issue; only the issuing address can revoke its own credentials.
+- **Issuer authorization is owner-gated.** Only the contract owner can `authorize_issuer`; only authorized addresses can issue; only the issuing address, while authorized, can revoke its own credentials; the owner can revoke any.
 - **Role resolution is server-side.** UI role never grants privilege on its own; API routes and Postgres RLS enforce access.
 - **Server secrets stay server-side.** The service-role key and the verification-log hash secret are never exposed as `NEXT_PUBLIC_*`.
 
@@ -114,7 +114,7 @@ See the [roadmap backlog](../ISSUE_DRAFTS.md) and the codebase review (`docs/rev
 
 `AcrediaCredential` (see [`contracts/`](../contracts/) and [`contracts/README.md`](../contracts/README.md)) provides:
 
-- **Ownership & governance:** the owner is set atomically at deployment (`__constructor`), `transfer_owner` / `accept_owner` (two-step), timelocked `propose_upgrade` / `upgrade`, `migrate`, `get_storage_version`, `pause` / `unpause`.
+- **Ownership & governance:** the owner is set atomically at deployment (`__constructor`), `transfer_owner` / `accept_owner` / `cancel_owner_transfer` (two-step), timelocked `propose_upgrade` / `upgrade`, `migrate`, `get_storage_version`, `pause` / `unpause`, and a guardian that can only pause (`set_guardian`, `guardian_pause`).
 - **Issuer authorization:** `authorize_issuer`, `revoke_issuer`, `is_authorized_issuer` (persistent storage with migration from legacy instance storage).
 - **Credentials:** `issue_credential` / `batch_issue_credential` (hash and optional expiry), `revoke_credential`, `admin_revoke_credential`, `get_credential`, `verify_credential` (by hash), `is_revoked`, `credential_status` (valid / revoked / expired / not found), `total_credentials`.
 - **Persistence:** explicit TTL extension on every read/write plus a permissionless `bump_credential` so anyone (or a keeper) can keep a credential alive without issuer authority.

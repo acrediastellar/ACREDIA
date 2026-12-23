@@ -8,6 +8,8 @@ export const ACTION_LABELS: Record<string, string> = {
     revoke_credential: 'Credential revoked by platform',
     pause_contract: 'Contract paused',
     resume_contract: 'Contract resumed',
+    set_guardian: 'Emergency wallet changed',
+    cancel_owner_transfer: 'Ownership transfer cancelled',
     poc_handover: 'Contact handed over',
     generate_recovery_link: 'Password reset link created',
     generate_invite_link: 'Invitation link created',
@@ -60,6 +62,7 @@ export function describeAuditEntry(entry: AuditDetailSource): string | null {
     } else if (entry.newPocEmail) {
         parts.push(entry.newPocEmail);
     }
+    if (entry.action === 'set_guardian') parts.push(text(details.guardian) ?? 'Removed');
     if (text(details.tokenId)) parts.push(`Token ${details.tokenId}`);
     if (details.changes && typeof details.changes === 'object') {
         const fields = Object.keys(details.changes).map((key) => FIELD_LABELS[key] ?? key);

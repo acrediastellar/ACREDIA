@@ -231,14 +231,14 @@ Acredia uses a single unified Soroban smart contract, `AcrediaCredential`, writt
 
 ### ✅ AcrediaCredential Contract — Live on Testnet
 
-> **Contract ID**: `CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL`
+> **Contract ID**: `CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS`
 > **Network**: Stellar Testnet  
 > **Owner**: `GDZDXR5QXQKH5DKXTFOFITO2NS6JWSRVEYSY4R7TWHW2J63BURMA6EUV` (single test key; mainnet will use a multisig)  
-> **Deployed**: 2026-12-22
-> **Explorer**: [View on Stellar Expert ↗](https://stellar.expert/explorer/testnet/contract/CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL)
+> **Deployed**: 2026-12-23
+> **Explorer**: [View on Stellar Expert ↗](https://stellar.expert/explorer/testnet/contract/CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS)
 
 The owner was set atomically by the contract's constructor at deployment. See the
-[deployment record](docs/deployments/2026-12-22-testnet.md) for the WASM hash
+[deployment record](docs/deployments/2026-12-23-testnet.md) for the WASM hash
 and transaction evidence, and [what deployment costs](docs/testing/deploy-cost.md).
 
 This single contract replaces two separate EVM contracts (CredentialNFT + CredentialRegistry) with one unified Soroban contract written in Rust. Additionally, it features upgraded Next.js boundary protection to bypass `@stellar/stellar-sdk` object coercions on the browser.
@@ -317,7 +317,7 @@ Mainnet endpoints, for reference:
 
 All deployments, metadata hashes, and transaction executions can be publicly verified directly on the Stellar ledger explorer:
 
-1. **Main Contract Viewer**: [AcrediaCredential Testnet Explorer ↗](https://stellar.expert/explorer/testnet/contract/CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL)
+1. **Main Contract Viewer**: [AcrediaCredential Testnet Explorer ↗](https://stellar.expert/explorer/testnet/contract/CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS)
 2. **Owner Account (multisig)**: [Stellar Account Overview ↗](https://stellar.expert/explorer/testnet/account/GDKEG4EDTV3PPSQ7T7QNPYFHAEYRVYGQ665DYKKNI6ACE3HZCD6COCRO)
 3. **Soroban RPC Instance**: `https://soroban-testnet.stellar.org`
 
@@ -652,8 +652,8 @@ Edit `frontend\.env.local` and replace placeholder values:
 ```env
 # Smart Contract Addresses — Stellar Testnet (deployed 2026-10-30)
 # Single unified AcrediaCredential contract (replaces separate NFT + Registry)
-NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL
-NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=CCBNO5HWFTN4JK5NH673YRSZIEVCRN5VG6CNZ6L6LKP5UDPKONECGFRL
+NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS
+NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS
 
 # Stellar Network Configuration
 NEXT_PUBLIC_STELLAR_NETWORK=testnet
