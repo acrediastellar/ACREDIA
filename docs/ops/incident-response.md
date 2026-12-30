@@ -68,7 +68,7 @@ monitored on a best-effort basis only.
 | On-chain events | An `issuer_authorized`, `owner_transfer_proposed`, `upgrade_proposed`, `paused`, `unpaused` or `credential_revoked_by_owner` event **nobody filed a request for** | Every owner-gated call requires a written request first ([custody §2.3](../owner-key-custody.md#23-what-counts-as-an-authorized-use)). An unrequested owner event is an incident, full stop. |
 | Institutions | Their POC reports issuance failures, a lost or compromised issuer wallet, or credentials they did not issue | Via `/contact` or their direct Acredia contact. |
 | Verifiers and students | "This credential says verified but the institution says it never issued it"; "verification is down" | Via `/contact` or GitHub issues. |
-| Security researchers | A vulnerability report | Must arrive privately — see [§11](#11-prerequisites-before-this-plan-is-live): `SECURITY.md` does not yet name a private channel. |
+| Security researchers | A vulnerability report | Must arrive privately, by the email address in [`SECURITY.md`](../../SECURITY.md). |
 
 Anyone may **declare** an incident; declaring costs nothing. The IC can
 downgrade or close it.
@@ -98,7 +98,7 @@ Every lever below already exists. "Authorizes" is who may decide to pull it;
 On **mainnet**, every owner call needs **two owner-key holders** signing the
 same envelope ([custody §4 step 3](../owner-key-custody.md#step-3--build-one-acceptance-envelope-and-collect-two-signatures)).
 On **testnet** today the owner is a single CLI identity
-([deployment record](../deployments/2026-10-02-testnet.md)), so its holder can
+([deployment record](../deployments/2026-12-30-testnet.md)), so its holder can
 execute alone — the IC must still agree before they do.
 
 | Lever | Effect | Does **not** | Authorizes | Reversible? |
@@ -397,7 +397,7 @@ This plan is decided; these pieces of it are not yet in place.
 - [ ] A paging tool provisioned, with [runbook.md](./runbook.md#alerts) alerts and the keeper's independent monitor routed to it.
 - [ ] On-chain event monitoring that pages on `issuer_authorized`, `owner_transfer_proposed`, `upgrade_proposed`, `paused`, `unpaused` and `credential_revoked_by_owner` — today these are only noticed if someone looks.
 - [ ] A hosting and monitoring decision for the indexer (`npm run indexer`): verifiers' `issuerStatus` depends on it, and it has no documented home.
-- [ ] A private security-report channel named in `SECURITY.md` (e.g. GitHub private vulnerability reporting). `SECURITY.md` also refers to a `SECRETS_ROTATION.md` that does not exist.
+- [x] A private security-report channel named in `SECURITY.md` (email, December 2026).
 - [x] A public status page: `/status` and `GET /api/health` (Issue #312). It shows automated dependency health only; written incident updates still go to the pinned issue (§8.1).
 - [ ] Owner multisig in place ([custody §5](../owner-key-custody.md#5-acceptance-criteria-tracking)) — until then one person can pull every lever in §5.1.
 - [ ] A tabletop with the real on-call team (§10).

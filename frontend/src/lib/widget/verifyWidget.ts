@@ -42,7 +42,7 @@ export const WIDGET_SCRIPT_PATHS = ['/widget/v1.js', '/widget.js'] as const;
 
 /** Integration docs, linked from the served script so whoever finds it in a page knows what it is. */
 export const WIDGET_DOCS_URL =
-    'https://github.com/soumen0818/ACREDIA-STELLAR/blob/main/docs/integrations/verify-widget.md';
+    'https://github.com/acrediastellar/ACREDIA/blob/main/docs/integrations/verify-widget.md';
 
 /**
  * Partners hot-link a stable URL, so within a major version fixes ship in

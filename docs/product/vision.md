@@ -1,8 +1,8 @@
-# Acredia — Product Vision & Positioning
+# Acredia: product vision & positioning
 
 > The trust layer for academic credentials. Institutions issue tamper-proof credentials, students own them for life, and anyone verifies them in seconds — anchored on the Stellar blockchain.
 
-**Status:** Living document · **Stage:** Production-ready on Stellar **testnet** (mainnet deferred) · **Owner:** Product
+**Status:** Living document, updated 30 December 2026 · **Stage:** working on Stellar **testnet**, not on mainnet, no customers yet · **Owner:** Product
 
 ---
 
@@ -23,12 +23,12 @@ For **educational institutions** that need to issue credentials their graduates 
 Acredia gives each credential a **cryptographic fingerprint anchored on-chain** and keeps the credential and its document in private storage, shared only by the holder. Verification recomputes and matches that fingerprint — proving authenticity **without a phone call and without exposing private data**.
 
 - **Institutions** issue credentials in minutes and can revoke them if needed, with a full audit trail.
-- **Students** hold their credentials for life in a wallet-linked dashboard and share a link or QR code.
+- **Students** see all their credentials in one account, whichever institution issued them, and share a link or QR code. A wallet is optional.
 - **Anyone** verifies authenticity instantly and for free — no account required.
 
 ### Why Stellar
-- **Sub-cent fees** make issuing at scale (thousands of credentials per term) economically viable.
-- **3–5 second settlement** gives near-instant issuance and verification.
+- **Low fees** make issuing at scale (thousands of credentials per term) affordable: about 0.14 XLM to issue one credential on mainnet and about 0.31 XLM a year to keep it stored, by our [measurements](../testing/mainnet-rpc-baselines.md).
+- **Settlement in about 5 seconds** gives near-instant issuance and verification.
 - **Energy-efficient, battle-tested, decentralized** infrastructure with native Rust smart contracts (Soroban) — no single point of failure, and no proof-of-work energy cost.
 - **Global reach** aligned with a network built for financial inclusion — fitting for credentials that must be recognized across borders.
 
@@ -36,7 +36,7 @@ Acredia gives each credential a **cryptographic fingerprint anchored on-chain** 
 - **Digital credentialing is going mainstream** (micro-credentials, bootcamps, professional certs) and demand for portable, verifiable proof is rising.
 - **Open standards have matured** (W3C Verifiable Credentials, Open Badges 3.0), making interoperability realistic rather than aspirational.
 - **Credential fraud is a growing, well-documented problem**, and remote hiring has multiplied the number of verifications employers must perform.
-- **On-chain fees are now low enough** (sub-cent on Stellar) that anchoring every credential is affordable at institutional scale.
+- **On-chain fees are now low enough** on Stellar that anchoring every credential is affordable at institutional scale.
 
 ---
 
@@ -71,9 +71,9 @@ Why start here: shorter sales cycles than large universities, credentials that a
 ## 4. Value proposition per persona
 
 - **Institution admin** — *Protect your brand, cut costs.* Fraud-proof credentials and near-zero verification overhead; a modern, differentiating signal to prospective students.
-- **Registrar / issuing staff** — *Issue in minutes, not hours.* Guided issuance (and, on the roadmap, bulk CSV import), one-click revocation, and a clear record of every action.
+- **Registrar / issuing staff** — *Issue in minutes, not hours.* Guided issuance, many credentials at once from a CSV file, revocation, and a clear record of every action.
 - **Student / graduate** — *Own it for life.* One dashboard for every credential, shareable by link/QR, portable across borders and independent of any single institution's portal.
-- **Employer / verifier** — *Verify instantly, free.* Confirm authenticity (and, on the roadmap, integrity and revocation status) in seconds from a QR code or link — no login, no back-and-forth.
+- **Employer / verifier** — *Verify instantly, free.* Confirm authenticity, the document's integrity and the current status in seconds from a QR code or link — no login, no back-and-forth.
 - **Platform admin** — *Govern trust.* Authorize only vetted issuers on-chain, with an auditable approval trail.
 
 ### Device reality check (ACREDIA-STELLAR#4)
@@ -91,8 +91,8 @@ limits are recorded here rather than left implicit:
 | Connect a wallet | ⚠️ needs WalletConnect configured | ✅ |
 | Issue / revoke (institution) | ⚠️ | ✅ |
 
-The constraint is that eight of the ten supported wallets are desktop browser
-extensions. WalletConnect removes it and is implemented; it needs one deployment
+The constraint is that seven of the nine supported wallets are desktop browser
+extensions. Students are not affected: they do not need a wallet. WalletConnect removes it and is implemented; it needs one deployment
 setting (`NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`). Until that is set, mobile users
 are told what actually works on their device — never to install a browser
 extension on a phone. See
@@ -113,11 +113,11 @@ matching the product, the claim is the bug.
 **vs. Centralized verification portals (national clearinghouses, university portals)**
 1. **No single point of failure or control.** The proof lives on a decentralized ledger; verification doesn't depend on one company's uptime or business survival.
 2. **Student-owned, not gatekept.** Students hold and share their own credentials instead of paying/waiting for a portal to release them.
-3. **Open and interoperable (roadmap).** Aligning with W3C VC / Open Badges 3.0 means credentials work across wallets and HR systems, not just inside one walled garden.
+3. **Open format.** Every credential is a W3C Verifiable Credential in the Open Badges 3.0 format and can be downloaded. An embedded signature, which other systems need to check it without Acredia's recipe, is on the roadmap ([details](../verifiable-credentials.md)).
 
 **vs. Other blockchain-credentialing platforms**
-1. **Cost & speed built for scale.** Stellar's sub-cent fees and 3–5s settlement make anchoring *every* credential affordable — many chains make per-credential issuance too expensive.
-2. **Privacy-first by design (roadmap).** Only a hash goes on-chain; documents are encrypted, so a public ledger never exposes student PII.
+1. **Cost & speed built for scale.** Stellar's low fees and fast settlement make anchoring *every* credential affordable — many chains make per-credential issuance too expensive.
+2. **Private by design.** Only a hash goes on-chain. Documents stay in private storage, so the public ledger never shows a student's name or grades.
 3. **Governed issuer trust.** A vetting/authorization workflow (KYB) ensures only legitimate institutions can issue — the credential's value comes from *who* issued it, not just that it's on a chain.
 
 ---
@@ -129,7 +129,7 @@ matching the product, the claim is the bug.
 ### Revenue streams
 1. **Per-credential issuance fee** — a small fee per issued credential (covers on-chain and storage costs plus margin). Naturally usage-based and aligned with institution value.
 2. **Institution subscription tiers** — recurring plans bundling issuance volume, seats, branding, analytics, and support.
-3. **Verification API / partner access (roadmap)** — paid, higher-limit API keys and embeddable widgets for ATS/HR platforms that verify at scale (public one-off verification stays free).
+3. **Verification API / partner access** — the API, keys and widget exist; charging for them is planned: paid, higher-limit API keys and embeddable widgets for ATS/HR platforms that verify at scale (public one-off verification stays free).
 4. **Value-added services (later)** — custom credential templates/branding, bulk import tooling, SSO, and premium support/SLAs.
 
 ### Illustrative pricing tiers (directional, not final)
@@ -141,7 +141,7 @@ matching the product, the claim is the bug.
 
 **Always free:** public verification for employers and individuals (no account, no fee).
 
-**Unit-economics note:** on Stellar testnet the on-chain cost is effectively zero; on mainnet the marginal cost per credential is sub-cent plus document storage — so the per-credential fee is almost entirely margin, and free verification costs only read/RPC and bandwidth.
+**Unit-economics note:** on Stellar testnet the on-chain cost is effectively zero; on mainnet a credential costs about 0.14 XLM to issue and about 0.31 XLM a year to keep stored, plus private document storage. Prices must cover the yearly part too. Free verification costs only RPC reads and bandwidth.
 
 ---
 
@@ -181,16 +181,16 @@ matching the product, the claim is the bug.
 - MRR/ARR by tier; per-credential revenue; gross margin per credential.
 - CAC and payback for issuer accounts.
 
-*Early-stage targets are set per quarter and tracked in the product dashboard once the analytics/indexer work (see backlog) lands. Numbers here describe the metric definitions, not current results — Acredia currently runs on testnet.*
+*Early-stage targets are set per quarter and tracked in the product dashboard. Numbers here describe the metric definitions, not current results — Acredia currently runs on testnet.*
 
 ---
 
 ## 9. Related documents
 
-- **Roadmap / backlog:** [`ISSUE_DRAFTS.md`](../../ISSUE_DRAFTS.md) — the production & market issue backlog (this vision is issue #1).
-- **Architecture:** `docs/architecture.md` *(planned — see backlog #25)*.
-- **README:** [`README.md`](../../README.md) — project overview and setup.
+- [README](../../README.md): overview, screenshots and setup
+- [Architecture](../architecture.md): how it is built
+- [Mainnet readiness](../mainnet-readiness.md): what is left to do
 
 ---
 
-*Scope reminder: Acredia is production-ready on **Stellar testnet**. Mainnet deployment/interaction is intentionally deferred — going live is a configuration switch once the mainnet-readiness checklist (backlog #6) is complete.*
+*Acredia runs on **Stellar testnet**. Mainnet comes after the items in [mainnet-readiness.md](../mainnet-readiness.md).*

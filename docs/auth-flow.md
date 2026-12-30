@@ -1,6 +1,6 @@
-# Authentication, Sessions and Roles — Contributor Guide
+# Authentication, sessions and roles
 
-> **Audience:** Developers contributing to the ACREDIA-STELLAR frontend.
+> **For:** developers working on the web app.
 > The decision behind this design is [ADR 0008](decisions/0008-cookie-sessions.md).
 > Paths below are relative to `frontend/`.
 
@@ -91,7 +91,7 @@ Defined in `src/types/index.ts`:
 
 ```ts
 export type AppRole = 'student' | 'institution' | 'admin';
-export type RoleState = AppRole | 'unknown' | 'loading';
+export type RoleState = AppRole | 'unprovisioned' | 'unknown' | 'loading';
 ```
 
 `resolveUserRole(client, user)` in `src/lib/roleResolver.ts` checks these
@@ -125,8 +125,10 @@ error }` envelope.
 | Guard                               | Checks                                                                                                 |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `requireAuthenticatedRequest(req)`  | same origin → auth cookie present → `getServerSession()` verified. Returns `userId`, `user`, `accessToken` |
-| `requireAdminRequest(req)`          | the above → service-role env present → email in `ADMIN_EMAIL_ALLOWLIST` → resolved role `'admin'`        |
-| `requireInstitutionRequest(req)`    | the above → resolved role `'institution'`. Returns `institutionId` and `memberRole` (nullable)           |
+| `requireAdminRequest(req)`          | signed in → service-role env present → email in `ADMIN_EMAIL_ALLOWLIST` → resolved role `'admin'`        |
+| `requireInstitutionRequest(req)`    | signed in → resolved role `'institution'`. Returns `institutionId` and `memberRole` (nullable)           |
+| `requireInstitutionMemberRequest(req, { manage })` | signed in → active member of an institution. `manage: true` also requires an owner (`src/lib/memberRouteAuth.ts`) |
+| `requireStudent(req)`               | signed in → has a student record at some institution (`src/lib/studentRouteAuth.ts`). On failure returns a ready `response` |
 
 `requireInstitutionRequest` prefers the service-role client; without
 `SUPABASE_SERVICE_ROLE_KEY` it falls back to a client scoped to the caller's own
@@ -144,9 +146,10 @@ export async function POST(request: NextRequest) {
 }
 ```
 
-Routes without a guard are public by design: `/api/verify/*`, `/api/share/*`,
-`/api/contact`, `/api/health`, `/api/issuers`, and the cron
-routes authenticated by `CRON_SECRET`.
+Routes without a guard are public by design: `/api/verify/[token]`,
+`/api/credentials/share/[shareToken]`, `/api/contact`, `/api/health`,
+`/api/issuers` and the email unsubscribe link. The cron routes check
+`CRON_SECRET` instead.
 
 ---
 
@@ -249,7 +252,12 @@ accept-invite page ──onAuthStateChange(PASSWORD_RECOVERY | SIGNED_IN)──�
 > trusted server-side processes, is the sole source of `'admin'`.
 
 1. Create the user in Supabase Auth (Dashboard or admin API).
-2. `UPDATE profiles SET role = 'admin' WHERE id = '<user-uuid>';`
+2. In the SQL editor:
+   ```sql
+   insert into public.profiles (id, email, role)
+   select id, email, 'admin' from auth.users where email = '<email>'
+   on conflict (id) do update set role = 'admin';
+   ```
 3. Add the email to `ADMIN_EMAIL_ALLOWLIST` and redeploy.
 
 Both the profile role **and** the allowlist must match for
@@ -263,7 +271,7 @@ Both the profile role **and** the allowlist must match for
   role from `useAuth()` or a route guard.
 - **Attaching a bearer token in the browser.** Routes reject it. Use
   `apiClient`; the cookie carries the session.
-- **A guarded route without `checkSameOrigin`.** All three guards include it;
+- **A guarded route without `checkSameOrigin`.** Every guard includes it;
   do not bypass them with a custom cookie read.
 - **Treating `ProtectedRoute` or `AuthProvider` as security.** They shape the
   UI. Data is protected by the route guards and RLS.
@@ -286,6 +294,8 @@ Both the profile role **and** the allowlist must match for
 | Any signed-in user, in a route         | `requireAuthenticatedRequest(request)`                |
 | Admin only, in a route                 | `requireAdminRequest(request)`                        |
 | Issuer only, in a route                | `requireInstitutionRequest(request)`                  |
+| Institution team pages, in a route     | `requireInstitutionMemberRequest(request)`            |
+| Student only, in a route               | `requireStudent(request)`                             |
 | Verified session in a server component | `getServerSession()` from `@/lib/supabaseServer`      |
 | Role of a verified user, on the server | `resolveUserRole(serviceClient, user)`                |
 | Safe `next=` redirect                  | `sanitizeAuthRedirect(next)` from `@/lib/authFlow`    |

@@ -1,24 +1,17 @@
-# Acredia Stellar Contracts
+# AcrediaCredential smart contract
 
-Rust-based Soroban smart contracts for Academic Credential Verification on Stellar Network.
+The Soroban contract, written in Rust, that decides who may issue an Acredia credential and whether a credential is valid.
+
+> **On testnet:** [`CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO`](https://stellar.expert/explorer/testnet/contract/CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO), deployed 30 December 2026 ([record](../docs/deployments/2026-12-30-testnet.md)). It is **not** on mainnet, and it has had no independent audit yet.
 
 ## Overview
 
-This repository contains a production-ready Soroban smart contract for Acredia's credential issuance and verification system on Stellar Network.
-
 **Before deploying to mainnet**, read [MAINNET_CHECKLIST.md](./MAINNET_CHECKLIST.md) (owner-key custody, upgrade governance, TTL/keeper strategy, event coverage, error taxonomy, third-party audit) and [SECURITY_AUDIT.md](./SECURITY_AUDIT.md) (internal security review findings and their resolution status).
 
-### AcrediaCredential Contract (`src/lib.rs`)
+One contract in one file, [`src/lib.rs`](src/lib.rs). It stores a hash of each credential, never the credential itself.
 
-Single unified contract combining credential issuance, registry, and verification:
+### Functions
 
-**Core Responsibilities**:
-1. **Issuance**: Authorize institutions and issue credentials
-2. **Storage**: Immutable on-chain credential storage
-3. **Verification**: Public credential verification by hash
-4. **Management**: Revocation and issuer authorization control
-
-**Key Functions**:
 - `__constructor(owner)` - Runs once, atomically, at deploy time and sets the owner (there is no `initialize`)
 - `get_owner()` - Read the current contract owner
 - `get_pending_owner()` - Read the pending owner awaiting acceptance
@@ -27,11 +20,14 @@ Single unified contract combining credential issuance, registry, and verificatio
 - `authorize_issuer(issuer)` - Authorize an institution to issue
 - `revoke_issuer(issuer)` - Revoke institution authorization
 - `set_guardian(guardian)`, `get_guardian()` - Set, remove (`None`) or read the emergency key (setting is Owner only)
+- `pause()`, `unpause()`, `is_paused()` - Stop and resume issuing and revoking (changing it is Owner only)
 - `guardian_pause()` - Pause with the emergency key; it can do nothing else
 - `cancel_owner_transfer()` - Withdraw an ownership transfer not yet accepted (Owner only)
 - `is_authorized_issuer(issuer)` - Check authorization status
+- `set_issuer_profile(issuer, name, profile_uri)`, `get_issuer_profile(issuer)` - An institution's public name and link on-chain (setting is for the issuer itself, while authorized)
 - `issue_credential(student, issuer, hash, expires_at)` - Issue a credential; only the hash is stored on-chain, `student` is the holder's wallet and optional, `expires_at` is an optional Unix timestamp fixed at issuance
-- `revoke_credential(token_id, issuer)` - Revoke issued credential (by its issuer)
+- `batch_issue_credential(issuer, ...)` - Issue up to 20 credentials in one transaction; each row succeeds or fails on its own
+- `revoke_credential(token_id, issuer)` - Revoke issued credential (by its issuer, while authorized)
 - `admin_revoke_credential(token_id)` - Owner override to revoke any credential for compromised-issuer incident response (Owner only)
 - `get_credential(token_id)` - Get credential by ID
 - `verify_credential(hash)` - Verify credential by hash
@@ -50,12 +46,14 @@ Single unified contract combining credential issuance, registry, and verificatio
 
 Before building and deploying, ensure you have:
 
-1. **Rust Toolchain** (1.70.0 or later)
+1. **Rust**, current stable, with the WASM target
    ```bash
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   rustup target add wasm32v1-none
    ```
+   and **Node.js**, which the build script uses to run the WASM optimizer.
 
-2. **Soroban CLI**
+2. **Stellar CLI**
    ```bash
    cargo install --locked stellar-cli
    ```
@@ -70,12 +68,14 @@ Before building and deploying, ensure you have:
 
 ```
 contracts/
-├── Cargo.toml                   # Rust package manifest
-│   ├── soroban-sdk = "20.3.0"  # Soroban smart contract SDK
-├── src/
-│   └── lib.rs                   # AcrediaCredential contract
-├── README.md                    # This file
-└── .gitignore                   # Git ignore rules
+├── src/lib.rs             # The contract and its tests
+├── scripts/build-wasm.sh  # Builds and optimizes the WASM: always deploy its output
+├── Cargo.toml, Cargo.lock # soroban-sdk 26.0.1, exact versions
+├── Makefile               # Shortcuts for build, test and deploy
+├── deny.toml, .cargo/     # Rules for cargo deny and cargo audit
+├── SECURITY_AUDIT.md      # Internal security review
+├── THIRD_PARTY_AUDIT.md   # Scope for the independent audit
+└── MAINNET_CHECKLIST.md   # What must be true before mainnet
 ```
 
 ## Development
@@ -92,6 +92,7 @@ cd contracts
 ### Run Tests
 
 ```bash
+./scripts/build-wasm.sh   # the upgrade tests load this file
 cargo test --lib
 ```
 
@@ -187,18 +188,22 @@ stellar contract invoke \
 
 ### Step 5: Configure Frontend
 
-Update `frontend/.env`:
+Set these in `frontend/.env.local`, or in the hosting settings, then build again:
 
 ```env
+NEXT_PUBLIC_STELLAR_NETWORK=testnet
 NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=<CONTRACT_ID>
 NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=<CONTRACT_ID>
-NEXT_PUBLIC_CHAIN_ID=testnet
-NEXT_PUBLIC_NETWORK_NAME=stellarTestnet
-NEXT_PUBLIC_HORIZON_URL=https://horizon-testnet.stellar.org
-NEXT_PUBLIC_SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
+NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT_ID=<CONTRACT_ID>
 ```
 
+All three hold the same contract ID; the last one is read by the indexer.
+**Token IDs start again at 1 in a new contract, and the database accepts each
+token ID once:** use a database without credentials.
+
 ## Production Deployment (Mainnet)
+
+> Not done yet. Every item in [MAINNET_CHECKLIST.md](./MAINNET_CHECKLIST.md) comes first.
 
 ```bash
 # Build with optimizations (same command)
@@ -209,16 +214,13 @@ NEXT_PUBLIC_SOROBAN_RPC_URL=https://soroban-testnet.stellar.org
 stellar contract deploy \
   --wasm target/wasm32v1-none/release/acredia_stellar.wasm \
   --source admin \
-  --network public \
+  --network mainnet \
   -- \
   --owner <MULTISIG_OWNER_ADDRESS>
 ```
 
-Update `frontend/.env`:
-```env
-NEXT_PUBLIC_HORIZON_URL=https://horizon.stellar.org
-NEXT_PUBLIC_SOROBAN_RPC_URL=https://mainnet.sorobanrpc.com
-```
+Then follow the cutover steps in [mainnet-readiness.md](../docs/mainnet-readiness.md#5-the-cutover-procedure).
+The web app needs `NEXT_PUBLIC_STELLAR_NETWORK=mainnet`, the new contract ID and Redis.
 
 ## Contract Operations
 
@@ -268,7 +270,7 @@ stellar contract invoke \
   --credential_hash "<64_CHAR_SHA256_HEX_DIGEST>"
 ```
 
-Add `--expires_at <UNIX_SECONDS>` for a credential that expires; it must be in
+Leave out `--student` for a student without a wallet. Add `--expires_at <UNIX_SECONDS>` for a credential that expires; it must be in
 the future, and it cannot be changed after issuance. Only the hash is stored
 on-chain; the credential's content stays off-chain (no IPFS URI).
 
@@ -498,8 +500,10 @@ Restoration is an off-chain operation performed via the Stellar CLI or Horizon A
 ### Recommended off-chain TTL maintenance
 
 For production deployments:
-1. Run a keeper bot that queries all issued token IDs and calls `bump_credential` for each one on a weekly basis.
-2. Extend the contract's instance and code with `ExtendFootprintTTL`. Ordinary calls do not do this. The app's keeper (`/api/cron/ttl-keeper`) does both jobs.
+1. Run a keeper that goes through all issued token IDs and calls `bump_credential` for those close to expiry.
+2. Extend the contract's instance and code with `ExtendFootprintTTL`. Ordinary calls do not do this.
+
+   The app's daily keeper (`/api/cron/ttl-keeper`) does both jobs, for up to about 4,500 credentials ([runbook](../docs/ops/ttl-keeper-runbook.md)).
 3. Set alerts when a credential's live-until ledger falls below 1,000,000 (≈ 60 days).
 
 > **Note:** the on-chain record holds only the credential hash; there is no
@@ -587,17 +591,8 @@ Every entrypoint that requires authorization has an explicit test proving this
 
 ## License
 
-MIT - Academic and Commercial Use
+[MIT](../LICENSE).
 
-## Support
+## Help
 
-For issues or questions:
-1. Check [Soroban Discord](https://discord.gg/stellardev)
-2. Review [Stellar Documentation](https://developers.stellar.org/)
-3. Check this repository's issues
-
-```
-
-## Questions & Support
-
-For any questions or suggestions, open an issue on the [GitHub repository](https://github.com/soumen0818/ACREDIA-STELLAR) or refer to the [Stellar Developers documentation](https://developers.stellar.org/).
+Open an [issue](https://github.com/acrediastellar/ACREDIA/issues), or see the [Stellar developer documentation](https://developers.stellar.org/) and [Discord](https://discord.gg/stellardev). Report security problems privately: [SECURITY.md](../SECURITY.md).

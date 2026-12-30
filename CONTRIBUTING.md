@@ -1,6 +1,6 @@
-# Contributing to ACREDIA-STELLAR
+# Contributing to Acredia
 
-Thank you for your interest in contributing to ACREDIA-STELLAR. Contributions are welcome, but please keep them focused, useful, and aligned with the project goals.
+Thank you for your interest in contributing to Acredia. Contributions are welcome, but please keep them focused, useful, and aligned with the project goals.
 
 ## Before You Start
 
@@ -12,7 +12,6 @@ Before opening a pull request, please:
 - Do not create unnecessary pull requests for very small, unrelated, or cosmetic-only changes.
 
 Good contributions include:
-
 
 - Security fixes
 - Smart contract correctness fixes
@@ -31,35 +30,31 @@ Please avoid:
 - Low-value typo-only PRs unless they fix important documentation
 - Adding unrelated features without an issue
 
-## Clean Clone Setup
+## Set up a clean clone
 
-Use npm for frontend work. The repository commits `frontend/package-lock.json`, and CI uses `npm ci`.
+You need Node.js 22 or newer, npm, and Docker for the local database. The [README](README.md#run-it-on-your-computer) explains each step, including the first admin account.
 
-```powershell
-git clone https://github.com/soumen0818/ACREDIA-STELLAR.git
-cd ACREDIA-STELLAR\frontend
+```bash
+git clone https://github.com/acrediastellar/ACREDIA.git
+cd ACREDIA/frontend
 npm ci
-Copy-Item .env.local.example .env.local
+npx supabase start               # local database, with every migration applied
+cp .env.local.example .env.local # then fill in the keys it printed
 npm run dev
 ```
 
-Fill `frontend\.env.local` before testing flows that use Supabase, Stellar, or admin APIs. The canonical variable names live in `frontend/.env.local.example`.
+On Windows, use WSL or Git Bash. Every variable is explained in [`frontend/.env.local.example`](frontend/.env.local.example).
 
-For contract deployment work only:
+For contract work you also need Rust and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli/install-cli):
 
-```powershell
-cd ..\contracts
-Copy-Item .env.example .env
-rustup target add wasm32-unknown-unknown
-cargo build --target wasm32-unknown-unknown --release
+```bash
+rustup target add wasm32v1-none
+cd contracts
+./scripts/build-wasm.sh          # builds and optimizes; the tests load this file
+cargo test --lib
 ```
 
-Run the canonical Supabase scripts for a clean database:
-
-```text
-frontend/sql/database_schema.sql
-frontend/sql/secure_rls_migration.sql
-```
+**Changing the database:** add a migration with `npx supabase migration new <name>`, never edit one that has been applied, then run `npm run db:schema` to update the generated `frontend/supabase/schema.sql`.
 
 ## Production Safety
 
@@ -69,23 +64,21 @@ frontend/sql/secure_rls_migration.sql
 - Verify contract IDs on Stellar Expert before using them in production.
 - Use Stellar Public Network only after contract review, RLS review, and deployment verification.
 
-## Secret Scan Gate (Pre-Commit + CI)
+## Secret scanning
 
-This repository uses `gitleaks` in CI and ships a local pre-commit hook config.
+CI scans every change with Gitleaks. Set up the same check before each commit, once:
 
-Set up the local hook once:
-
-```powershell
+```bash
 pip install pre-commit
 pre-commit install
 pre-commit run --all-files
 ```
 
-If a secret is detected, rotate the affected key immediately and follow `SECRETS_ROTATION.md`.
+If a secret gets out, replace it at once: see [SECURITY.md](SECURITY.md#if-a-secret-leaks).
 
 ## Reporting Issues
 
-Use the GitHub issue templates. Reports should include:
+Report security problems privately: see [SECURITY.md](SECURITY.md). For everything else, use the GitHub issue templates. Reports should include:
 
 - Required labels or area selection, such as `bug`, `setup`, `docs`, `frontend`, `contracts`, `database`, or `ci`.
 - Exact affected file paths, for example `frontend/src/lib/contracts.ts` or `contracts/src/lib.rs`.
@@ -107,11 +100,11 @@ These are the parts of the codebase that are already done right. Every pull requ
 - **Every API route is rate limited** with `enforceRateLimit` (`frontend/src/lib/rateLimit.ts`). Routes that send email or other costly side effects also get a per-user quota, not only a per-IP limit.
 - **New and changed API routes validate their input** with a zod schema and return the `{ success, error }` envelope used across `frontend/src/app/api/`. Some older routes do not validate yet; if your PR touches one, add the schema.
 - **The CSP stays strict.** Scripts are allowed by per-request nonce and `strict-dynamic`. Do not add `'unsafe-inline'` or `'unsafe-eval'` to `script-src` in production. New external origins go in `frontend/src/lib/securityHeaders.ts` only when the feature actually uses them, with the reason in the PR. Every page renders per request so it can carry the nonce ([ADR 0007](docs/decisions/0007-csp-nonce-on-every-page.md)): do not make a page static (`export const dynamic = 'force-static'`, `revalidate`, `generateStaticParams`). A static page works in `npm run dev` but its scripts are blocked in production; CI checks the build for this (`frontend/scripts/check-dynamic-pages.mjs`).
-- **Pages stay within their JavaScript budget.** After `next build`, CI checks every page's initial client JS, gzipped, against its group's budget (public pages 115 KB, share page 155 KB, sign-in and claim 180 KB, consoles 360 KB: `frontend/scripts/check-bundle-budget.mjs`), and runs Lighthouse on `/`, `/verify`, `/auth/login` and a share page (`frontend/lighthouserc.json`: mobile performance ≥ 85, accessibility ≥ 95, CLS ≤ 0.1, blocking time ≤ 300 ms). Load heavy code on demand with `next/dynamic` or `import()`. Run both locally with `npm run build && npm run check:bundle-budget && npm run lighthouse`. If a page has to grow, raise its budget in the same PR and say why.
+- **Pages stay within their JavaScript budget.** After `next build`, CI checks every page's initial client JS, gzipped, against its group's budget (public pages 115 KB, share page 155 KB, sign-in 180 KB, consoles 360 KB: `frontend/scripts/check-bundle-budget.mjs`), and runs Lighthouse on `/`, `/verify`, `/auth/login` and a share page (`frontend/lighthouserc.json`: mobile performance ≥ 85, accessibility ≥ 95, CLS ≤ 0.1, blocking time ≤ 300 ms). Load heavy code on demand with `next/dynamic` or `import()`. Run both locally with `npm run build && npm run check:bundle-budget && npm run lighthouse`. If a page has to grow, raise its budget in the same PR and say why.
 - **Wallet libraries stay behind the wallet boundary.** Only `frontend/src/lib/wallet/` may import a wallet library. Everything else uses the `WalletAdapter` from `@/lib/wallet`. ESLint enforces this; do not disable the rule.
 - **Use design tokens, not raw colours.** Use the semantic utilities defined in `frontend/src/app/globals.css` (`bg-primary`, `text-success`, `border-warning`, …). Do not add Tailwind palette classes such as `bg-gray-50` or `text-amber-800`.
 - **Console pages need no auth wrapper.** The session is a cookie read on the server ([ADR 0008](docs/decisions/0008-cookie-sessions.md)). Pages under `frontend/src/app/(console)/` get their skeleton and sign-in redirect from the segment layout; do not add `ProtectedRoute` or a role check of your own, and never treat browser-side role state as access control.
-- **Mutating API routes go through `serverAuth`.** Every route that reads or changes user data starts with `requireAuthenticatedRequest`, `requireAdminRequest` or `requireInstitutionRequest` from `frontend/src/lib/serverAuth.ts`, which enforce the same-origin rule and verify the cookie session with Supabase Auth. Do not read the cookie or a bearer header yourself; `/api/verify` and the `CRON_SECRET` routes are the only exceptions.
+- **Mutating API routes go through `serverAuth`.** Every route that reads or changes user data starts with a guard from `frontend/src/lib/serverAuth.ts`, `memberRouteAuth.ts` or `studentRouteAuth.ts` ([list](docs/auth-flow.md#4-api-route-guards)), which enforce the same-origin rule and verify the cookie session with Supabase Auth. Do not read the cookie or a bearer header yourself; Public routes and the `CRON_SECRET` routes are the only exceptions.
 - **Browser data calls use the API client.** Call routes with `api.*` from `frontend/src/lib/client/apiClient.ts`, which sends the cookie, no auth header, and retries once after refreshing a `401`. Do not hand-roll `fetch` with an `Authorization` header.
 - **Record decisions and procedures.** A change to architecture, data retention, roles, or key custody gets an ADR in `docs/decisions/`. A change to how the system is operated updates the matching runbook in `docs/ops/`.
 - **CI stays pinned and green.** GitHub Actions are pinned to full commit SHAs. Gitleaks, CodeQL, dependency review, `cargo audit` and `cargo deny` must pass; do not skip or weaken them.
@@ -122,7 +115,7 @@ Before opening a pull request:
 
 - Keep the change scoped to the issue or documented problem.
 - Add or update tests when changing behavior.
-- Update README, env examples, SQL notes, or issue templates when setup behavior changes.
+- Update the README, the example env file and the docs when behavior or setup changes.
 - **Responsive Design Checklist**:
   - Test UI changes at 320px, 375px, 768px, 1024px, and 1440px.
   - Ensure no horizontal scrolling occurs on mobile devices (e.g., test using browser dev tools).
@@ -131,17 +124,20 @@ Before opening a pull request:
   - Wrap data tables and long credential lists in `overflow-x-auto`.
 - Run the relevant checks locally where possible:
 
-```powershell
+```bash
 cd frontend
-npm run format
 npm run lint
+npx tsc --noEmit
 npm test
 npm run build
+npm run test:browser     # first time: npx playwright install chromium
+npm run test:rls         # needs Docker
 ```
 
-```powershell
+```bash
 cd contracts
 cargo fmt -- --check
+./scripts/build-wasm.sh
 cargo test --lib
-cargo build --target wasm32-unknown-unknown --release
+cargo clippy --target wasm32v1-none
 ```

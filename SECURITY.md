@@ -1,120 +1,73 @@
-# Security Advisories
+# Security
 
-## Secrets Management and Rotation
+## Report a vulnerability
 
-The authoritative runbook for secret storage, testnet/mainnet profile separation,
-and emergency key rotation is in `SECRETS_ROTATION.md`.
+Please report security problems **privately**, not in a public issue.
 
-Highlights:
+Email **[acredia.stellar@gmail.com](mailto:acredia.stellar@gmail.com)** with the subject "Security report" and include:
 
-- Server-only secrets must never be exposed via `NEXT_PUBLIC_*` variables.
-- Use one network selector: `NEXT_PUBLIC_STELLAR_NETWORK` (`testnet`, `mainnet`, `custom`).
-- Rotate immediately if secrets were committed/shared in issues, logs, screenshots, or chat.
-- Repository protections include `gitleaks` in CI and a pre-commit `gitleaks` hook.
+- what an attacker could do, and who is affected;
+- the steps to reproduce it, or a small proof of concept;
+- the page, API route or contract function, and the date you tested.
 
-## Public Verification Audit Logs
+Please test only with your own accounts and with testnet credentials you issued yourself. Do not open other people's data, do not send large amounts of traffic, and do not use social engineering. We will tell you what we find and credit you if you want.
 
-`/api/verify/[token]` writes an operational audit row only after its rate limiter
-allows the request. Logs are stored in `verification_logs.verification_result`
-with a coarse `result_type` such as `verified`, `revoked`, `not_found`,
-`chain_unavailable`, or `mismatch`.
+Never send us a secret key, a recovery phrase or a password. We will never ask for one.
 
-The route does not store raw IP addresses, raw token IDs, user-agent strings,
-verifier email, or verifier organization. Request identifiers are HMAC hashes
-derived from `VERIFICATION_LOG_HASH_SECRET`; if that is not set, the server-only
-`SUPABASE_SERVICE_ROLE_KEY` is used as the fallback secret. Set a dedicated
-`VERIFICATION_LOG_HASH_SECRET` in production when possible.
+**Supported version:** the `main` branch and the live testnet app at https://acredia.vercel.app. Acredia is not on mainnet yet, and the contract has **not** had an independent audit: see [mainnet readiness](docs/mainnet-readiness.md).
 
-Verification logs are for abuse detection, aggregate reliability monitoring,
-and incident response. Treat them as operational data: keep them admin-only,
-avoid exporting raw rows, and purge rows older than 90 days unless an active
-security investigation or legal requirement needs a longer hold.
+## How Acredia protects credentials
 
-Example retention cleanup:
+| Area | What is in place |
+|---|---|
+| **Proof** | The contract decides whether a credential is valid. A share page hashes the stored credential again and compares it with the chain, so a changed database row does not verify. |
+| **Personal data** | Only a hash goes on-chain. Documents are in private storage and open through links that expire after 5 minutes. A token ID alone shows no personal data. |
+| **Access** | Sessions are verified on the server for every request. Row level security applies to every table. Accounts are by invitation only. |
+| **Browser** | A strict content security policy with a new nonce per request, and same-origin checks on every signed-in API route. |
+| **Abuse** | Rate limits shared by all servers, with extra limits per account for actions that send email. |
+| **Contract** | Two-step ownership transfer, upgrades announced on-chain about 7 days ahead, an emergency pause, and an internal [security review](contracts/SECURITY_AUDIT.md). |
+| **Supply chain** | GitHub Actions pinned to exact commits, secret scanning, CodeQL, dependency review, `npm audit`, `cargo audit` and `cargo deny` on every change. |
 
-```sql
-DELETE FROM public.verification_logs
-WHERE created_at < NOW() - INTERVAL '90 days';
-```
+Known gaps are listed openly in [mainnet readiness](docs/mainnet-readiness.md), for example that administrators do not have two-step sign-in yet.
 
-## Dependency Audit — 2026-05-27
+## Secrets
 
-All known vulnerabilities resolved. `npm audit` reports **0 vulnerabilities**.
+- `NEXT_PUBLIC_*` values are built into the browser bundle. Never put a secret in one.
+- Keep server secrets in the hosting provider's settings, and local ones in `frontend/.env.local`, which git ignores.
+- Use different secrets and a different database for testnet and mainnet.
+- CI scans every change with Gitleaks. A local hook does the same before a commit: see [CONTRIBUTING.md](CONTRIBUTING.md#secret-scanning).
 
-### Fixes Applied
+### If a secret leaks
 
-| Package | Issue | Resolution |
+Changing the secret comes first. Removing it from git does not make it safe again.
+
+| Secret | How to replace it |
+|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase dashboard → Project Settings → API keys: create a new key, update the hosting settings, deploy, then disable the old one |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash console → the database → reset the token |
+| `CRON_SECRET`, `VERIFICATION_LOG_HASH_SECRET` | Generate a new one with `openssl rand -base64 32`. A new log secret means that older log entries can no longer be matched with newer ones |
+| `RESEND_API_KEY` | Resend dashboard → API keys: create a new one, delete the old one |
+| `TTL_KEEPER_ACCOUNT_SECRET` | Create and fund a new account, set both keeper variables, then empty the old account |
+| Contract owner or guardian key | Follow the [incident plan](docs/ops/incident-response.md#71-owner-key-compromised--sev1-one-multisig-key-sev2) |
+
+After any change in the hosting settings, **deploy again**. Then check the provider's logs for use that was not yours, and write down what happened.
+
+## Verification logs
+
+`/api/verify/[token]` records each check it answers: the result type, the time and keyed hashes of the token ID and the address of the caller. It does **not** store IP addresses, token IDs, browser details, or the verifier's email or organization in readable form.
+
+The hashes use `VERIFICATION_LOG_HASH_SECRET`; without it, the service role key is used instead, so set a separate one in production. A nightly job deletes entries after 90 days ([runbook](docs/ops/runbook.md#data-retention)). Only admins can read them.
+
+## Dependencies
+
+Checked on **30 December 2026** with `npm audit --omit=dev`: **no critical** advisories, and 18 others (10 high, 5 moderate, 3 low). All 18 come from one package, `@creit.tech/stellar-wallets-kit`, which fixes the exact versions of its own dependencies. The only fix npm offers is a downgrade that would remove most wallets.
+
+| Comes in through | Advisory | Why we accept it for now |
 |---|---|---|
-| `axios` (via `@stellar/stellar-sdk`) | SSRF, prototype pollution, header injection (HIGH) | Forced to `^1.16.1` via `overrides` |
-| `postcss` (bundled by `next`) | XSS via unescaped `</style>` (MODERATE) | Forced to `^8.5.10` via `overrides` |
-| `next` | DoS, cache poisoning, middleware bypass (HIGH) | Upgraded to `^15.5.14` (latest stable) |
-| `follow-redirects` | Auth header leakage on cross-domain redirect (MODERATE) | Resolved via `npm audit fix` |
-| `ws` | Uninitialized memory disclosure (MODERATE) | Resolved via `npm audit fix` |
-| `ajv` | ReDoS via `$data` option (MODERATE) | Resolved via `npm audit fix` |
-| `@stellar/stellar-sdk` | Transitive axios vulnerability | Upgraded to `^15.1.0` |
-| `vitest` / `esbuild` | Dev server request interception (MODERATE) | Upgraded `vitest` to `^4.1.7` |
+| `@reown/appkit*`, `@coinbase/cdp-sdk` → their own `zod` 3 | Memory use on very large input (high, GHSA-mrhx-c7xc-m3w5) | There is no fixed version 3, and forcing version 4 could break connecting a wallet |
+| `@hot-wallet/sdk` → `@solana/web3.js` → `jayson` → `stream-json`, `uuid` | Slow parsing of crafted input, missing bounds check (moderate) | No compatible fix |
+| `@hot-wallet/sdk` → `@near-js/crypto` → `secp256k1` → `elliptic` | Weak signing primitive (low, GHSA-848j-6mx2-7j84) | No compatible fix, and Acredia does not offer the HOT wallet |
 
-### npm `overrides`
+These packages run only in the browser, while someone connects a wallet. No server code imports them, and a lint rule keeps it that way. We check again with every release of the wallet kit.
 
-Two transitive dependencies are pinned in `package.json` `overrides` because upstream packages do not yet declare patched versions as their minimum:
-
-```json
-"overrides": {
-  "axios": "^1.16.1",
-  "postcss": "^8.5.10"
-}
-```
-
-These overrides should be removed once `@stellar/stellar-sdk` and `next` declare patched minimums in their own `package.json`.
-
-## Dependency Audit — 2026-10-29
-
-The 2026-05-27 result above is out of date. A fresh `npm audit --omit=dev` on
-2026-10-29 reported 22 issues (1 critical, 13 high, 5 moderate, 3 low). The
-critical and every Next.js advisory are fixed; the remaining items are
-transitive dependencies of the wallet kit and are tracked below.
-
-### Fixes Applied
-
-| Package | Issue | Resolution |
-|---|---|---|
-| `next` | Three critical RCEs (`next/og` `ImageResponse`, Image Optimization with SVG, `use cache` typed arrays), plus SSRF, DoS, cache poisoning and information-disclosure advisories | Upgraded `^16.2.6` → `^16.4.3` (installed 16.3.3 → 16.4.3) |
-| `eslint-config-next` | Kept in step with `next` | Upgraded `^16.2.9` → `^16.4.3` |
-| `zod` | Memory exhaustion on oversized constrained collections (HIGH, GHSA-mrhx-c7xc-m3w5) | Upgraded `^4.4.3` → `^4.6.7` |
-| `sharp` (via `next`) | librsvg CVE (HIGH) | 0.35.4 → 0.35.5, pulled in by the `next` upgrade |
-| `follow-redirects` (via `@stellar/stellar-sdk` → `axios`) | Credential exposure across redirects (HIGH, GHSA-q3jh-wrc6-jgq8, GHSA-8r9p-f939-6h3c) | Lockfile 1.16.0 → 1.16.1 (inside `axios`'s existing `^1.16.0` range; no override) |
-| `source-map-js` (build-time, via Tailwind/PostCSS) | Event-loop DoS (HIGH, GHSA-68fv-2mgg-jv7q) | Lockfile 1.2.1 → 1.2.2 (inside the existing range; no override) |
-
-### CI gate
-
-`ci.yml` now runs `npm audit --omit=dev --audit-level=critical` as a blocking
-step. Tighten it to `--audit-level=high` once the wallet-kit chain below is
-patched upstream.
-
-### Known transitive advisories (accepted, tracked)
-
-After the fixes, `npm audit --omit=dev` reports 18 issues: 0 critical, 10 high, 5
-moderate, 3 low. All of them come from `@creit.tech/stellar-wallets-kit`, which
-pins its WalletConnect/Reown and HOT wallet dependencies exactly. The newest
-release (2.8.0) pins the same versions, and `npm audit`'s only suggested fix is
-a downgrade to 1.9.5, which would remove multi-wallet support.
-
-| Source chain | Advisory | Why it is accepted for now |
-|---|---|---|
-| wallet kit → `@reown/appkit*`, `@coinbase/cdp-sdk` → bundled `zod` 3.x | Zod memory exhaustion (HIGH, GHSA-mrhx-c7xc-m3w5) | No patched zod 3.x exists, and forcing zod 4 into these SDKs risks breaking wallet connection. |
-| wallet kit → `@hot-wallet/sdk` → `@solana/web3.js` → `jayson` → `stream-json`, `uuid` | stream-json DoS and prototype pollution (MODERATE), uuid bounds check (MODERATE) | Same pinning; no compatible fix. |
-| wallet kit → `@hot-wallet/sdk` → `@near-js/crypto` → `secp256k1` → `elliptic` | Risky primitive implementation (LOW, GHSA-848j-6mx2-7j84) | Same pinning; no compatible fix. |
-
-**Exposure.** These packages run only in the browser, inside the wallet
-connection flow. No API route, server library, script or worker imports the
-wallet layer (`src/lib/wallet/` is the only importer, enforced by ESLint), so
-none of them can be reached on the server. The realistic impact is limited to
-the user's own browser tab during a wallet connection.
-
-**Related peer-dependency mismatch.** `abitype` (inside `@coinbase/cdp-sdk`)
-declares `zod ^3` but resolves to the app's `zod` 4 because `.npmrc` sets
-`legacy-peer-deps=true`. This predates the upgrade and is part of the same
-upstream chain.
-
-**Recheck** on every `@creit.tech/stellar-wallets-kit` release: run
-`npm audit --omit=dev` and remove rows from this table as they are fixed.
+CI fails on a critical advisory (`npm audit --omit=dev --audit-level=critical`). `overrides` in `frontend/package.json` raise `axios`, `es-toolkit`, `postcss`, `semver` and `toml` to fixed versions; remove one when the packages above it ask for the fixed version themselves. The contract's own dependency exceptions are explained in [`contracts/SECURITY_AUDIT.md`](contracts/SECURITY_AUDIT.md).

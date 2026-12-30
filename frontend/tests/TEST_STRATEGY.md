@@ -1,6 +1,13 @@
-# Test Strategy: Core Academic Credential Lifecycle
+# Test strategy
 
-This document describes the testing strategy and structural patterns utilized for validating the end-to-end credential lifecycle in **ACREDIA-STELLAR**.
+| Suite | Command | Needs | Tests (30 Dec 2026) |
+|---|---|---|---|
+| Unit and integration | `npm test` | Nothing | 1,223 |
+| Database rules, against real Postgres | `npm run test:rls` | Docker (starts its own Postgres) | 134 |
+| Browser, with accessibility checks | `npm run test:browser` | Chromium (`npx playwright install chromium`) | 97 |
+| Smart contract | `./scripts/build-wasm.sh && cargo test --lib` in `contracts/` | Rust, Node.js | 102 |
+
+CI runs all four on every pull request. They replace the wallet and the network with stand-ins, so a real wallet on testnet still has to be checked by hand: see the [matrix](#per-wallet-verification-matrix).
 
 ---
 

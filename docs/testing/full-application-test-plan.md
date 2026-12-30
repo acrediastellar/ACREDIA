@@ -1,6 +1,6 @@
 # Full application test plan — staging/testnet
 
-**Updated:** 2026-10-02
+**Updated:** 2026-12-30
 **Scope:** whole Acredia application, with special acceptance checks for issues 1–12.
 **Rule:** run live writes on an isolated **testnet staging** deployment, database, and disposable contract. Do not use the mainnet contract or real student data for these tests. Automated browser tests use mocked wallets, RPC and database responses; their pass result is not proof of a real transaction.
 
@@ -8,7 +8,7 @@ Record each result in a private test log with date/time, tester, git commit/depl
 
 ## 1. Prepare an isolated environment
 
-1. [ ] Create or identify a staging Supabase project, testnet contract, Redis database, and staging domain. Use disposable identities and sample credentials. Confirm the app, wallets, RPC, Horizon and contract are all on **testnet**. A [fresh testnet contract](../deployments/2026-10-02-testnet.md) was deployed from this checkout for issues 9–12; use its recorded ID/hash, or deliberately upgrade another testnet instance if preserving its ID. A local `cargo test` does not update deployed WASM. The new instance has no credentials or authorized issuers yet.
+1. [ ] Create or identify a staging Supabase project, testnet contract, Redis database, and staging domain. Use disposable identities and sample credentials. Confirm the app, wallets, RPC, Horizon and contract are all on **testnet**. The [current testnet contract](../deployments/2026-12-30-testnet.md) serves the live app: deploy a separate one for these tests. A local `cargo test` does not update deployed WASM.
 2. [ ] Apply the existing baseline migrations in order if the database is new. For an existing database, check its migration history and apply only unapplied files. Then apply **`20260930000000_credential_revocation_source.sql` before any owner-revocation test**, followed by **`20261002000000_ttl_keeper_run_log.sql`**. Paths are under `frontend/supabase/migrations/`. Take a backup before changing an existing staging database; do not paste the whole generated `schema.sql` over it. For a Supabase CLI-linked **staging** project, review the pending list and run `cd frontend && npx supabase db push`; for a database originally set up manually, run the two file contents separately in the staging SQL Editor and record that they were applied. Confirm the linked project name before any push.
 3. [ ] In the Supabase SQL editor, verify the two additions without exposing row data:
 
@@ -25,7 +25,7 @@ Record each result in a private test log with date/time, tester, git commit/depl
    ```
 
    Expect one `revocation_source` text column and four non-null object names. Check that only the service role can write the keeper tables. The revocation migration backfills previously revoked rows as `issuer`; review any historical owner-revocation events before trusting that attribution.
-4. [ ] Configure the [environment variables below](#environment-variables-and-accounts-to-provision) in the **staging** deployment. Public variables are baked into the browser build: redeploy after changing them. Keep every secret server-side. The indexer currently reads `NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT_ID` in addition to the app's `NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT`; set both to the same staging contract ID.
+4. [ ] Configure the [environment variables below](#5-environment-variables-and-accounts-to-provision) in the **staging** deployment. Public variables are baked into the browser build: redeploy after changing them. Keep every secret server-side. The indexer currently reads `NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT_ID` in addition to the app's `NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT`; set both to the same staging contract ID.
 5. [ ] Create a provisioned admin user, an authorized test issuer/institution, a student test user and wallet, three separate wallet apps/extensions for issue 2 (including Freighter), a real phone with a compatible WalletConnect wallet, and a funded keeper account. Confirm roles and wallet addresses before testing.
 6. [ ] Start the standalone indexer (`cd frontend && npm run indexer`) with the same contract ID, RPC URL and staging Supabase credentials. Watch for errors and note its starting ledger. A new indexer starts from the current ledger; issue test credentials **after** it starts. Keep it running through revocation tests.
 
@@ -35,18 +35,19 @@ From a clean checkout with dependencies installed (`npm ci` in `frontend`; use t
 
 ```bash
 cd contracts
+./scripts/build-wasm.sh
 cargo test --locked
 cd ../frontend
 npx tsc --noEmit
 npm run lint
 npx vitest run --silent
 npx playwright test
-npm run build -- --webpack
+npm run build
 ```
 
-1. [ ] Record pass/fail counts and commit. The last verified local baseline was **87 contract**, **666 frontend unit/integration**, and **15 browser** tests (12 existing plus three wallet modal/CSP checks run in the prior pass). Counts can change; investigate failures rather than accepting a target number.
+1. [ ] Record pass/fail counts and commit. The baseline on 30 December 2026 was **102 contract**, **1,223 frontend unit and integration**, **134 database rule** (`npm run test:rls`, needs Docker) and **97 browser** tests. Counts change; investigate failures rather than accepting a target number.
 2. [ ] Let Playwright start its own app on port 3199. Its identity guard must reject a different app on that port; do not bypass it to make tests green. Set `PLAYWRIGHT_PORT` to a free port if necessary.
-3. [ ] If a test cannot bind a local socket, retry in an environment that allows loopback. If the build cannot fetch Inter from Google Fonts or Turbopack cannot start an internal process, record the environmental error separately; the webpack build is the verified fallback. A build pass is still required before release.
+3. [ ] If a test cannot bind a local socket, retry in an environment that allows loopback. If the build cannot fetch Inter from Google Fonts, record that separately. A build pass is still required before release.
 4. [ ] Run `git diff --check` and review migration and configuration diffs before deployment.
 
 ## 3. Manual whole-application smoke test
@@ -100,7 +101,7 @@ Run in this order on staging. Mark each step only after seeing the stated result
 
 ### Issues 9–12: contract behavior and indexer provenance
 
-11. [ ] On a disposable testnet contract, issue URI inputs of exactly **256 UTF-8 bytes** and 257 bytes through both single and batch issuance. Expect 256 accepted, 257 rejected with typed error **17**, and no partial state for the rejected item. Check existing testnet URI lengths before upgrading a shared contract. The Rust boundary tests are the primary repeatable check.
+11. [ ] Retired: credentials no longer carry a URI. Instead, issue one credential **with** and one **without** a student wallet and confirm the contract stores the wallet or nothing. The Rust tests are the primary repeatable check.
 12. [ ] On a disposable credential, invoke `admin_revoke_credential` with the owner. Confirm `credential_revoked_by_owner`, index `revocation_source='platform'`, public API/UI **revoked by platform**, and no issuer attribution. An unauthorized owner, nonexistent token and already-revoked token must fail. Stop the indexer briefly, revoke, restart/replay it, and confirm the provenance appears; a missing index row must not silently advance the cursor.
 13. [ ] Revoke a never-authorized issuer and confirm **no** `issuer_revoked` event. Authorize another disposable issuer, revoke it and confirm exactly the intended deauthorization/event behavior. Repeat the no-op call. Use an event explorer or RPC result rather than only the UI.
 14. [ ] On a disposable contract, propose a harmless audited test WASM hash. Record `upgrade_proposed`, `get_pending_upgrade` and the ready ledger. Confirm immediate execution and wrong-hash execution fail. Test cancellation and absence of pending proposal. For a full execution rehearsal, wait the required **120,960 ledgers (approximately seven days)** on testnet and confirm only the matching hash executes after the deadline. Do not shorten a production policy or use production upgrades as a test. Publish the observed policy and result for verifiers.
@@ -126,4 +127,4 @@ Also verify `SUPABASE_SERVICE_ROLE_KEY`, `UPSTASH_REDIS_REST_TOKEN`, `TTL_KEEPER
 
 ## 6. Release decision
 
-Do not call issues 2, 4–8, 10 or 12 fully accepted until their manual rows pass with evidence. Issue 7 still needs an all-credential minimum-TTL metric if its original exact criterion is retained. Do not announce mainnet readiness until the independent audit, custody, keeper, Redis and alerting gates are closed. Link the completed evidence log and the [issues 1–12 status record](../issues-1-12-completion.md) in the release review.
+Do not call issues 2, 4–8, 10 or 12 fully accepted until their manual rows pass with evidence. Issue 7 still needs an all-credential minimum-TTL metric if its original exact criterion is retained. Do not announce mainnet readiness until the independent audit, custody, keeper, Redis and alerting gates are closed. Link the completed evidence log in the release review.

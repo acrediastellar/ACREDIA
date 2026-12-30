@@ -3,7 +3,7 @@
 **Issue**: [#280 — No independent smart-contract audit](https://github.com/soumen0818/ACREDIA-STELLAR/issues/280)
 **Status**: Audit not yet engaged — this document prepares the scope, hands the
 internal self-review to the auditor, and tracks findings.
-**Last reviewed**: 2026-10-30 (interface changed before the redeploy: constructor, expiry, hash-only storage, typed events; see codebase review §3.8 / §3.11)
+**Last reviewed**: 2026-12-30 (since October: guardian pause, cancelling an ownership transfer, optional student wallet; see §2.7)
 
 > **This document does not replace the audit**. When a third-party report is
 > delivered, it is published here in `contracts/` and the tracking tables below
@@ -13,7 +13,7 @@ internal self-review to the auditor, and tracks findings.
 
 ## 1. What already exists
 
-The contract has 64 passing tests and an internal self-review in
+The contract has 102 passing tests and an internal self-review in
 [SECURITY_AUDIT.md](./SECURITY_AUDIT.md). Share both with the external auditor
 as a starting point, not as a clean bill of health:
 
@@ -26,7 +26,7 @@ as a starting point, not as a clean bill of health:
 | F-5 | Medium | No owner override for `revoke_credential` | **Fixed** (`admin_revoke_credential`, distinct event) |
 | F-6 | Low | `revoke_issuer` no-op still emits `iss_rev` | **Fixed** (event only on change) |
 | F-7 | Info | No length cap on `ipfs_uri` | **Superseded (2026-10-30)** — the URI was removed; code 17 retired |
-| F-8 | Info | `read_owner()` uses `.unwrap()` | **Accepted** (safe, invariant upheld) |
+| F-8 | Info | `read_owner()` uses `.unwrap()` | **Fixed (2026-10-30)** — typed `NotInitialized` error |
 
 ---
 
@@ -92,6 +92,16 @@ Please give these specific attention; they were made before the testnet redeploy
   when `ledger timestamp >= expires_at`.
 - **Typed events** (`#[contractevent]`) replace `events().publish`; issuer authorization calls are
   idempotent and return `Result`.
+
+### 2.7 Changes made in December 2026
+
+- **Guardian** ([ADR 0010](../docs/decisions/0010-emergency-controls.md)): `set_guardian`,
+  `get_guardian` and `guardian_pause`. The guardian must be able to pause and nothing else.
+- **`cancel_owner_transfer`**: withdraws a transfer that has not been accepted.
+- **Optional student** ([ADR 0012](../docs/decisions/0012-optional-student-wallet.md)): `student`
+  is `Option<Address>` in `issue_credential`, in batch rows, in storage and in events.
+- **Storage life**: ordinary calls no longer extend the contract's instance and code; the keeper
+  does ([deploy-cost.md](../docs/testing/deploy-cost.md)).
 
 ---
 

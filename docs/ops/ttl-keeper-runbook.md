@@ -1,7 +1,7 @@
 # Credential TTL keeper — operations runbook
 
 **Issue:** [#281](https://github.com/soumen0818/ACREDIA-STELLAR/issues/281)
-**Reviewed:** 2026-10-02
+**Reviewed:** 2026-12-30
 
 ## What the scheduled job does
 

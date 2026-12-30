@@ -1,8 +1,14 @@
 # Branch protection checklist
 
+> Not switched on yet in this repository (checked 30 December 2026). A repository
+> admin turns it on under Settings → Branches.
+
 Protected branches should require these checks to pass before merging:
+- Secret Scan (Gitleaks)
 - Frontend Lint, Tests & Coverage
+- Database RLS Tests
 - Frontend Build
+- Browser E2E & A11y
 - Soroban Contract Checks
 - Soroban Dependency Audit
 

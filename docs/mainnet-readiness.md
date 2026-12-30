@@ -5,31 +5,33 @@ is a configuration change, not a rewrite — but configuration is deliberately
 *not* the only gate. This document states, honestly and in public, what is
 finished, what is not, and what must be true before the switch is thrown.
 
-> **Current status: not ready for mainnet.** The application is
-> feature-complete and hardened on testnet. The outstanding items below are
-> mostly governance and operational, not code.
+> **Current status: not ready for mainnet.** The app and the contract work on
+> testnet. What is left is mostly an independent audit, key custody, hosting and
+> monitoring, plus two-step sign-in.
 
-**Last reviewed:** 2026-10-17
+**Last reviewed:** 2026-12-30
 
 ---
 
 ## 1. Readiness at a glance
 
-| Area | Status | Blocking mainnet? |
+| Area | Status | Blocks mainnet? |
 |---|---|---|
-| Application code & network switch | ✅ Ready | No |
-| Database schema, RLS, data integrity | ✅ Ready | No |
-| Security posture (audit findings) | ⚠️ Deploy-time owner constructor pending | **YES** |
-| Dependency supply chain | ✅ 0 vulnerabilities | No |
-| Automated test coverage | ✅ 796 frontend unit/integration; 91 contract tests | No |
-| **Independent smart-contract audit** | ❌ Not started | **YES** |
-| **Key custody for the contract owner** | ⚠️ 2-of-3 policy decided; hardware setup and rehearsal pending | **YES** |
-| **Credential TTL / keeper strategy** | ⚠️ Partial | **YES** |
-| **Distributed rate limiting configured** | ⚠️ Guard enforced — Upstash provisioning required | **YES** |
-| Institution business continuity | ✅ Self-service members & risk list — mainnet second-member rule proposed | Strongly advised |
-| Incident response & on-call | ⚠️ Plan adopted — roster, paging and team tabletop pending | Strongly advised |
-
-**Overall: 5 of 11 areas complete; 5 hard blockers remain.**
+| Application and network switch | ✅ Ready | No |
+| Database schema, access rules, data integrity | ✅ Ready | No |
+| Contract code | ✅ Internal review closed; the owner is set at deploy | No |
+| Automated tests | ✅ 1,223 unit and integration, 134 database rule, 97 browser and 102 contract tests (30 Dec 2026) | No |
+| **Independent contract audit** | ❌ Not started | **Yes** ([3.1](#31-independent-smart-contract-audit--scope-documented-engagement-pending)) |
+| **Contract owner key** | ⚠️ 2-of-3 multisig decided; not set up or rehearsed. Testnet uses one key | **Yes** ([3.2](#32-contract-owner-key-custody--decided-rehearsal-pending)) |
+| **Credential storage life (keeper)** | ⚠️ Scheduled daily; restore rehearsal, an independent alert and more capacity are missing | **Yes** ([3.3](#33-credential-ttl--keeper-strategy--code-verified-deployment-and-rehearsal-pending)) |
+| **Redis and RPC for mainnet** | ⚠️ Redis runs on the testnet deployment. Mainnet needs its own Redis and a paid RPC provider | **Yes** ([3.4](#34-rate-limiting-and-rpc--testnet-done-mainnet-to-set-up)) |
+| **Hosting for background jobs** | ❌ The indexer and the email worker have no host yet | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
+| **Email sending** | ❌ Custom SMTP and an own domain are missing | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
+| **Two-step sign-in for admins and institutions** | ❌ Not built yet | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
+| Dependencies | ⚠️ No critical advisories; 18 lower ones from the wallet kit, browser only ([details](../SECURITY.md#dependencies)) | Reviewed at launch |
+| Institution business continuity | ✅ Team management and risk list; the two-member rule for mainnet is proposed | Strongly advised |
+| Incident response and on-call | ⚠️ Plan adopted; roster, paging and team exercise pending | Strongly advised |
+| Privacy documents | ⚠️ Need a lawyer's review | Strongly advised |
 
 ---
 
@@ -109,17 +111,18 @@ OWASP Top 10:2025 produced ten findings. All are resolved, including:
 - An **unauthenticated IPFS upload endpoint** that let anyone pin files to the
   project's Pinata account — fixed, and since removed with IPFS (review §3.11)
 - An **IDOR** allowing anyone to change any user's notification settings
-- **Seven dependency vulnerabilities** — now zero
+- **Critical and server-side dependency advisories** — fixed; what remains is
+  browser-only and listed in [SECURITY.md](../SECURITY.md#dependencies)
 - CSP hardened to a per-request nonce (no `unsafe-inline` for scripts)
 
-Verified clean and re-checked: RLS on all 15 tables, no secrets in git history,
+Verified clean and re-checked: row level security on all 18 tables, no secrets in git history,
 no XSS sinks, no SQL injection surface, no `pull_request_target` in CI.
 
 ---
 
 ## 3. Hard blockers
 
-These must be resolved before mainnet. None are code defects.
+These must be resolved before mainnet.
 
 ### 3.1 Independent smart-contract audit — **scope documented, engagement pending**
 
@@ -146,7 +149,8 @@ The custody mechanism is now decided and documented in
 
 **Summary**: Stellar account-level multisig (2-of-3 threshold). No contract
 change is required — the existing `transfer_owner` / `accept_owner` two-step
-handover (contracts/src/lib.rs lines 283–322) is used for the transfer.
+handover in `contracts/src/lib.rs` is used for the transfer. For a new mainnet
+contract the multisig account is simply named in the constructor.
 
 **Remaining gate before mainnet**: the transfer must be rehearsed on testnet,
 start to finish, with the commands recorded. See §4 of
@@ -174,46 +178,47 @@ one-transaction-per-credential design cannot keep up; a batched
 rent, not transactions, is the cost: **~0.31 XLM per credential per year**
 (31k XLM/year at 100k credentials).
 
-**Remaining gates before mainnet:** apply the keeper SQL migration; provision and
-fund the keeper account and cron secret (budget from the measured rent above);
-configure an independent missed-run/failure/low-balance alert; and record a
-real testnet sweep plus archived-entry restore rehearsal. See the
-[keeper runbook](./ops/ttl-keeper-runbook.md). A timestamp in the admin console
-is observability, not an independently configured alert.
+**Today:** the keeper is scheduled on the testnet deployment, with its own funded
+account. Testnet storage rent is far above mainnet's, so there it may report
+`too_expensive` ([deploy cost](./testing/deploy-cost.md)).
 
-### 3.4 Distributed rate limiting — **guard enforced, provisioning required**
+**Remaining before mainnet:** a funded mainnet account; an independent alert for
+missed runs, failures and low balance; a recorded sweep and a rehearsal of
+restoring an archived entry; and a batched keeper before 4,500 credentials. See
+the [keeper runbook](./ops/ttl-keeper-runbook.md).
 
-`rateLimit.ts` supports Upstash Redis and correctly reports its mode
-(`distributed` / `in-memory-fallback` / `in-memory-unconfigured`).
+### 3.4 Rate limiting and RPC — **testnet done, mainnet to set up**
 
-**New in this change (Issue #282)**:
+**Redis.** Rate limits are shared between server instances through Upstash Redis.
+It is connected on the testnet deployment, and `/api/health` reports it. On
+mainnet the app **refuses to start** without `UPSTASH_REDIS_REST_URL` and
+`UPSTASH_REDIS_REST_TOKEN`, unless someone sets
+`RATE_LIMIT_ALLOW_IN_MEMORY_ON_MAINNET=true` and accepts the risk. Admins can check
+it live at `GET /api/admin/rate-limit-health`.
 
-- **Mainnet boot guard**: when `NEXT_PUBLIC_STELLAR_NETWORK=mainnet` and
-  `UPSTASH_REDIS_*` are absent, the app now **fails to boot** (throws at
-  module-init time) rather than silently running per-instance. This mirrors
-  the `UnsafeConfigError` philosophy. An escape hatch
-  (`RATE_LIMIT_ALLOW_IN_MEMORY_ON_MAINNET=true`) exists for operators who
-  explicitly accept the risk.
-- **Health-check endpoint**: `GET /api/admin/rate-limit-health` (admin-only)
-  probes Redis live, reports the current process mode separately, and returns
-  HTTP 503 on mainnet when Redis is unavailable.
+To do: create a separate Redis database for mainnet, sized for real traffic, and
+test what happens when it is down.
 
-**To clear this blocker:**
-Cold starts with Upstash are **not yet measured**: there was no Upstash database
-for the #314 run; the method is in the
-[baselines](./testing/mainnet-rpc-baselines.md#not-measured). The same run found
-that the **public mainnet RPC rate-limits**: 44% of cold-cache verifications got
-HTTP 429 at just 2 verifications/s. Mainnet needs a provider with a contracted
-rate limit as the primary RPC and an independent one in
-`SOROBAN_RPC_FALLBACK_URLS` (#313). Verification on a cache miss measured p50
-985 ms, p95 1.31 s.
+**RPC.** The public mainnet RPC is not enough: at only 2 verifications per second
+it refused 44% of them with HTTP 429 ([measurements](./testing/mainnet-rpc-baselines.md)).
+Verification that is not cached took 985 ms (p50) and 1.31 s (p95).
 
-1. Provision Upstash Redis and size it for measured traffic.
-2. Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in Vercel →
-   Production environment.
-3. Redeploy. Confirm `/api/admin/stats` → `rateLimiterMode` = `distributed`.
-4. Confirm `/api/admin/rate-limit-health` → `healthy: true` on the deployed instances;
-   test outage/recovery and configure an external alert.
+To do: a provider with an agreed rate limit as the main RPC, and a second,
+independent one in `SOROBAN_RPC_FALLBACK_URLS`.
+
+### 3.5 Background jobs, email and sign-in
+
+- **Indexer and email worker.** Both are long-running processes that the web host
+  does not run. Without the indexer, changes made outside the app do not reach the
+  database. Without the email worker, issued and revoked notices are not sent. They
+  need a host, or a rewrite as scheduled jobs, and an alert when they stop.
+- **Email.** Invitations are the only way in for institutions and students, so
+  they must arrive. That needs custom SMTP and a domain with SPF, DKIM and DMARC
+  ([email configuration](./ops/email-configuration.md)).
+- **Two-step sign-in.** Admin and institution accounts are protected by a password
+  only. On-chain actions also need the wallet, but the consoles hold personal data.
+- **Hosting.** Mainnet needs a paid hosting plan, its own domain and its own
+  Supabase project.
 
 ---
 
@@ -267,7 +272,7 @@ The plan is in [docs/ops/incident-response.md](./ops/incident-response.md)
   institutions from issuing **and revoking** but does not limit the owner, so it is the wrong tool against a single fraudulent issuer or a
   compromised owner key. Four new contract tests lock that behaviour in.
 - **User communication**: a pinned GitHub `incident` issue as the public
-  record until a status page exists, direct email to institutions, and stated
+  record, next to the automatic `/status` page, direct email to institutions, and stated
   update cadences and promises.
 - **Post-incident review**: blameless, within five business days, under
   `docs/incidents/`.
@@ -278,16 +283,9 @@ the raw error institutions saw while paused, and recorded the open gaps below.
 
 **Remaining before mainnet** (plan §11): on-call roster recorded; a paging
 tool wired to the runbook and keeper alerts; on-chain event monitoring for
-owner events; a hosting decision for the indexer; a private security-report
-channel in `SECURITY.md`; a status page; and a tabletop with the real on-call
-team.
-
-### 4.3 Stellar SDK upgrade — **completed (17.x)**
-
-`@stellar/stellar-sdk` is upgraded to `^17.1.0` (#301).
-- **Compatibility Verified**: All contract invocation, server-side simulation (`simulateRead` / `simulate`), and verification routines in `contracts.ts` and `contractReads.ts` were audited against the 17.x Soroban RPC interfaces.
-- **Defensive Workarounds Documented & Tested**: Retained defensive type guards and multi-shape return value parsing (`getSorobanTransactionResult`) with comprehensive unit test coverage (`tests/contracts.test.ts`) to ensure resilience across divergent RPC node versions and test fixtures.
-- **Test Suite**: All unit and integration test suites pass with `@stellar/stellar-sdk` 17.x.
+owner events; a hosting decision for the indexer; and a tabletop with the real
+on-call team. The status page (`/status`) and a private channel for security
+reports ([SECURITY.md](../SECURITY.md)) are in place.
 
 ---
 
@@ -298,10 +296,11 @@ Once every blocker above is cleared:
 1. **Deploy the contract to mainnet** with the audited source.
    ```bash
    ./scripts/build-wasm.sh   # in contracts/; expect ~31 XLM, re-quote first
-   stellar contract deploy --network public --source <funded-mainnet-account> ...
+   stellar contract deploy --network mainnet --source <funded-mainnet-account> ...
    ```
-2. **Initialise ownership** to the custody solution chosen in §3.2 — not a
-   developer laptop key.
+2. **Check the owner** with `get_owner` right away. The constructor must have
+   named the multisig account from §3.2, not a developer's key. If it is wrong,
+   deploy again before anything is issued.
 3. **Start with an empty `credentials` table.** A new contract numbers its
    tokens from 1 again, so rows left from another contract would claim numbers
    the new one is about to give out. Saving a credential whose number is already
@@ -316,6 +315,9 @@ Once every blocker above is cleared:
    NEXT_PUBLIC_STELLAR_NETWORK=mainnet
    NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=<mainnet contract id>
    NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=<mainnet contract id>
+   NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT_ID=<mainnet contract id>
+   NEXT_PUBLIC_SOROBAN_RPC_URL=<paid provider>
+   SOROBAN_RPC_FALLBACK_URLS=<second provider>
    UPSTASH_REDIS_REST_URL=...
    UPSTASH_REDIS_REST_TOKEN=...
    ```
@@ -349,8 +351,8 @@ Only the ledger, the contract addresses, and the owner key custody change.
 
 This is a live status document, not marketing. If you are evaluating Acredia:
 
-- **Testnet:** the application is complete and hardened. Use it.
+- **Testnet:** the app works end to end. Use it with test data, not with real
+  student records.
 - **Mainnet:** not yet. The blockers in §3 are real and stated deliberately.
 
-Progress is tracked in [`ISSUE_DRAFT.md`](../ISSUE_DRAFT.md). If a blocker here
-is resolved, update the table in §1 in the same change.
+If a blocker here is resolved, update the table in §1 in the same change.

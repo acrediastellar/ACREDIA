@@ -2,7 +2,7 @@
 
 **Issue**: [#279 — Contract owner key custody is undecided](https://github.com/soumen0818/ACREDIA-STELLAR/issues/279)
 **Status**: Decided — multisig recommended, transfer procedure documented
-**Last reviewed**: 2026-10-02
+**Last reviewed**: 2026-12-30
 
 ---
 
@@ -14,7 +14,7 @@ workstation at mainnet launch. The selected custody mechanism is:
 **Stellar account-level multisig** (N-of-M threshold, e.g. 2-of-3 signers).
 
 No contract change is required. The existing `transfer_owner` / `accept_owner`
-two-step handover (contracts/src/lib.rs lines 283–322) already provides a safe
+two-step handover in `contracts/src/lib.rs` already provides a safe
 handover path. Stellar account-level multisig operates at the account layer and
 is transparent to the contract.
 
@@ -100,8 +100,8 @@ If the 2-of-3 threshold is permanently unachievable:
 - No new issuers can ever be authorized on that contract instance.
 - Existing credentials remain permanently verifiable on-chain (they are stored
   under persistent storage keys tied to the credential, not the owner).
-- A new contract must be deployed and initialized with a new owner from the
-  start. Existing institutions migrate by re-authorization on the new contract.
+- A new contract must be deployed with a new owner from the start (the
+  constructor sets it). Existing institutions migrate by re-authorization on the new contract.
 - This is the consequence of losing a governance key with no recovery path in
   the contract — the operational mitigation is maintaining the 2-of-3 threshold
   and rotating promptly when a key is lost (§3.1).
@@ -200,7 +200,7 @@ for mainnet. It should be treated as burned after the handover is confirmed.
 - [ ] Transfer rehearsed on testnet, all steps above executed and logged.
 - [ ] `owner_transfer_proposed` and `owner_transfer_accepted` events confirmed on testnet ledger.
 - [ ] `get_owner()` on testnet returns the multisig address, not a dev key.
-- [ ] Mainnet deploy initializes directly to the multisig account (owner key
+- [ ] Mainnet deploy names the multisig account in the constructor (owner key
       never touches a developer workstation for the mainnet deployment).
 - [ ] `docs/mainnet-readiness.md` §3.2 updated to ✅.
 

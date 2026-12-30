@@ -2,7 +2,7 @@
 
 This checklist gates any future mainnet deployment of the `AcrediaCredential` contract. Every
 item must be checked off (or explicitly waived, in writing, by the project owner) before
-deploying `--network public`. Pair with [SECURITY_AUDIT.md](./SECURITY_AUDIT.md) for the
+deploying `--network mainnet`. Pair with [SECURITY_AUDIT.md](./SECURITY_AUDIT.md) for the
 findings behind several of these items.
 
 Out of scope for this checklist: the actual mainnet deploy/interaction steps themselves — see
@@ -29,7 +29,7 @@ contract governance.
   - a hardware-wallet-backed single key used only for this purpose, or
   - a dedicated multisig/timelock smart contract.
 - [ ] Signer set, thresholds, and the recovery process for a lost/compromised signer are
-      documented somewhere the whole team can find (link here: `<link>`).
+      documented in [owner-key-custody.md](../docs/owner-key-custody.md) and rehearsed on testnet.
 - [x] Owner-setting `__constructor` added (2026-10-30); `initialize` removed, so deploy and owner
       setup are atomic. Still to do: include it in the third-party audit; see SECURITY_AUDIT.md F-1.
 - [ ] Right after deploying, `get_owner()` is checked against the intended multisig owner. The
@@ -38,11 +38,10 @@ contract governance.
 
 ## 3. Upgrade governance
 
-- [ ] Decision made and documented: does `Owner` retain unilateral upgrade power on mainnet, or
-      is upgrade gated behind a timelock / separate governance process? (See "Upgrade Governance
-      & Security" in README.md — currently single-signature, multisig recommended.)
-- [ ] If a timelock is used, its delay is long enough for affected parties (issuers, students,
-      verifiers) to notice and react to a proposed upgrade before it executes.
+- [x] Decided: upgrades are announced on-chain and can run only after 120,960 ledgers (about
+      7 days) ([ADR 0005](../docs/decisions/0005-upgrade-timelock.md)). The owner should also be a
+      multisig account (item 2).
+- [ ] That delay is long enough for issuers, students and verifiers to notice and react.
 - [ ] `upgrade()` now emits an `upgraded` event with the new WASM hash (SECURITY_AUDIT.md F-2) —
       confirm this event is wired into monitoring/alerting before mainnet, so any upgrade is
       immediately visible to the team (and, ideally, to the public).
@@ -59,9 +58,9 @@ section is the operational go-live gate for it.
 
 - [ ] A keeper bot (or equivalent scheduled job) is deployed and running *before* mainnet launch,
       not added after the first credentials are issued.
-- [ ] The keeper enumerates all issued token IDs and calls `bump_credential(token_id)` on a
-      recurring schedule (README recommends weekly; confirm the chosen interval leaves comfortable
-      margin under the ~6-month re-extend threshold).
+- [ ] The keeper goes through all issued token IDs and calls `bump_credential(token_id)` for those
+      close to expiry. The app's daily job covers 50 a day, enough for about 4,500 credentials; above
+      that it needs a batched version first ([runbook](../docs/ops/ttl-keeper-runbook.md)).
 - [ ] The keeper's run summary shows `program.renewal` as `not_needed` or `renewed`. Ordinary calls
       no longer extend the contract's instance and code, so the keeper is what keeps them alive.
 - [ ] The deployed WASM came from `scripts/build-wasm.sh`, and its SHA-256 is recorded.
@@ -77,8 +76,9 @@ section is the operational go-live gate for it.
 
 ## 5. Event coverage
 
-- [ ] Every state-changing entrypoint emits a typed `#[contractevent]` event. As of 2026-10-30:
-      `initialized`, `owner_transfer_proposed`, `owner_transfer_accepted`, `issuer_authorized`,
+- [ ] Every state-changing entrypoint emits a typed `#[contractevent]` event. As of 2026-12-30:
+      `initialized`, `owner_transfer_proposed`, `owner_transfer_accepted`,
+      `owner_transfer_cancelled`, `guardian_changed`, `issuer_authorized`,
       `issuer_revoked`, `issuer_profile_updated`, `credential_issued`, `batch_issued`,
       `credential_revoked`, `credential_revoked_by_owner`, `paused`, `unpaused`,
       `upgrade_proposed`, `upgrade_cancelled`, `upgraded`, `migrated` (see the Events table in
@@ -100,7 +100,7 @@ section is the operational go-live gate for it.
 
 ## 7. Test coverage
 
-- [ ] `cargo test --lib` passes (currently 44 tests: functional, event, TTL/archival,
+- [ ] `cargo test --lib` passes (102 tests on 2026-12-30: functional, event, TTL/archival,
       pause/circuit-breaker, owner-only-gating, and property/fuzz invariant tests — see
       SECURITY_AUDIT.md "Test additions from this review").
 - [ ] Every privileged entrypoint has an explicit test proving it rejects calls without the

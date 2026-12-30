@@ -1,4 +1,8 @@
-# Email Configuration, Deliverability & Account Recovery
+# Email configuration, deliverability & account recovery
+
+> **Status, 30 December 2026:** custom SMTP is **not configured yet** on the hosted
+> testnet project, so invitations there still use Supabase's limited sender. Follow
+> [section 2](#2-supabase-custom-smtp-configuration) before inviting real people.
 
 This document outlines the email infrastructure, sending limits, account recovery paths, and deliverability safeguards in Acredia.
 
@@ -7,10 +11,12 @@ This document outlines the email infrastructure, sending limits, account recover
 ## 1. Context & Deliverability Architecture
 
 Acredia relies on email for critical onboarding and authentication workflows:
-- **Institution POC Onboarding & Invites**
-- **Student Invitations** (the only way a student gets an account)
-- **Account Password Resets**
-- **Credential Issuance & Revocation Notifications**
+| Email | Sent by |
+|---|---|
+| Institution and team member invitations | Supabase Auth |
+| Student invitations (the only way a student gets an account) | Supabase Auth |
+| Password resets | Supabase Auth |
+| Notices that a credential was issued or revoked | The email worker (`npm run email-worker`) through Resend. It needs `RESEND_API_KEY`, a verified domain and a host; until then the notices wait in the `jobs` table |
 
 ### The Deliverability Challenge
 Supabase provides a built-in default email service intended exclusively for development. The built-in service enforces a strict hourly rate limit (~3 emails/hour) and lacks custom SPF/DKIM DNS alignments, which causes emails sent to university and corporate mail filters to be flagged as spam or dropped entirely.
@@ -73,7 +79,7 @@ under **Authentication → URL Configuration**.
 ### Upgrade Trigger
 Revisit and migrate to a dedicated transactional provider (e.g. Resend, Postmark, Amazon SES) when:
 - Institutional onboarding volume exceeds **300 emails/day**.
-- Strict enterprise or university firewalls require custom domain SPF/DKIM/DMARC alignment (`acredia.io`).
+- Strict enterprise or university firewalls require custom domain SPF/DKIM/DMARC alignment (a domain that Acredia owns).
 - Detailed delivery tracking and bounce webhooks are required.
 
 ---

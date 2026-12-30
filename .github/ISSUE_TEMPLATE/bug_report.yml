@@ -48,8 +48,8 @@ body:
       label: Clean-clone setup steps
       description: Paste the exact commands and env setup you used from a clean clone. Include any deviations from README.md.
       placeholder: |
-        git clone https://github.com/soumen0818/ACREDIA-STELLAR.git
-        cd ACREDIA-STELLAR/frontend
+        git clone https://github.com/acrediastellar/ACREDIA.git
+        cd ACREDIA/frontend
         npm ci
         cp .env.local.example .env.local
         # filled NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, ...
