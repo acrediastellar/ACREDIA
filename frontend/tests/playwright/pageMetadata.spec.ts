@@ -20,7 +20,6 @@ const PAGES: Array<{ path: string; title: string }> = [
     { path: '/legal/dpa', title: 'Data Processing Agreement | Acredia' },
     { path: '/status', title: 'System status | Acredia' },
     { path: '/auth/login', title: 'Sign in | Acredia' },
-    { path: '/claim', title: 'Claim your credentials | Acredia' },
 ];
 
 /** Pages with a card of their own; the rest use the site-wide card, /opengraph-image. */

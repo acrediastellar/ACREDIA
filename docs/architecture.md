@@ -138,8 +138,8 @@ status, the remaining blockers, and the cutover procedure.
 Acredia connects through [Stellar Wallets Kit](https://github.com/Creit-Tech/Stellar-Wallets-Kit)
 (MIT, listed in the [official Stellar wallet-integration docs](https://developers.stellar.org/docs/build/apps/wallet-integration)),
 which covers Freighter, xBull, Albedo, Rabet, Lobstr, Hana, Klever, OneKey
-and Bitget. The supported-wallet matrix, including which wallets can complete
-the `/claim` flow, is in the [README](../README.md#-supported-wallets).
+and Bitget. The supported-wallet matrix, including which wallets can sign
+messages, is in the [README](../README.md#-supported-wallets).
 
 ### The signing seam
 
@@ -196,7 +196,7 @@ asserted in
 
 Acredia previously supported exactly one wallet, and the reason was structural:
 `@stellar/freighter-api` was imported directly in three separate layers — the
-connection context, the contract-signing helper, and the `/claim` page. Adding
+connection context, the contract-signing helper, and the wallet claim page of the time. Adding
 a second wallet meant touching all three, so it never happened, and
 single-wallet lock-in became an adoption ceiling for a product whose whole
 promise is universal, lifelong access (ACREDIA-STELLAR#272).
@@ -232,13 +232,13 @@ That is enforced twice, because a convention alone is what failed the first time
 
 Not every wallet implements every operation, and the kit's types do not
 distinguish them: registered modules declare `signMessage`, but **Albedo and Rabet reject
-it at runtime**. `/claim` proves wallet ownership *by* signing a message, so a
-student on one of those wallets would connect successfully and dead-end at the
+it at runtime**. Linking a wallet proves ownership *by* signing a message, so
+someone on one of those wallets would connect successfully and dead-end at the
 final step.
 
 `src/lib/wallet/capabilities.ts` records what each wallet can actually do, and
-`useStellarAccount()` exposes it as `capabilities`, so the claim page withholds
-the form and names the problem on connect rather than after the form is filled.
+`useStellarAccount()` exposes it as `capabilities`, so a screen can name the
+problem on connect rather than after a form is filled.
 An unknown wallet id is assumed capable — a wallet added by a future kit release
 should work by default, and the cost of guessing wrong is an error at signing
 time rather than a wallet we decline to offer.
@@ -248,7 +248,7 @@ time rather than a wallet we decline to offer.
 Wallets disagree about what a signature *is*: base64 (most), a `Uint8Array`
 (Freighter v3), or lowercase hex (Bitget). The disagreement is silent — every
 shape is a plausible-looking value, so getting it wrong produces a failed
-*verification* rather than a parse error, which reads to the student as "your
+*verification* rather than a parse error, which reads to the person as "your
 wallet is wrong". `normalizeSignedMessage` in `src/lib/walletOwnership.ts`
 funnels all three to base64, detecting hex by shape rather than by asking which
 wallet signed.

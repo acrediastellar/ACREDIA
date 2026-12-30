@@ -20,7 +20,7 @@ export default function StudentsSolutionPage() {
             title="Own your academic"
             titleHighlight="achievements."
             description="See the credentials your institution has issued to you, and share them with a link that any employer can check in seconds."
-            primaryCta={{ label: 'Claim your credentials', href: '/claim' }}
+            primaryCta={{ label: 'Sign in', href: '/auth/login' }}
             features={[
                 {
                     icon: InfinityIcon,
@@ -63,7 +63,7 @@ export default function StudentsSolutionPage() {
                 {
                     title: 'Get your account',
                     description:
-                        'Your institution invites you. If it has already issued you a credential, claim it with the wallet it was issued to.',
+                        'Your institution adds you, and Acredia emails you a link to choose your password.',
                 },
                 {
                     title: 'Receive your credentials',
@@ -101,8 +101,8 @@ export default function StudentsSolutionPage() {
                     description: 'Decide when and with whom you share each credential.',
                 },
             ]}
-            ctaTitle="Already been issued a credential?"
-            ctaDescription="Connect the wallet it was issued to and create your account. It is free."
+            ctaTitle="Already have an account?"
+            ctaDescription="Sign in to see your credentials. If you have not been invited yet, ask your institution to add you."
         />
     );
 }

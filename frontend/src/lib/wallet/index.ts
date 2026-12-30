@@ -53,7 +53,7 @@ function e2eWallet(address: string): ConnectedWallet {
 export const walletAdapter: WalletAdapter = {
     async connect() {
         const state = getE2eState();
-        if (state?.enabled) {
+        if (state?.enabled && !state.realWalletChooser) {
             const address = state.walletAddress || E2E_FALLBACK_ADDRESS;
             updateE2eState((draft) => {
                 draft.walletAddress = address;

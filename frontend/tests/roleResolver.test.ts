@@ -51,6 +51,11 @@ function createMockClient(state: MockState) {
         for (const method of ['select', 'eq', 'in', 'order', 'limit']) {
             builder[method] = () => builder;
         }
+        // Awaiting the query itself returns a list, as PostgREST does.
+        builder.then = async (done: (value: unknown) => void) => {
+            const { data, error } = await resolve();
+            done({ data: data ? [data] : [], error });
+        };
         builder.maybeSingle = resolve;
         builder.single = resolve;
         return builder;

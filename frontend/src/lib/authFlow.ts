@@ -3,7 +3,6 @@ export const DEFAULT_AUTH_REDIRECT = '/dashboard';
 export const ALLOWED_AUTH_REDIRECT_PREFIXES = [
     '/dashboard',
     '/admin',
-    '/claim',
     '/credentials/',
     '/verify',
 ] as const;

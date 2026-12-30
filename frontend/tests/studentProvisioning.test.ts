@@ -11,7 +11,7 @@ import {
     type CsvStudentRow,
 } from '../src/lib/studentRosterImport';
 import {
-    buildClaimMessage,
+    buildInstitutionWalletMessage,
     normalizeSignedMessage,
     verifyWalletSignature,
 } from '../src/lib/walletOwnership';
@@ -129,14 +129,14 @@ describe('wallet ownership verification', () => {
     }
 
     it('accepts a genuine signature over the exact challenge', () => {
-        const message = buildClaimMessage(wallet, nonce);
+        const message = buildInstitutionWalletMessage(wallet, nonce);
 
         expect(verifyWalletSignature(wallet, message, sign(message))).toBe(true);
     });
 
     it('binds the signature to the wallet, so it cannot be replayed for another', () => {
         const other = Keypair.random();
-        const message = buildClaimMessage(wallet, nonce);
+        const message = buildInstitutionWalletMessage(wallet, nonce);
         const signature = sign(message);
 
         // Same signature, different claimed address.
@@ -144,21 +144,21 @@ describe('wallet ownership verification', () => {
     });
 
     it('rejects a signature made by a different key', () => {
-        const message = buildClaimMessage(wallet, nonce);
+        const message = buildInstitutionWalletMessage(wallet, nonce);
         const impostor = Keypair.random();
 
         expect(verifyWalletSignature(wallet, message, sign(message, impostor))).toBe(false);
     });
 
     it('rejects a signature over a different challenge', () => {
-        const signature = sign(buildClaimMessage(wallet, nonce));
-        const differentNonce = buildClaimMessage(wallet, 'b'.repeat(64));
+        const signature = sign(buildInstitutionWalletMessage(wallet, nonce));
+        const differentNonce = buildInstitutionWalletMessage(wallet, 'b'.repeat(64));
 
         expect(verifyWalletSignature(wallet, differentNonce, signature)).toBe(false);
     });
 
     it('fails closed on malformed input rather than throwing', () => {
-        const message = buildClaimMessage(wallet, nonce);
+        const message = buildInstitutionWalletMessage(wallet, nonce);
 
         expect(verifyWalletSignature('not-an-address', message, sign(message))).toBe(false);
         expect(verifyWalletSignature(wallet, message, 'not-base64!!')).toBe(false);
@@ -171,7 +171,7 @@ describe('wallet ownership verification', () => {
     });
 
     it('embeds the wallet and challenge in the signed text', () => {
-        const message = buildClaimMessage(wallet, nonce);
+        const message = buildInstitutionWalletMessage(wallet, nonce);
 
         expect(message).toContain(wallet);
         expect(message).toContain(nonce);
@@ -214,7 +214,7 @@ describe('wallet ownership verification', () => {
 
     it('round-trips a hex signature through verification', () => {
         const keypair = Keypair.random();
-        const message = buildClaimMessage(keypair.publicKey(), 'nonce-hex-check');
+        const message = buildInstitutionWalletMessage(keypair.publicKey(), 'nonce-hex-check');
         const hexSignature = Buffer.from(keypair.sign(Buffer.from(message, 'utf8'))).toString('hex');
 
         const normalized = normalizeSignedMessage(hexSignature);

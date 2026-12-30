@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * The regressions worth protecting against here are the quiet ones:
  *
  *  - A wallet that cannot sign messages letting a student all the way to the
- *    final step of `/claim` before dead-ending.
+ *    final step of linking a wallet before dead-ending.
  *  - The silent-restore path opening a wallet popup on page load. That
  *    property was a comment in the old Freighter code and nothing enforced
  *    it, which is exactly how it would have been lost.
@@ -242,7 +242,7 @@ describe('WalletConnect registration', () => {
         await stellarKitAdapter.connect();
 
         // First, because on a phone it is the only option that can complete
-        // `/claim`.
+        // linking a wallet.
         expect(registeredModuleIds()).toEqual(['wallet_connect', 'albedo']);
     });
 

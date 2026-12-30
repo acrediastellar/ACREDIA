@@ -66,9 +66,11 @@ export function SolutionPage({
                                         <ArrowRight className="h-5 w-5" />
                                     </Link>
                                 </Button>
-                                <Button asChild size="xl" variant="outline">
-                                    <Link href="/auth/login">Sign in to dashboard</Link>
-                                </Button>
+                                {primaryCta.href !== '/auth/login' && (
+                                    <Button asChild size="xl" variant="outline">
+                                        <Link href="/auth/login">Sign in to dashboard</Link>
+                                    </Button>
+                                )}
                             </div>
                         </div>
                     </div>

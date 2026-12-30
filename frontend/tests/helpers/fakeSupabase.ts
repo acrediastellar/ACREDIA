@@ -89,6 +89,14 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
                 filters.push((row) => (row[column] ?? null) === value);
                 return builder;
             },
+            not: (column: string, _operator: 'is', value: unknown) => {
+                filters.push((row) => (row[column] ?? null) !== value);
+                return builder;
+            },
+            gt: (column: string, value: string) => {
+                filters.push((row) => String(row[column]) > value);
+                return builder;
+            },
             contains: () => builder,
             order: () => builder,
             limit: (n: number) => {

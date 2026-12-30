@@ -20,7 +20,7 @@
 
 [🌐 Stellar Network](https://stellar.org) | [📊 Stellar Expert Explorer](https://stellar.expert) | [💧 Get Test XLM](https://laboratory.stellar.org/)
 
-**[🌐 Live app (Stellar testnet)](https://acredia-stellar.vercel.app/)**
+**[🌐 Live app (Stellar testnet)](https://acredia.vercel.app/)**
 
 [Product Vision](docs/product/vision.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
@@ -77,7 +77,7 @@ Acredia solves these problems by creating **immutable, blockchain-verified crede
 - ✅ Privacy-preserving with student control
 
 > **Verifying** a credential works on any device with a browser. **Connecting a
-> wallet** to issue or claim one has device requirements today — see
+> wallet** to issue one has device requirements today — see
 > [Connecting on a phone](#connecting-on-a-phone).
 
 ---
@@ -92,7 +92,7 @@ Acredia is built on **Stellar Network**, a decentralized network focused on prov
 
 - Minimal transaction fees (less than a cent)
 - Makes credential issuance affordable for educational institutions worldwide
-- Students can claim credentials without significant costs
+- Students pay nothing: the institution signs and pays for each credential
 
 **⚡ Fast Settlement**
 
@@ -353,7 +353,7 @@ credential platform promises lifelong access; requiring one specific browser
 extension would have put a ceiling on who that promise applies to
 (ACREDIA-STELLAR#272).
 
-| Wallet | Connect & sign transactions | Sign messages (`/claim`) |
+| Wallet | Connect & sign transactions | Sign messages (link a wallet) |
 | --- | :---: | :---: |
 | [Freighter](https://www.freighter.app/) | ✅ | ✅ |
 | [xBull](https://xbull.app/) | ✅ | ✅ |
@@ -366,11 +366,9 @@ extension would have put a ceiling on who that promise applies to
 | [Albedo](https://albedo.link/) | ✅ | ❌ not supported by the wallet |
 | [Rabet](https://rabet.io/) | ✅ | ❌ not supported by the wallet |
 
-**About the `/claim` column.** Claiming a credential issued to a wallet you own
-works by signing a short message to prove control of that wallet. Albedo and
-Rabet do not implement message signing, so Acredia detects that on connect and
-says so up front instead of letting you fill in the form and fail at the last
-step. The nine registered SDK modules expose transaction signing; the
+**About the "link a wallet" column.** An institution proves that it controls its
+wallet by signing a short message. Albedo and Rabet do not implement message
+signing, so they cannot be used for that step. The nine registered SDK modules expose transaction signing; the
 per-wallet live acceptance matrix remains pending.
 
 HOT Wallet is excluded from the chooser: the installed Kit module reports
@@ -382,7 +380,7 @@ after network, runtime and real signing checks pass. Old HOT selections are clea
 
 **Verifying** a credential works on any device — it is a public page, no wallet
 and no account needed. **Connecting a wallet** is where the device matters, and
-we would rather state the limit than let a student discover it at the last step
+we would rather state the limit than let someone discover it at the last step
 (ACREDIA-STELLAR#4).
 
 Seven of the nine registered wallets above are desktop browser extensions, so they cannot be
@@ -396,10 +394,9 @@ actually works, because the other two report `true` unconditionally.
 | Verify a credential | ✅ Yes — any browser, no wallet |
 | View credentials in your dashboard | ✅ Yes — email + password sign-in |
 | Connect a wallet | ⚠️ Only with WalletConnect configured, or Albedo |
-| Claim a credential (`/claim`) | ⚠️ Needs WalletConnect — Albedo cannot sign messages |
 | Issue or revoke | 💻 Desktop recommended |
 
-**WalletConnect is the fix**, and it is implemented — the student scans a QR with
+**WalletConnect is the fix**, and it is implemented — the person scans a QR with
 a wallet app (Lobstr, Hana) and signs there. It needs one deployment setting:
 
 ```bash
@@ -436,7 +433,7 @@ Comprehensive unit testing utilizing `vitest` covering all utility logic nativel
 - **Malicious Payload Defense**: Dynamic testing blocking inputs containing short strings, missing public keys, or invalid empty object injections before the transaction reaches the wallet prompt.
 
 ### 3. Edge-case SDK Resiliency (Implemented)
-- **Cross-wallet response normalisation**: Wallets disagree about what a signature *is* — a base64 string, a `Uint8Array`, or (Bitget) lowercase hex. The wallet adapter normalises every response to one shape, so the rest of the app never guesses and a wrong guess cannot show up as a "rejected" claim.
+- **Cross-wallet response normalisation**: Wallets disagree about what a signature *is* — a base64 string, a `Uint8Array`, or (Bitget) lowercase hex. The wallet adapter normalises every response to one shape, so the rest of the app never guesses and a wrong guess cannot show up as a "rejected" signature.
 - **RPC Parsing Fallback**: Strict bypasses for parsing `xdr.ScVal` primitives (like booleans) ensuring boolean RPC responses (e.g., `is_authorized_issuer`) do not crash if executed directly through client-side Javascript prototype boundaries.
 - **Zero-Balance Accounts**: The simulation explicitly constructs dummy `Account` sequences (e.g., Sequence "0") to ensure read-only blockchain queries execute gracefully even if the user connects an unfunded `0 XLM` wallet.
 
@@ -857,7 +854,7 @@ Acredia requires custom SMTP to avoid the strict ~3/hour send cap on Supabase's 
    - [Freighter](https://www.freighter.app/) — browser extension
    - [xBull](https://xbull.app/) — browser extension and web
    - [Lobstr](https://lobstr.co/) — mobile-first, with a signer extension
-   - [Albedo](https://albedo.link/) — web-based, no install (cannot claim; see the table)
+   - [Albedo](https://albedo.link/) — web-based, no install (cannot sign messages; see the table)
 
 2. **Create or Import Wallet**:
    - Generate new Stellar keypair or import existing

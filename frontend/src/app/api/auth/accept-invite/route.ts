@@ -23,20 +23,21 @@ interface MembershipRow {
 }
 
 /**
- * Marks a student's invitation as accepted. From here on the account is theirs,
- * and their institution can no longer create a set-up link for it.
+ * Accepts every invitation waiting for a student: several institutions may have
+ * added the same person before they opened the first link.
  * Null when the account is not a student's.
  */
 async function acceptStudentInvite(supabase: SupabaseClient, userId: string, now: Date) {
-    const { data: student, error } = await supabase
+    const { data, error } = await supabase
         .from('students')
-        .select('id, status, institution_id, invite_accepted_at')
+        .select('id, status, institution_id, invited_at, invite_accepted_at')
         .eq('auth_user_id', userId)
-        .maybeSingle();
+        .order('invited_at', { ascending: false });
     if (error) throw error;
-    if (!student) return null;
+    if (!data?.length) return null;
 
-    if (student.status === 'deactivated') {
+    const records = data.filter((student) => student.status !== 'deactivated');
+    if (records.length === 0) {
         return NextResponse.json(
             {
                 success: false,
@@ -47,23 +48,24 @@ async function acceptStudentInvite(supabase: SupabaseClient, userId: string, now
         );
     }
 
-    if (!student.invite_accepted_at) {
+    const waiting = records.filter((student) => !student.invite_accepted_at);
+    if (waiting.length > 0) {
         const { error: updateError } = await supabase
             .from('students')
             .update({ status: 'active', invite_accepted_at: now.toISOString() })
-            .eq('id', student.id);
+            .in('id', waiting.map((student) => student.id));
         if (updateError) throw updateError;
     }
 
     const { data: institution } = await supabase
         .from('institutions')
         .select('id, name')
-        .eq('id', student.institution_id)
+        .eq('id', (waiting[0] ?? records[0]).institution_id)
         .maybeSingle();
 
     return NextResponse.json({
         success: true,
-        alreadyAccepted: Boolean(student.invite_accepted_at),
+        alreadyAccepted: waiting.length === 0,
         institution: institution ? { id: institution.id, name: institution.name } : null,
         role: 'student',
     });

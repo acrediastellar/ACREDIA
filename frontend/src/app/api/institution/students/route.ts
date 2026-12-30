@@ -5,6 +5,7 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
 import { isValidStellarAddress } from '@/lib/contracts';
+import { STUDENT_COLUMNS, toStudent, type InstitutionStudent } from '@/lib/institutionStudent';
 import { MAX_STUDENT_IMPORT_ROWS } from '@/lib/studentRosterImport';
 
 export const dynamic = 'force-dynamic';
@@ -37,38 +38,6 @@ const studentInputSchema = z.object({
 const createSchema = z.object({
     students: z.array(studentInputSchema).min(1).max(MAX_STUDENT_IMPORT_ROWS),
 });
-
-export interface InstitutionStudent {
-    id: string;
-    name: string;
-    email: string;
-    studentRef: string | null;
-    walletAddress: string | null;
-    status: string;
-    hasAccount: boolean;
-    invitedAt: string | null;
-    inviteAcceptedAt: string | null;
-    claimedAt: string | null;
-    deactivatedAt: string | null;
-    createdAt: string | null;
-}
-
-function toStudent(row: Record<string, unknown>): InstitutionStudent {
-    return {
-        id: row.id as string,
-        name: (row.name as string) ?? '',
-        email: (row.email as string) ?? '',
-        studentRef: (row.student_ref as string) ?? null,
-        walletAddress: (row.wallet_address as string) ?? null,
-        status: (row.status as string) ?? 'invited',
-        hasAccount: Boolean(row.auth_user_id),
-        invitedAt: (row.invited_at as string) ?? null,
-        inviteAcceptedAt: (row.invite_accepted_at as string) ?? null,
-        claimedAt: (row.claimed_at as string) ?? null,
-        deactivatedAt: (row.deactivated_at as string) ?? null,
-        createdAt: (row.created_at as string) ?? null,
-    };
-}
 
 /**
  * Resolves the caller's institution, rejecting anyone who is not an active
@@ -146,7 +115,7 @@ export async function GET(request: NextRequest) {
         let query = supabase
             .from('students')
             .select(
-                'id, name, email, student_ref, wallet_address, status, auth_user_id, invited_at, invite_accepted_at, claimed_at, deactivated_at, created_at',
+                STUDENT_COLUMNS,
                 { count: 'exact' },
             )
             .eq('institution_id', auth.institutionId);
@@ -178,10 +147,19 @@ export async function GET(request: NextRequest) {
             );
         }
 
+        const { count: notInvited, error: countError } = await supabase
+            .from('students')
+            .select('id', { count: 'exact', head: true })
+            .eq('institution_id', auth.institutionId)
+            .eq('status', 'invited')
+            .is('invited_at', null);
+        if (countError) throw countError;
+
         return NextResponse.json({
             success: true,
             students: (data ?? []).map(toStudent),
             total: count ?? 0,
+            notInvited: notInvited ?? 0,
             page,
             pageSize: PAGE_SIZE,
         });
@@ -199,8 +177,8 @@ export async function GET(request: NextRequest) {
  *
  * Takes an array in both cases, so the single-add form and the CSV bulk import
  * share one code path and one set of per-row error semantics. No auth user is
- * created here: a student record exists first, and the account arrives later
- * through an invite or a wallet claim.
+ * created here: a student record exists first, and the account arrives when the
+ * student opens their invitation.
  */
 export async function POST(request: NextRequest) {
     const requestId = request.headers.get('x-request-id') || 'unknown';
@@ -234,19 +212,25 @@ export async function POST(request: NextRequest) {
         const emails = students.map((s) => s.email.toLowerCase());
         const wallets = students.map((s) => s.walletAddress).filter(Boolean) as string[];
 
-        const [{ data: emailRows }, { data: walletRows }] = await Promise.all([
-            supabase.from('students').select('email').in('email', emails),
-            wallets.length
-                ? supabase.from('students').select('wallet_address').in('wallet_address', wallets)
-                : Promise.resolve({ data: [] as Array<{ wallet_address: string }> }),
-        ]);
+        const refs = students.map((s) => s.studentRef).filter(Boolean) as string[];
 
-        const takenEmails = new Set(
-            (emailRows ?? []).map((r) => (r.email as string).toLowerCase()),
-        );
-        const takenWallets = new Set(
-            (walletRows ?? []).map((r) => r.wallet_address as string).filter(Boolean),
-        );
+        // Only this institution's own list is checked: the same person can be a
+        // student of several institutions.
+        const taken = async (column: 'email' | 'wallet_address' | 'student_ref', values: string[]) => {
+            if (values.length === 0) return new Set<string>();
+            const { data, error } = await supabase
+                .from('students')
+                .select(column)
+                .eq('institution_id', auth.institutionId)
+                .in(column, values);
+            if (error) throw error;
+            return new Set((data as Array<Record<string, string>>).map((row) => row[column]));
+        };
+        const [takenEmails, takenWallets, takenRefs] = await Promise.all([
+            taken('email', emails),
+            taken('wallet_address', wallets),
+            taken('student_ref', refs),
+        ]);
 
         const rejected: Array<{ email: string; error: string }> = [];
         const toInsert: Array<Record<string, unknown>> = [];
@@ -257,7 +241,7 @@ export async function POST(request: NextRequest) {
             if (takenEmails.has(email)) {
                 rejected.push({
                     email: student.email,
-                    error: 'A student with this email already exists.',
+                    error: 'A student with this email is already on your list.',
                 });
                 continue;
             }
@@ -270,7 +254,16 @@ export async function POST(request: NextRequest) {
                 continue;
             }
 
+            if (student.studentRef && takenRefs.has(student.studentRef)) {
+                rejected.push({
+                    email: student.email,
+                    error: 'This student ID is already used by another student.',
+                });
+                continue;
+            }
+
             takenEmails.add(email);
+            if (student.studentRef) takenRefs.add(student.studentRef);
             if (student.walletAddress) takenWallets.add(student.walletAddress);
 
             toInsert.push({
@@ -291,9 +284,7 @@ export async function POST(request: NextRequest) {
             const { data, error } = await supabase
                 .from('students')
                 .insert(toInsert)
-                .select(
-                    'id, name, email, student_ref, wallet_address, status, auth_user_id, invited_at, invite_accepted_at, claimed_at, deactivated_at, created_at',
-                );
+                .select(STUDENT_COLUMNS);
 
             if (error) {
                 structuredLog('ERROR', 'Failed to insert students', requestId, { error });

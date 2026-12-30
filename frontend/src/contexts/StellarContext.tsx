@@ -29,7 +29,7 @@ interface StellarContextType {
     /** Which wallet the user actually chose, for copy that used to say "Freighter". */
     walletId: string | null;
     walletName: string | null;
-    /** What that wallet can do — notably whether `/claim` can use it. */
+    /** What that wallet can do — notably whether it can be linked. */
     capabilities: WalletCapabilities | null;
     /**
      * The connected wallet as a {@link StellarSigner}, or null when
@@ -57,12 +57,12 @@ interface StellarContextType {
     hasNoUsableWallet: boolean;
     /**
      * True when the device can connect a wallet but none of the reachable ones
-     * can sign a *message*, which is the only thing `/claim` needs.
+     * can sign a *message*, which is what linking one needs.
      *
      * Distinct from {@link hasNoUsableWallet} because it is a narrower failure:
      * on a phone with WalletConnect unconfigured, Albedo still connects and can
-     * sign transactions — so the Connect button works — but a student cannot
-     * prove wallet ownership and therefore cannot claim. Only `/claim` cares.
+     * sign transactions — so the Connect button works — but the user
+     * cannot prove the wallet is theirs, so cannot link it.
      */
     hasNoMessageSigningWallet: boolean;
     isConnecting: boolean;
@@ -108,9 +108,9 @@ export const StellarProvider = ({ children }: { children: React.ReactNode }) => 
                 const reachable = wallets.filter((wallet) => isMobileCapable(wallet.id));
                 setHasNoUsableWallet(reachable.length === 0);
 
-                // `/claim` proves ownership with a message signature. Albedo is
+                // Linking proves ownership with a message signature. Albedo is
                 // reachable on a phone but cannot sign messages, so "can
-                // connect" and "can claim" are genuinely different answers here.
+                // connect" and "can link" are genuinely different answers here.
                 setHasNoMessageSigningWallet(
                     !reachable.some((wallet) => capabilitiesFor(wallet.id).signMessage),
                 );
@@ -236,8 +236,7 @@ export const StellarProvider = ({ children }: { children: React.ReactNode }) => 
 export const useStellarAccount = () => {
     const context = useContext(StellarContext);
     if (!context) {
-        // Mounted by app/(console)/layout.tsx and app/claim/layout.tsx only,
-        // so the wallet stack stays off every other page (review §4.1).
+        // Mounted by app/(console)/layout.tsx only, so the wallet stack stays off every other page (review §4.1).
         throw new Error('useStellarAccount must be used within a StellarProvider');
     }
     return context;

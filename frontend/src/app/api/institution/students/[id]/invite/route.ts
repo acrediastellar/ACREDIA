@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateAccountSetupLink } from '@/lib/accountSetupLink';
 import { z } from 'zod';
-import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
+import { captureException } from '@/lib/debug';
+import { canWrite } from '@/lib/institutionMembership';
+import { inviteRedirect, requireInstitutionMemberRequest } from '@/lib/memberRouteAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
-import { structuredLog, captureException } from '@/lib/debug';
-import { provisionStudentAccount, StudentAccountError } from '@/lib/studentAccount';
-import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
+import { INVITABLE_STUDENT_COLUMNS, inviteStudent, StudentAccountError } from '@/lib/studentAccount';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,181 +16,70 @@ const STUDENT_INVITE_RATE_LIMIT = {
 
 const idSchema = z.string().uuid();
 
-/** Matches the institution invite lifetime (Issue #240). */
-const INVITE_TTL_DAYS = 7;
-
 /**
- * Generates a single-use, expiring invite link for one of the calling
- * institution's students.
- *
- * The link is returned for copying rather than relying on mail: an institution
- * must never be unable to onboard a student because of a deliverability
- * problem. Supabase mails it as well, but the copyable link is the contract.
- *
- * Generating a new link invalidates any previous one, because Supabase
- * replaces the user's token hash when it issues the next.
+ * Emails one of the calling institution's students a link to set up their
+ * account, or sends it again. The response never contains the link.
  */
-export async function POST(
-    request: NextRequest,
-    context: { params: Promise<{ id: string }> },
-) {
+export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
     const requestId = request.headers.get('x-request-id') || 'unknown';
 
     try {
         const rateLimitResponse = await enforceRateLimit(request, STUDENT_INVITE_RATE_LIMIT);
         if (rateLimitResponse) return rateLimitResponse;
 
-        const authCheck = await requireAuthenticatedRequest(request);
-        if (!authCheck.ok) {
-            return NextResponse.json(
-                { success: false, error: authCheck.error },
-                { status: authCheck.status },
-            );
+        const auth = await requireInstitutionMemberRequest(request);
+        if (!auth.ok) {
+            return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
         }
-
-        const { id } = await context.params;
-        const parsedId = idSchema.safeParse(id);
-        if (!parsedId.success) {
-            return NextResponse.json(
-                { success: false, error: 'Invalid student id' },
-                { status: 400 },
-            );
-        }
-
-        const supabase = getServiceRoleClient();
-        const membership = await resolveInstitutionForUser(supabase, authCheck.userId);
-
-        if (!membership) {
-            return NextResponse.json(
-                { success: false, error: 'Institution access required' },
-                { status: 403 },
-            );
-        }
-
-        if (!canWrite(membership.role)) {
+        if (!canWrite(auth.role)) {
             return NextResponse.json(
                 { success: false, error: 'Your role does not permit inviting students' },
                 { status: 403 },
             );
         }
 
-        const { data: student, error: findError } = await supabase
+        const parsedId = idSchema.safeParse((await context.params).id);
+        if (!parsedId.success) {
+            return NextResponse.json({ success: false, error: 'Invalid student id' }, { status: 400 });
+        }
+
+        const { data: student, error } = await auth.client
             .from('students')
-            .select('id, name, email, status, auth_user_id, invited_at, invite_accepted_at')
+            .select(INVITABLE_STUDENT_COLUMNS)
             .eq('id', parsedId.data)
-            .eq('institution_id', membership.institutionId)
+            .eq('institution_id', auth.institutionId)
             .maybeSingle();
-
-        if (findError) {
-            structuredLog('ERROR', 'Failed to load student for invite', requestId, {
-                error: findError,
-            });
-            return NextResponse.json(
-                { success: false, error: 'Failed to load student' },
-                { status: 500 },
-            );
-        }
-
+        if (error) throw error;
         if (!student) {
-            return NextResponse.json(
-                { success: false, error: 'Student not found' },
-                { status: 404 },
-            );
+            return NextResponse.json({ success: false, error: 'Student not found' }, { status: 404 });
         }
-
         if (student.status === 'deactivated') {
             return NextResponse.json(
                 {
                     success: false,
-                    error: 'This student is deactivated. Reactivate them before sending an invite.',
+                    error: 'This student is deactivated. Reactivate them before sending an invitation.',
                 },
                 { status: 409 },
             );
         }
 
-        let authUserId: string;
-        try {
-            authUserId = await provisionStudentAccount(supabase, student);
-        } catch (accountError) {
-            if (accountError instanceof StudentAccountError) {
-                return NextResponse.json(
-                    { success: false, error: accountError.message },
-                    { status: accountError.status },
-                );
-            }
-            throw accountError;
-        }
-
-        // Recorded before the link exists: a link for an account the roster does
-        // not know about could never be accepted.
-        const invitedAt = new Date();
-        const inviteExpiresAt = new Date(
-            invitedAt.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
-        );
-
-        const { error: updateError } = await supabase
-            .from('students')
-            .update({
-                auth_user_id: authUserId,
-                invited_at: invitedAt.toISOString(),
-                invite_expires_at: inviteExpiresAt.toISOString(),
-            })
-            .eq('id', student.id)
-            .eq('institution_id', membership.institutionId);
-
-        if (updateError) throw updateError;
-
-        const origin = request.nextUrl.origin || 'http://localhost:3000';
-        const redirectTo = `${origin}/auth/accept-invite?next=/dashboard`;
-        const { data: linkData, error: linkError } = await generateAccountSetupLink(
-            supabase,
-            student.email,
-            redirectTo,
-        );
-
-        const inviteLink = linkData?.properties?.action_link ?? null;
-
-        if (linkError || !inviteLink) {
-            structuredLog('ERROR', 'Student invite link generation failed', requestId, {
-                error: linkError,
-            });
+        const outcome = await inviteStudent(auth.client, {
+            student,
+            institutionId: auth.institutionId,
+            actorId: auth.userId,
+            redirectTo: inviteRedirect(request),
+        });
+        return NextResponse.json({ success: true, outcome, email: student.email });
+    } catch (error) {
+        if (error instanceof StudentAccountError) {
             return NextResponse.json(
-                { success: false, error: 'Failed to generate the invite link' },
-                { status: 500 },
+                { success: false, error: error.message },
+                { status: error.status },
             );
         }
-
-        const { error: auditError } = await supabase.from('admin_audit_logs').insert({
-            action: 'generate_student_invite',
-            actor_admin_id: authCheck.userId,
-            target_institution_id: membership.institutionId,
-            new_poc_email: student.email,
-            new_poc_id: authUserId,
-            details: {
-                studentId: student.id,
-                singleUse: true,
-                inviteExpiresAt: inviteExpiresAt.toISOString(),
-            },
-        });
-
-        if (auditError) {
-            structuredLog('WARN', 'Failed to audit student invite', requestId, {
-                error: auditError,
-            });
-        }
-
-        return NextResponse.json({
-            success: true,
-            inviteLink,
-            email: student.email,
-            inviteExpiresAt: inviteExpiresAt.toISOString(),
-            message:
-                'Single-use invite link generated. Any previously generated link is now invalid.',
-        });
-    } catch (error) {
         captureException(error, { context: 'institutionStudentInvite', requestId });
         return NextResponse.json(
-            { success: false, error: 'Failed to generate the invite link' },
+            { success: false, error: 'Failed to send the invitation' },
             { status: 500 },
         );
     }

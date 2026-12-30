@@ -232,7 +232,6 @@ describe('auth flow helpers', () => {
     expect(ALLOWED_AUTH_REDIRECT_PREFIXES).toEqual([
       '/dashboard',
       '/admin',
-      '/claim',
       '/credentials/',
       '/verify',
     ]);
@@ -242,8 +241,6 @@ describe('auth flow helpers', () => {
     expect(sanitizeAuthRedirect('/dashboard/students')).toBe('/dashboard/students');
     expect(sanitizeAuthRedirect('/admin')).toBe('/admin');
     expect(sanitizeAuthRedirect('/admin/institutions/123')).toBe('/admin/institutions/123');
-    expect(sanitizeAuthRedirect('/claim')).toBe('/claim');
-    expect(sanitizeAuthRedirect('/claim?step=connect')).toBe('/claim?step=connect');
     expect(sanitizeAuthRedirect('/credentials/tok-123')).toBe('/credentials/tok-123');
     expect(sanitizeAuthRedirect('/verify')).toBe('/verify');
     expect(sanitizeAuthRedirect('/verify?token=abc')).toBe('/verify?token=abc');
@@ -263,7 +260,7 @@ describe('auth flow helpers', () => {
       '/credentials',
       '/dashboard-evil',
       '/administer',
-      '/claimant',
+      '/claim',
       '/verify-fake',
       '/dashboard/../student',
       '/auth/login?next=/dashboard',

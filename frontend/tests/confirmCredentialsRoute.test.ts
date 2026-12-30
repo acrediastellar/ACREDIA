@@ -315,11 +315,8 @@ describe('POST /api/institution/credentials/confirm', () => {
         expect(db.tables.credentials).toHaveLength(0);
     });
 
-    it.each([
-        ['claimed the wallet themselves', { institution_id: null, claimed_at: '2026-12-01T00:00:00Z' }, 'stu-1'],
-        ['was only listed by another institution', { institution_id: 'other', claimed_at: null }, null],
-    ])('links the credential correctly when the student %s', async (_case, student, expected) => {
-        Object.assign(db.tables.students[0], student);
+    it('does not link a student whose wallet only another institution listed', async () => {
+        db.tables.students[0].institution_id = 'other';
         const metadata = makeMetadata();
         const hash = await generateCanonicalCredentialHash(metadata, CREDENTIAL_METADATA_SCHEMA_VERSION);
         mockGetTransaction.mockResolvedValue({
@@ -341,7 +338,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         );
 
         expect(response.status).toBe(200);
-        expect(db.tables.credentials[0].student_id).toBe(expected);
+        expect(db.tables.credentials[0].student_id).toBeNull();
     });
 
     it('rejects a caller without an institution', async () => {

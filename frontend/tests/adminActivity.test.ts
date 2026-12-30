@@ -14,10 +14,10 @@ const entry = (details: Record<string, unknown>, extra = {}) => ({
 describe('admin activity wording', () => {
     it('has a plain label for every action the database accepts', () => {
         const sql = readFileSync(
-            path.resolve(__dirname, '../supabase/migrations/20261224000000_contract_guardian_audit.sql'),
+            path.resolve(__dirname, '../supabase/migrations/20261230000000_students_per_institution.sql'),
             'utf8',
         );
-        const actions = [...sql.slice(sql.indexOf('action IN ('), sql.indexOf('CREATE INDEX')).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+        const actions = [...sql.slice(sql.indexOf('action IN (')).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
         expect(actions.length).toBeGreaterThan(20);
         expect(Object.keys(ACTION_LABELS).sort()).toEqual([...new Set(actions)].sort());
         expect(actionLabel('something_new')).toBe('something new');

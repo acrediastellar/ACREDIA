@@ -63,24 +63,22 @@ export async function GET(request: NextRequest) {
         const dateTo   = searchParams.get('dateTo')   ?? '';
         const offset   = (page - 1) * pageSize;
 
-        // ── Resolve student row ───────────────────────────────────────────────
-        const { data: initialStudentRow, error: studentError } = await supabase
+        // ── Resolve student records ───────────────────────────────────────────
+        // One record per institution that added this student.
+        const { data: studentRows, error: studentError } = await supabase
             .from('students')
-            .select('id, wallet_address')
-            .eq('auth_user_id', authCheck.userId)
-            .maybeSingle();
-
-        const studentRow = initialStudentRow;
+            .select('id')
+            .eq('auth_user_id', authCheck.userId);
 
         if (studentError) {
-            structuredLog('ERROR', 'Error fetching student row', requestId, { error: studentError });
+            structuredLog('ERROR', 'Error fetching student records', requestId, { error: studentError });
             return NextResponse.json(
                 { success: false, error: 'Failed to load student profile' },
                 { status: 500 },
             );
         }
 
-        if (!studentRow?.id) {
+        if (!studentRows?.length) {
             return NextResponse.json({ success: true, credentials: [], total: 0, page, pageSize, totalPages: 0 });
         }
 
@@ -92,7 +90,7 @@ export async function GET(request: NextRequest) {
                  metadata_schema_version, hash_algorithm, issued_at, revoked, institution:institutions(name)`,
                 { count: 'exact' }
             )
-            .eq('student_id', studentRow.id)
+            .in('student_id', studentRows.map((row) => row.id))
             .order('issued_at', { ascending: false })
             .range(offset, offset + pageSize - 1);
 

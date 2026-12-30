@@ -13,9 +13,8 @@ import type { WalletOption } from './types';
  *       reported available: xBull, Albedo, HOT Wallet
  *       actually usable:    Albedo  (web-based, no install)
  *
- * And Albedo cannot sign messages, which is the one thing `/claim` needs — so
- * a student on a phone had no path to the credential issued to them, on the
- * device they were most likely to be holding.
+ * And Albedo cannot sign messages, which is how Acredia checks that a
+ * wallet is really yours — so on a phone it can connect but never be linked.
  *
  * This module is the honest answer to "will this work here?", so the UI can
  * say so before the user taps through to a dead end.
@@ -26,7 +25,7 @@ import type { WalletOption } from './types';
  *
  * WalletConnect is the real one: the student scans a QR (or deep-links) into a
  * wallet app and signs there. Albedo is web-based so it loads, but it is
- * listed separately below because it cannot complete `/claim`.
+ * listed separately below because it cannot sign the message that links a wallet.
  */
 const MOBILE_CAPABLE: ReadonlySet<string> = new Set([
     WALLET_IDS.WALLET_CONNECT,
@@ -132,7 +131,7 @@ export type MobileBlockReason =
     | 'none'
     /** On mobile with no WalletConnect configured and nothing else usable. */
     | 'no-mobile-wallet'
-    /** Mobile wallets exist, but none can sign messages, so `/claim` is impossible. */
+    /** Mobile wallets exist, but none can sign messages, so none can be linked. */
     | 'no-message-signing';
 
 export interface PlatformAdvice {
@@ -145,7 +144,7 @@ export interface PlatformAdvice {
 /**
  * What to tell the user before opening the wallet modal.
  *
- * `requireMessageSigning` is set by `/claim`: that flow proves wallet ownership
+ * `requireMessageSigning` is set where a wallet is linked: that proves ownership
  * with a signature over a message, and a wallet that cannot do it will fail at
  * the last step. Better to say so on arrival than after the form is filled.
  */

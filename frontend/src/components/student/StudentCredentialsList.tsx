@@ -111,12 +111,6 @@ export default function StudentCredentialsList({ studentId }: StudentCredentials
                 return;
             }
 
-            // The student's wallet is recorded by their institution (roster) or
-            // by the signed /claim flow, never from here: connecting a wallet in
-            // the browser proves nothing about owning it (review §3.3).
-            // Securely provision/link the student profile first
-            await api.post('/api/student/provision');
-
             const payload = await api.get<{
                 success: true;
                 credentials?: Credential[];

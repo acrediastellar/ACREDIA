@@ -60,8 +60,8 @@ export async function requireInstitutionMemberRequest(
     };
 }
 
-/** Where an emailed member invitation lands. */
-export function memberInviteRedirect(request: NextRequest): string {
+/** Where an emailed invitation lands, for a member or a student. */
+export function inviteRedirect(request: NextRequest): string {
     const origin = request.nextUrl.origin || 'http://localhost:3000';
     return `${origin}/auth/accept-invite?next=/dashboard`;
 }

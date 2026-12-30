@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
 import { describe, expect, it } from 'vitest';
-import { buildClaimMessage, verifyWalletSignature } from '../src/lib/walletOwnership';
+import { buildInstitutionWalletMessage, verifyWalletSignature } from '../src/lib/walletOwnership';
 
 /** Signs the way Freighter does: ed25519 over sha256(prefix + message), per SEP-53. */
 function freighterSign(keypair: Keypair, message: string): string {
@@ -11,14 +11,14 @@ function freighterSign(keypair: Keypair, message: string): string {
 
 describe('verifyWalletSignature with SEP-53 wallets', () => {
     const keypair = Keypair.random();
-    const message = buildClaimMessage(keypair.publicKey(), 'a'.repeat(64));
+    const message = buildInstitutionWalletMessage(keypair.publicKey(), 'a'.repeat(64));
 
     it('accepts the format Freighter signs', () => {
         expect(verifyWalletSignature(keypair.publicKey(), message, freighterSign(keypair, message))).toBe(true);
     });
 
     it('rejects another wallet, and a signature for another challenge', () => {
-        const other = buildClaimMessage(keypair.publicKey(), 'b'.repeat(64));
+        const other = buildInstitutionWalletMessage(keypair.publicKey(), 'b'.repeat(64));
         expect(verifyWalletSignature(keypair.publicKey(), message, freighterSign(Keypair.random(), message))).toBe(false);
         expect(verifyWalletSignature(keypair.publicKey(), message, freighterSign(keypair, other))).toBe(false);
     });

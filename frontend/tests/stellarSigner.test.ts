@@ -86,7 +86,7 @@ describe('createKeypairSigner', () => {
         );
     });
 
-    it('signs messages in the encoding the claim flow verifies', async () => {
+    it('signs messages in the encoding the server verifies', async () => {
         const keypair = Keypair.random();
         const signer = createKeypairSigner(keypair);
         const message = 'Acredia — prove wallet ownership';

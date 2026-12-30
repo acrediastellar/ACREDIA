@@ -1,16 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { buildCspString } from '../../src/lib/securityHeaders';
+import { createE2eState, installE2eRoutes, seedE2eState } from './e2e-support';
 
-// No seeded E2E state: this exercises the installed Kit's actual modal.
+// The session is fake, but this opens the installed Kit's actual modal.
 for (const mobile of [false, true]) {
     test(`real wallet chooser supports keyboard navigation and passes axe (${mobile ? '360px viewport' : 'desktop'})`, async ({
         page,
     }) => {
-        // Viewport responsiveness, not a real-phone transport claim. With no
-        // WalletConnect project configured, /claim blocks phone connection.
+        // Viewport responsiveness, not a real-phone transport claim.
         if (mobile) await page.setViewportSize({ width: 360, height: 780 });
-        await page.goto('/claim');
-        const connect = page.getByRole('button', { name: 'Connect wallet', exact: true });
+        await seedE2eState(page, createE2eState({ walletAddress: null, realWalletChooser: true }));
+        await installE2eRoutes(page);
+        await page.goto('/dashboard');
+        const connect = page.getByRole('main').getByRole('button', { name: 'Connect Wallet', exact: true });
         await connect.click();
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();

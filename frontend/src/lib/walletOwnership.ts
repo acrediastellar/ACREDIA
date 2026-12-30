@@ -11,37 +11,20 @@ function sep53Digest(message: string) {
 /**
  * Server-side proof of Stellar wallet ownership (Issue #243).
  *
- * The claim flow is an account-creation path gated only by a signature, so
- * every check that matters happens here on the server: a client can present a
+ * Every check that matters happens here on the server: a client can present a
  * signature, but it can never assert that the signature is valid.
  */
 
 /** How long a challenge stays usable. Short, because it only has to survive one wallet prompt. */
-export const CLAIM_NONCE_TTL_SECONDS = 5 * 60;
+export const WALLET_CHALLENGE_TTL_SECONDS = 5 * 60;
 
 /**
- * Builds the human-readable message a student signs.
+ * What an institution signs to link its wallet.
  *
  * The wallet address is embedded in the signed text, not merely checked
  * alongside it, so a signature captured for one wallet cannot be replayed as
- * proof for another. The purpose line is there so a student can read in their
+ * proof for another. The purpose line is there so the signer can read in their
  * wallet exactly what they are agreeing to.
- */
-export function buildClaimMessage(walletAddress: string, nonce: string): string {
-    return [
-        'Acredia — prove wallet ownership',
-        '',
-        'Signing this message proves you control this wallet so you can claim',
-        'the credentials issued to it. It authorises no payment and no transfer.',
-        '',
-        `Wallet: ${walletAddress}`,
-        `Challenge: ${nonce}`,
-    ].join('\n');
-}
-
-/**
- * What an institution signs to link its wallet. The text differs from the claim
- * message, so a signature given for one can never be used for the other.
  */
 export function buildInstitutionWalletMessage(walletAddress: string, nonce: string): string {
     return [
@@ -56,7 +39,7 @@ export function buildInstitutionWalletMessage(walletAddress: string, nonce: stri
 }
 
 /**
- * Verifies a signature over one of the messages above against a Stellar
+ * Verifies a signature over the message above against a Stellar
  * address.
  *
  * Checks the SEP-53 format first, which is what Freighter signs, then the plain
@@ -115,7 +98,7 @@ const HEX_SIGNATURE_PATTERN = /^[0-9a-f]{128}$/i;
  *
  * Wallets disagree about the encoding, and the disagreement is silent: every
  * shape below is a plausible-looking string, so getting it wrong produces a
- * failed *verification* rather than a parse error, which reads to the student
+ * failed *verification* rather than a parse error, which reads to the user
  * as "your wallet is wrong" (ACREDIA-STELLAR#272).
  *
  *  - base64 string — Freighter v4, xBull, Lobstr, Hana and most others

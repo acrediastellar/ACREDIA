@@ -15,7 +15,7 @@ import {
     getPasswordValidationError,
     sanitizeAuthRedirect,
 } from '@/lib/authFlow';
-import { safeGetSession, supabase, updatePassword } from '@/lib/supabase';
+import { acceptInviteCode, safeGetSession, supabase, updatePassword } from '@/lib/supabase';
 import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
 
@@ -25,19 +25,24 @@ import { captureException } from '@/lib/debug';
  * provisions, or a colleague an owner invites from the Team page (Issue #307).
  *
  * The account is provisioned with no password and a single-use invite link is
- * emailed; following it establishes a session, and this page is where the
- * member chooses their own password. Neither Acredia staff nor the inviting
+ * emailed. This page is where its owner chooses their own password. Neither Acredia staff nor the inviting
  * owner ever see it.
  */
 function AcceptInviteForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const nextRedirect = sanitizeAuthRedirect(searchParams.get('next'));
+    // Our invite email carries the one-time code itself. It is spent when the
+    // form is submitted, not when the page opens: mail scanners open every link
+    // in a message and would otherwise use it up before the person does.
+    const [inviteCode, setInviteCode] = useState(
+        searchParams.get('type') === 'invite' ? searchParams.get('token_hash') : null,
+    );
 
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
-    const [checkingSession, setCheckingSession] = useState(true);
-    const [hasInviteSession, setHasInviteSession] = useState(false);
+    const [checkingSession, setCheckingSession] = useState(!inviteCode);
+    const [hasInviteSession, setHasInviteSession] = useState(Boolean(inviteCode));
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [accepted, setAccepted] = useState(false);
@@ -57,6 +62,7 @@ function AcceptInviteForm() {
     const passwordRequirements = getPasswordRequirements(password);
 
     useEffect(() => {
+        if (inviteCode) return;
         let mounted = true;
         let sessionTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -97,7 +103,7 @@ function AcceptInviteForm() {
                 clearTimeout(sessionTimeout);
             }
         };
-    }, []);
+    }, [inviteCode]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -117,6 +123,16 @@ function AcceptInviteForm() {
         setLoading(true);
 
         try {
+            if (inviteCode) {
+                const { error: codeError } = await acceptInviteCode(inviteCode);
+                if (codeError) {
+                    setHasInviteSession(false);
+                    setInviteCode(null);
+                    return;
+                }
+                setInviteCode(null);
+            }
+
             const { error: updateError } = await updatePassword(password);
 
             // Retrying a half-finished invitation with the same password is fine.

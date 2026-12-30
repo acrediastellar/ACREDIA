@@ -61,23 +61,21 @@ function issuerEvent(name: string) {
 }
 
 /** A Supabase stand-in that records every write. */
-function database(options: { updateCount?: number; error?: Error | null; student?: Record<string, unknown> } = {}) {
+function database(options: { updateCount?: number; error?: Error | null; listedBy?: string } = {}) {
     const upsert = vi.fn(async (_row: unknown, _options?: unknown) => ({ error: options.error ?? null }));
     const updateEq = vi.fn(async () => ({ count: options.updateCount ?? 1, error: options.error ?? null }));
     const update = vi.fn(() => ({ eq: updateEq }));
     const lookups: Array<[string, string, unknown]> = [];
     const from = vi.fn((table: string) => ({
         select: () => ({
-            in: async (column: string, values: string[]) => {
-                lookups.push([table, column, values]);
-                return {
-                    data: [{ id: 'student-1', wallet_address: STUDENT, institution_id: 'inst-1', claimed_at: null, ...options.student }],
-                    error: null,
-                };
-            },
             eq: (column: string, value: unknown) => {
                 lookups.push([table, column, value]);
                 return {
+                    in: async (inColumn: string, values: string[]) => {
+                        lookups.push([table, inColumn, values]);
+                        const listed = value === (options.listedBy ?? 'inst-1');
+                        return { data: listed ? [{ id: 'student-1', wallet_address: STUDENT }] : [], error: null };
+                    },
                     maybeSingle: async () => ({
                         data: { id: table === 'institutions' ? 'inst-1' : 'student-1' },
                         error: null,
@@ -98,6 +96,7 @@ describe('indexer: credential_issued', () => {
 
         expect(db.lookups).toEqual([
             ['institutions', 'wallet_address', ISSUER],
+            ['students', 'institution_id', 'inst-1'],
             ['students', 'wallet_address', [STUDENT]],
         ]);
         expect(db.upsert).toHaveBeenCalledWith(
@@ -118,13 +117,10 @@ describe('indexer: credential_issued', () => {
         );
     });
 
-    it.each([
-        ['another institution listed the wallet, unproven', { institution_id: 'inst-2' }, null],
-        ['the student proved the wallet by claiming it', { institution_id: null, claimed_at: '2026-10-01T00:00:00Z' }, 'student-1'],
-    ])('links the student only on proof: %s', async (_case, student, expected) => {
-        const db = database({ student });
+    it('does not link a student whose wallet only another institution listed', async () => {
+        const db = database({ listedBy: 'inst-2' });
         await processEvent(credentialIssued(null), db.client);
-        expect(db.upsert.mock.calls[0][0]).toMatchObject({ student_id: expected });
+        expect(db.upsert.mock.calls[0][0]).toMatchObject({ student_id: null });
     });
 
     it('records a credential without expiry as never expiring', async () => {

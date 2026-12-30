@@ -2,16 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Check,
-    Copy,
     Download,
+    Mail,
     Pencil,
     Plus,
     RefreshCw,
     Search,
     Upload,
     UserMinus,
-    UserPlus,
     Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -29,6 +27,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { captureException } from '@/lib/debug';
+import type { InstitutionStudent } from '@/lib/institutionStudent';
 import {
     downloadStudentCsvTemplate,
     parseStudentCsv,
@@ -36,20 +35,7 @@ import {
     type CsvStudentRow,
 } from '@/lib/studentRosterImport';
 
-interface Student {
-    id: string;
-    name: string;
-    email: string;
-    studentRef: string | null;
-    walletAddress: string | null;
-    status: string;
-    hasAccount: boolean;
-    invitedAt: string | null;
-    inviteAcceptedAt: string | null;
-    claimedAt: string | null;
-    deactivatedAt: string | null;
-    createdAt: string | null;
-}
+type Student = InstitutionStudent;
 
 /** Calls an institution API route; the Supabase session cookie carries auth. */
 async function institutionFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -68,13 +54,33 @@ async function institutionFetch<T>(path: string, options?: RequestInit): Promise
     return payload as T;
 }
 
+function inviteHasExpired(student: Student) {
+    return (
+        student.status === 'invited' &&
+        Boolean(student.inviteExpiresAt) &&
+        new Date(student.inviteExpiresAt!).getTime() < Date.now()
+    );
+}
+
+/** What to tell staff once a student has been invited. */
+function inviteMessage(email: string, outcome: 'emailed' | 'linked') {
+    return outcome === 'linked'
+        ? `${email} already has an Acredia account. It is now linked to your institution.`
+        : `Invitation emailed to ${email}`;
+}
+
 function StatusBadge({ student }: { student: Student }) {
     const { label, className } =
         student.status === 'deactivated'
             ? { label: 'Deactivated', className: 'bg-destructive/12 text-destructive border-destructive/25' }
-            : student.status === 'active'
+            : student.status === 'active' && student.hasAccount
               ? { label: 'Active', className: 'bg-success/12 text-success border-success/25' }
-              : { label: student.invitedAt ? 'Invited' : 'Not invited', className: 'bg-info/12 text-info border-info/25' };
+              : student.status === 'active'
+                ? // They deleted their account; their record and credentials stay.
+                  { label: 'No account', className: 'bg-secondary text-muted-foreground border-border' }
+              : inviteHasExpired(student)
+                ? { label: 'Invitation expired', className: 'bg-warning/12 text-warning border-warning/25' }
+                : { label: student.invitedAt ? 'Invited' : 'Not invited', className: 'bg-info/12 text-info border-info/25' };
 
     return (
         <span
@@ -112,8 +118,15 @@ export function StudentRoster() {
     const [editing, setEditing] = useState<Student | null>(null);
     const [editForm, setEditForm] = useState({ name: '', studentRef: '', walletAddress: '' });
 
-    const [invite, setInvite] = useState<{ email: string; link: string } | null>(null);
-    const [copied, setCopied] = useState(false);
+    const [notInvited, setNotInvited] = useState(0);
+    const [invitingId, setInvitingId] = useState<string | null>(null);
+    /** How many have been invited so far, while inviting everyone. */
+    const [bulkInvited, setBulkInvited] = useState<number | null>(null);
+    const [inviteReport, setInviteReport] = useState<{
+        invited: number;
+        failed: Array<{ email: string; error: string }>;
+        stopped?: string;
+    } | null>(null);
 
     const load = useCallback(
         async (silent = false) => {
@@ -124,10 +137,11 @@ export function StudentRoster() {
                 const params = new URLSearchParams();
                 if (query.trim()) params.set('search', query.trim());
 
-                const data = await institutionFetch<{ students: Student[] }>(
+                const data = await institutionFetch<{ students: Student[]; notInvited: number }>(
                     `/api/institution/students?${params.toString()}`,
                 );
                 setStudents(data.students);
+                setNotInvited(data.notInvited);
                 setError('');
             } catch (err) {
                 captureException(err, { context: 'studentRosterLoad' });
@@ -159,7 +173,10 @@ export function StudentRoster() {
         setSubmitting(true);
 
         try {
-            await institutionFetch('/api/institution/students', {
+            const { created, rejected } = await institutionFetch<{
+                created: Student[];
+                rejected: Array<{ email: string; error: string }>;
+            }>('/api/institution/students', {
                 method: 'POST',
                 body: JSON.stringify({
                     students: [
@@ -173,10 +190,11 @@ export function StudentRoster() {
                 }),
             });
 
-            toast.success('Student added');
+            if (!created[0]) throw new Error(rejected[0]?.error ?? 'Failed to add student');
+
             setForm(EMPTY_FORM);
             setAddOpen(false);
-            load(true);
+            await handleInvite(created[0], `${created[0].name} was added, but not invited. `);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Failed to add student';
             setFormError(message);
@@ -278,30 +296,55 @@ export function StudentRoster() {
         }
     };
 
-    const handleInvite = async (student: Student) => {
+    const handleInvite = async (student: Student, failurePrefix = '') => {
+        setInvitingId(student.id);
         try {
-            const data = await institutionFetch<{ inviteLink: string; email: string }>(
+            const data = await institutionFetch<{ email: string; outcome: 'emailed' | 'linked' }>(
                 `/api/institution/students/${student.id}/invite`,
                 { method: 'POST' },
             );
-
-            setInvite({ email: data.email, link: data.inviteLink });
-            setCopied(false);
-            load(true);
+            toast.success(inviteMessage(data.email, data.outcome));
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to generate invite');
+            toast.error(
+                failurePrefix + (err instanceof Error ? err.message : 'Failed to send the invitation'),
+            );
+        } finally {
+            setInvitingId(null);
+            load(true);
         }
     };
 
-    const copyInvite = async () => {
-        if (!invite) return;
+    const handleInviteAll = async () => {
+        let invited = 0;
+        const failed: Array<{ email: string; error: string }> = [];
+        let after: string | null = null;
+        let stopped: string | undefined;
+        setBulkInvited(0);
+
         try {
-            await navigator.clipboard.writeText(invite.link);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        } catch {
-            toast.error('Could not copy. Select the link and copy manually.');
+            do {
+                const data: {
+                    invited: number;
+                    failed: Array<{ email: string; error: string }>;
+                    next: string | null;
+                    stopped?: string;
+                } = await institutionFetch('/api/institution/students/invitations', {
+                    method: 'POST',
+                    body: JSON.stringify(after ? { after } : {}),
+                });
+                invited += data.invited;
+                failed.push(...data.failed);
+                after = data.next;
+                stopped = data.stopped;
+                setBulkInvited(invited);
+            } while (after);
+        } catch (err) {
+            stopped = err instanceof Error ? err.message : 'Failed to send the invitations';
         }
+
+        setBulkInvited(null);
+        setInviteReport({ invited, failed, stopped });
+        load(true);
     };
 
     return (
@@ -317,7 +360,7 @@ export function StudentRoster() {
                         aria-label="Search students"
                     />
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     <Button
                         variant="outline"
                         size="sm"
@@ -337,6 +380,56 @@ export function StudentRoster() {
                     </Button>
                 </div>
             </Card>
+
+            {(notInvited > 0 || bulkInvited !== null) && (
+                <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-foreground" role="status">
+                        {bulkInvited !== null
+                            ? `Sending invitations: ${bulkInvited} sent so far. Keep this page open.`
+                            : `${notInvited} ${notInvited === 1 ? 'student has' : 'students have'} not been invited yet.`}
+                    </p>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={handleInviteAll}
+                        disabled={bulkInvited !== null || invitingId !== null}
+                    >
+                        <Mail className="h-4 w-4" />
+                        {bulkInvited !== null ? 'Sending…' : 'Email invitations'}
+                    </Button>
+                </Card>
+            )}
+
+            {inviteReport && (
+                <Card className="gap-0 p-4 text-sm" role="status">
+                    <div className="flex items-start justify-between gap-3">
+                        <p className="font-semibold text-foreground">
+                            {inviteReport.invited}{' '}
+                            {inviteReport.invited === 1 ? 'student' : 'students'} invited.
+                        </p>
+                        <Button variant="ghost" size="sm" onClick={() => setInviteReport(null)}>
+                            Dismiss
+                        </Button>
+                    </div>
+                    {inviteReport.stopped && (
+                        <p className="mt-1 text-destructive">{inviteReport.stopped}</p>
+                    )}
+                    {inviteReport.failed.length > 0 && (
+                        <>
+                            <p className="mt-2 text-muted-foreground">
+                                {inviteReport.failed.length} could not be invited:
+                            </p>
+                            <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                                {inviteReport.failed.map((entry) => (
+                                    <li key={entry.email}>
+                                        {entry.email}: {entry.error}
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    )}
+                </Card>
+            )}
 
             {loading ? (
                 <Card className="space-y-3 p-6">
@@ -414,15 +507,16 @@ export function StudentRoster() {
                                                 >
                                                     <Pencil className="h-3.5 w-3.5" />
                                                 </Button>
-                                                {student.status !== 'deactivated' && !student.inviteAcceptedAt && (
+                                                {(student.status === 'invited' || (student.status === 'active' && !student.hasAccount)) && (
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
                                                         onClick={() => handleInvite(student)}
-                                                        aria-label={`Invite ${student.name}`}
-                                                        title="Get an invite link"
+                                                        disabled={invitingId !== null || bulkInvited !== null}
+                                                        aria-label={`${student.invitedAt ? 'Invite again' : 'Invite'}: ${student.name}`}
+                                                        title={student.invitedAt ? 'Email the invitation again' : 'Email an invitation'}
                                                     >
-                                                        <UserPlus className="h-3.5 w-3.5" />
+                                                        <Mail className="h-3.5 w-3.5" />
                                                     </Button>
                                                 )}
                                                 <Button
@@ -467,8 +561,8 @@ export function StudentRoster() {
                     <DialogHeader>
                         <DialogTitle>Add student</DialogTitle>
                         <DialogDescription>
-                            Adds the student to your list. You can add their wallet later, but you need it
-                            to issue them a credential.
+                            We email them a private link to choose their own password. You can add their
+                            wallet later, but you need it to issue them a credential.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -530,7 +624,7 @@ export function StudentRoster() {
                                 Cancel
                             </Button>
                             <Button type="submit" disabled={submitting}>
-                                {submitting ? 'Adding…' : 'Add student'}
+                                {submitting ? 'Adding…' : 'Add and invite'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -628,6 +722,12 @@ export function StudentRoster() {
                                 <p className="font-semibold text-success">
                                     Imported {importReport.created} {importReport.created === 1 ? 'student' : 'students'}.
                                 </p>
+                                {importReport.created > 0 && (
+                                    <p className="mt-1 text-muted-foreground">
+                                        They have not been invited yet. Close this window and choose
+                                        “Email invitations” when you are ready.
+                                    </p>
+                                )}
                                 {importReport.rejected.length > 0 && (
                                     <>
                                         <p className="mt-2 text-muted-foreground">
@@ -719,52 +819,6 @@ export function StudentRoster() {
                 </DialogContent>
             </Dialog>
 
-            {/* Invite link */}
-            <Dialog open={Boolean(invite)} onOpenChange={(open) => !open && setInvite(null)}>
-                <DialogContent className="sm:max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle>Invite link</DialogTitle>
-                        <DialogDescription>
-                            Send this single-use link to {invite?.email}. They choose their own
-                            password, which you never see. It works once, for 24 hours. A new link replaces it.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="flex items-center gap-2 py-2">
-                        <Input
-                            readOnly
-                            value={invite?.link ?? ''}
-                            className="h-9 bg-background font-mono text-xs"
-                            aria-label="Invite link"
-                        />
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={copyInvite}
-                            className="h-9 shrink-0 gap-1.5"
-                        >
-                            {copied ? (
-                                <>
-                                    <Check className="h-3.5 w-3.5 text-success" />
-                                    Copied
-                                </>
-                            ) : (
-                                <>
-                                    <Copy className="h-3.5 w-3.5" />
-                                    Copy
-                                </>
-                            )}
-                        </Button>
-                    </div>
-
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setInvite(null)}>
-                            Done
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </div>
     );
 }

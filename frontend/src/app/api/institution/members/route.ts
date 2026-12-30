@@ -7,7 +7,7 @@ import {
     listInstitutionTeam,
     MemberInviteError,
 } from '@/lib/institutionMembers';
-import { memberInviteRedirect, requireInstitutionMemberRequest } from '@/lib/memberRouteAuth';
+import { inviteRedirect, requireInstitutionMemberRequest } from '@/lib/memberRouteAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
             email: parsed.data.email,
             name: parsed.data.name,
             role: parsed.data.role,
-            redirectTo: memberInviteRedirect(request),
+            redirectTo: inviteRedirect(request),
         });
 
         const { error: auditError } = await auth.client.from('admin_audit_logs').insert({

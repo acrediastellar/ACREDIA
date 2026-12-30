@@ -73,10 +73,6 @@ export function MobileWalletNotice({ className }: { className?: string }) {
                 </li>
             </ul>
 
-            <p className="mt-3 text-xs text-muted-foreground">
-                Nothing is lost by waiting. A credential issued to your wallet address remains
-                claimable whenever you can reach it.
-            </p>
         </div>
     );
 }

@@ -7,7 +7,7 @@ import { canWrite } from '@/lib/institutionMembership';
 import { enforceRateLimit, getClientIp } from '@/lib/rateLimit';
 import { getServiceRoleClient, requireInstitutionRequest } from '@/lib/serverAuth';
 import { hashAuditValue } from '@/lib/verificationAudit';
-import { buildInstitutionWalletMessage, CLAIM_NONCE_TTL_SECONDS } from '@/lib/walletOwnership';
+import { buildInstitutionWalletMessage, WALLET_CHALLENGE_TTL_SECONDS } from '@/lib/walletOwnership';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
         const { error } = await getServiceRoleClient().from('wallet_claim_nonces').insert({
             wallet_address: walletAddress,
             nonce,
-            expires_at: new Date(Date.now() + CLAIM_NONCE_TTL_SECONDS * 1000).toISOString(),
+            expires_at: new Date(Date.now() + WALLET_CHALLENGE_TTL_SECONDS * 1000).toISOString(),
             ip_hash: hashAuditValue(getClientIp(request)),
         });
         if (error) throw error;

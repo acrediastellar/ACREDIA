@@ -14,7 +14,7 @@ import { StudentOverview } from '../src/components/console/overview/StudentOverv
  * Review §3.3: the student dashboard used to write `students.wallet_address`
  * from the browser with whatever wallet was connected, with no proof of
  * ownership. A student's wallet is now recorded only by their institution
- * (roster API) or the signed /claim flow, both server-side.
+ * (roster API), server-side.
  *
  * The database rejects the write regardless (tests/rls/, review §3.2); this
  * file stops client code from trying again, and checks the student-facing
@@ -23,6 +23,8 @@ import { StudentOverview } from '../src/components/console/overview/StudentOverv
 
 const SRC = join(process.cwd(), 'src');
 const API_ROUTES = join(SRC, 'app', 'api');
+/** Server code that API routes share. */
+const SERVER_LIBS = [join(SRC, 'lib', 'studentAccount.ts')];
 
 // A write chained straight onto `.from('students')`, as every write in this
 // codebase is written.
@@ -46,9 +48,9 @@ describe('students table writes stay server-side', () => {
         expect(`.from('students').select('id')`).not.toMatch(STUDENTS_WRITE);
     });
 
-    it('no code outside src/app/api writes to students', () => {
+    it('no browser code writes to students', () => {
         const offenders = sourceFiles(SRC)
-            .filter((file) => !file.startsWith(API_ROUTES))
+            .filter((file) => !file.startsWith(API_ROUTES) && !SERVER_LIBS.includes(file))
             .filter((file) => STUDENTS_WRITE.test(readFileSync(file, 'utf8')))
             .map((file) => relative(process.cwd(), file));
 
