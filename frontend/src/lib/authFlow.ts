@@ -21,37 +21,27 @@ export function isValidEmail(email: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email));
 }
 
+/**
+ * Length only: long passphrases are stronger than short ones with forced
+ * symbols. Supabase enforces the same minimum (supabase/config.toml and the
+ * hosted project). Existing shorter passwords keep working until changed.
+ */
+export const MIN_PASSWORD_LENGTH = 15;
+
 export function getPasswordRequirements(password: string): PasswordRequirement[] {
     return [
         {
             id: 'length',
-            label: 'At least 8 characters',
-            isMet: password.length >= 8,
-        },
-        {
-            id: 'uppercase',
-            label: 'One uppercase letter',
-            isMet: /[A-Z]/.test(password),
-        },
-        {
-            id: 'lowercase',
-            label: 'One lowercase letter',
-            isMet: /[a-z]/.test(password),
-        },
-        {
-            id: 'number',
-            label: 'One number',
-            isMet: /\d/.test(password),
+            label: `At least ${MIN_PASSWORD_LENGTH} characters. A few unrelated words work well.`,
+            isMet: password.length >= MIN_PASSWORD_LENGTH,
         },
     ];
 }
 
 export function getPasswordValidationError(password: string) {
-    const missingRequirement = getPasswordRequirements(password).find(
-        (requirement) => !requirement.isMet
-    );
-
-    return missingRequirement ? `Password must include ${missingRequirement.label.toLowerCase()}.` : '';
+    return password.length >= MIN_PASSWORD_LENGTH
+        ? ''
+        : `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
 }
 
 export function isEmailConfirmationError(message: string) {
@@ -147,6 +137,11 @@ export function sanitizeAuthRedirect(next: string | null | undefined) {
 export function buildAuthRedirect(pathname: string, search = '') {
     const intendedPath = `${pathname}${search}`;
     return `/auth/login?next=${encodeURIComponent(intendedPath)}`;
+}
+
+/** Where a signed-in person goes to finish two-step login. */
+export function buildSecondStepRedirect(pathname: string, search = '') {
+    return `/auth/two-step?next=${encodeURIComponent(`${pathname}${search}`)}`;
 }
 
 export function buildAuthCallbackUrl(path: string, next?: string | null) {

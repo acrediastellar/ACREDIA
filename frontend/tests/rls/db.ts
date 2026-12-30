@@ -18,6 +18,9 @@ export async function connect(): Promise<Client> {
  *
  * `asSuperuser` runs first, before the role switch, for tests that need to
  * change the setup (for example re-granting a privilege) for one case only.
+ *
+ * `aal` is how the person signed in: `aal2` with the authenticator code,
+ * `aal1` with a password alone.
  */
 export async function asRole<T>(
     client: Client,
@@ -25,11 +28,12 @@ export async function asRole<T>(
     sub: string | null,
     fn: (client: Client) => Promise<T>,
     asSuperuser?: (client: Client) => Promise<void>,
+    aal: 'aal1' | 'aal2' = 'aal2',
 ): Promise<T> {
     await client.query('BEGIN');
     try {
         if (asSuperuser) await asSuperuser(client);
-        const claims = sub ? { sub, role } : { role };
+        const claims = sub ? { sub, role, aal } : { role };
         await client.query("SELECT set_config('request.jwt.claims', $1, true)", [
             JSON.stringify(claims),
         ]);

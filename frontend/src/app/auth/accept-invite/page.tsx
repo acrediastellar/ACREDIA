@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { CodeForm, LostPhoneHelp } from '@/components/auth/SecondStep';
 import { cn } from '@/lib/utils';
+import { listAuthenticators } from '@/lib/secondStepClient';
 import {
     getErrorMessage,
     getPasswordRequirements,
@@ -43,6 +45,9 @@ function AcceptInviteForm() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [checkingSession, setCheckingSession] = useState(!inviteCode);
     const [hasInviteSession, setHasInviteSession] = useState(Boolean(inviteCode));
+    // A member invited back still has their authenticator, and Supabase wants
+    // its code before it changes the password.
+    const [codeNeededFrom, setCodeNeededFrom] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [accepted, setAccepted] = useState(false);
@@ -107,6 +112,10 @@ function AcceptInviteForm() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        await activate();
+    };
+
+    const activate = async () => {
         setError('');
 
         const passwordError = getPasswordValidationError(password);
@@ -134,6 +143,11 @@ function AcceptInviteForm() {
             }
 
             const { error: updateError } = await updatePassword(password);
+
+            if (updateError?.code === 'insufficient_aal') {
+                setCodeNeededFrom((await listAuthenticators()).map((item) => item.id));
+                return;
+            }
 
             // Retrying a half-finished invitation with the same password is fine.
             if (updateError && updateError.code !== 'same_password') {
@@ -216,7 +230,25 @@ function AcceptInviteForm() {
                 </div>
             )}
 
-            {!checkingSession && hasInviteSession && !accepted && (
+            {!accepted && codeNeededFrom.length > 0 && (
+                <div className="space-y-6">
+                    <p className="text-sm text-muted-foreground">
+                        You already use two-step login. Enter the code from your authenticator app to save your
+                        new password.
+                    </p>
+                    <CodeForm
+                        authenticatorIds={codeNeededFrom}
+                        submitLabel="Continue"
+                        onDone={async () => {
+                            setCodeNeededFrom([]);
+                            await activate();
+                        }}
+                    />
+                    <LostPhoneHelp />
+                </div>
+            )}
+
+            {!checkingSession && hasInviteSession && !accepted && codeNeededFrom.length === 0 && (
                 <form onSubmit={handleSubmit} className="space-y-5">
                     <div className="space-y-2">
                         <Label htmlFor="password">Choose a password</Label>

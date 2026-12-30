@@ -7,6 +7,7 @@ import {
   buildAuthRedirect,
   getFriendlyPasswordResetError,
   getPasswordRequirements,
+  getPasswordValidationError,
   isEmailConfirmationError,
   isEmailRateLimitError,
   sanitizeAuthRedirect,
@@ -329,12 +330,12 @@ describe('auth flow helpers', () => {
   });
 
   it('reports password requirements for inline UI feedback', () => {
-    expect(getPasswordRequirements('Credential1').every((requirement) => requirement.isMet)).toBe(true);
-    expect(getPasswordRequirements('short').filter((requirement) => !requirement.isMet).map((requirement) => requirement.id)).toEqual([
-      'length',
-      'uppercase',
-      'number',
-    ]);
+    const unmet = (password: string) =>
+      getPasswordRequirements(password).filter((requirement) => !requirement.isMet).map((requirement) => requirement.id);
+    expect(unmet('fifteen letters')).toEqual([]);
+    expect(unmet('Short1Password')).toEqual(['length']);
+    expect(getPasswordValidationError('fifteen letters')).toBe('');
+    expect(getPasswordValidationError('Short1Password')).toBe('Use at least 15 characters.');
   });
 
   it('detects login errors that can be solved by email verification', () => {

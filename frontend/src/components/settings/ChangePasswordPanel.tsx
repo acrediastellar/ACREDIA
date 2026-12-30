@@ -9,9 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { updatePassword } from '@/lib/supabase';
 import { captureException } from '@/lib/debug';
-
-/** Matches the minimum enforced by Supabase Auth. */
-const MIN_PASSWORD_LENGTH = 8;
+import { MIN_PASSWORD_LENGTH } from '@/lib/authFlow';
 
 /**
  * Self-service password change.
@@ -85,8 +83,7 @@ export function ChangePasswordPanel() {
                         aria-describedby="new-password-hint"
                     />
                     <p id="new-password-hint" className="text-xs text-muted-foreground">
-                        At least {MIN_PASSWORD_LENGTH} characters, with an upper-case letter, a
-                        lower-case letter and a number.
+                        At least {MIN_PASSWORD_LENGTH} characters. A few unrelated words work well.
                     </p>
                 </div>
 

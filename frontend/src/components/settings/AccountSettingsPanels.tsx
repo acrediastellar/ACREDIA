@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { api, ApiAuthError, ApiError } from '@/lib/client/apiClient';
 import { ApiKeysManager } from '@/app/(console)/dashboard/settings/ApiKeysManager';
 import { ChangePasswordPanel } from '@/components/settings/ChangePasswordPanel';
+import { TwoStepPanel } from '@/components/settings/TwoStepPanel';
 import { AccountInformationPanel } from '@/components/settings/AccountInformationPanel';
 import { CONTACT_EMAIL, CONTACT_MAILTO } from '@/lib/contact';
 
@@ -74,6 +75,8 @@ export function AccountSettingsPanels() {
 
             {/* The admin settings page places this panel itself. */}
             {userRole !== 'admin' && <ChangePasswordPanel />}
+
+            {userRole === 'institution' && <TwoStepPanel />}
 
             {/* API Keys (for institutions) */}
             {user?.user_metadata?.role === 'institution' && <ApiKeysManager />}

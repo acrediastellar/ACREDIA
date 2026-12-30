@@ -69,6 +69,8 @@ export interface E2eState {
     enabled?: boolean;
     session?: E2eSession | null;
     role?: RoleState;
+    /** Defaults to `aal2`; `aal1` models someone who has not entered their code yet. */
+    aal?: 'aal1' | 'aal2';
     /**
      * Delay before the role lookup answers, to model a slow lookup in
      * Playwright: tests of what renders *before* the role is known need the

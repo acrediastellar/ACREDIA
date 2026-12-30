@@ -89,6 +89,24 @@ receive mail has no other route in.
 sender, not the accounts. Confirm custom SMTP is configured — Supabase's
 built-in sender is heavily rate-limited and is not suitable for production.
 
+### 2.1 Lost phone: resetting two-step login
+
+A reset leaves the account protected by its password alone until the person
+signs in again, so treat it like a handover.
+
+1. Ask whether they added a backup authenticator. If so, nothing needs resetting.
+2. If the institution has another owner, ask that owner to do it: **Team →
+   Reset two-step login**. They know the person; you do not.
+3. Otherwise verify identity as in §1.2, then open **Admin console → Institutions
+   → [institution] → Team → Reset two-step login** and write how you checked.
+4. If the password may be known to someone else as well, also send a password
+   reset link (§2).
+5. Ask them to sign in straight away, set up a new authenticator and add a backup.
+
+**An administrator's own phone:** whoever runs Supabase opens
+**Authentication → Users → [the user]** and removes their MFA factors. The app
+has no button for this on purpose. Every administrator should add a backup.
+
 ---
 
 ## 3. Changing an institution's issuing wallet

@@ -7,6 +7,8 @@ import { resolveInstitutionForUser, type InstitutionRole } from './institutionMe
 import { checkSameOrigin } from './sameOrigin';
 import { getServerSession } from './supabaseServer';
 import { hasSupabaseAuthCookie } from './supabaseAuthCookies';
+import { assuranceLevel, hasAuthenticator, isStaffRole, SECOND_STEP_REQUIRED } from './secondStep';
+import { captureException } from './debug';
 
 type AuthenticatedRequest = {
     ok: true;
@@ -144,8 +146,35 @@ export async function verifySession(
     };
 }
 
+/**
+ * Whether this account must pass the second sign-in step: administrators,
+ * anyone with an active institution membership, and anyone who set it up.
+ */
+async function needsSecondStep(user: User, accessToken: string): Promise<boolean> {
+    if (hasAuthenticator(user)) return true;
+
+    const client = hasServiceRoleEnv()
+        ? createServiceRoleClient()
+        : createUserScopedServerClient(accessToken);
+    const [profile, membership] = await Promise.all([
+        client.from('profiles').select('role').eq('id', user.id).maybeSingle(),
+        resolveInstitutionForUser(client, user.id),
+    ]);
+    if (profile.error) throw profile.error;
+
+    return isStaffRole(profile.data?.role) || membership !== null;
+}
+
+/**
+ * Guard for every signed-in route. Staff and administrators who only gave a
+ * password are refused here, so no route can forget the second step.
+ *
+ * `allowPasswordOnly` is for accepting an invitation, which happens before the
+ * person has been able to set up an authenticator.
+ */
 export async function requireAuthenticatedRequest(
     request: NextRequest,
+    { allowPasswordOnly = false }: { allowPasswordOnly?: boolean } = {},
 ): Promise<AuthenticatedRequest | AuthFailure> {
     const originCheck = checkSameOrigin(request);
     if (!originCheck.ok) {
@@ -177,6 +206,23 @@ export async function requireAuthenticatedRequest(
             status: 401,
             error: 'Invalid or expired access token',
         };
+    }
+
+    // getServerSession has had the Auth server accept this token and return the
+    // current authenticators, so a reset takes effect at once: a token from
+    // before it still says aal2, but there is no authenticator behind it.
+    const passedSecondStep =
+        assuranceLevel(session.accessToken) === 'aal2' && hasAuthenticator(session.user);
+    if (!allowPasswordOnly && !passedSecondStep) {
+        try {
+            if (await needsSecondStep(session.user, session.accessToken)) {
+                // 403, not 401: the browser reads 401 as an expired session.
+                return { ok: false, status: 403, error: SECOND_STEP_REQUIRED };
+            }
+        } catch (error) {
+            captureException(error, { context: 'requireAuthenticatedRequest: second step' });
+            return { ok: false, status: 500, error: 'Could not check your account. Try again.' };
+        }
     }
 
     return {

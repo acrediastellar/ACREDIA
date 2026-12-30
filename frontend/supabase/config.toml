@@ -25,8 +25,18 @@ additional_redirect_urls = ["http://localhost:3000/**", "http://127.0.0.1:3000/*
 jwt_expiry = 3600
 # Accounts come only from invitations, which the server sends.
 enable_signup = false
-minimum_password_length = 8
-password_requirements = "lower_upper_letters_digits"
+# Length instead of forced symbols; src/lib/authFlow.ts shows the same minimum.
+# Set both in the hosted project too (Authentication > Sign In / Providers > Email).
+minimum_password_length = 15
+password_requirements = ""
+
+# Two-step login for staff and administrators (docs/decisions/0013-two-step-login.md).
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
 
 [auth.email]
 # Invite and recovery links. 24 hours is the most Supabase allows; set the same

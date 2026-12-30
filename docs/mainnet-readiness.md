@@ -7,7 +7,7 @@ finished, what is not, and what must be true before the switch is thrown.
 
 > **Current status: not ready for mainnet.** The app and the contract work on
 > testnet. What is left is mostly an independent audit, key custody, hosting and
-> monitoring, plus two-step sign-in.
+> monitoring.
 
 **Last reviewed:** 2026-12-30
 
@@ -20,14 +20,14 @@ finished, what is not, and what must be true before the switch is thrown.
 | Application and network switch | ✅ Ready | No |
 | Database schema, access rules, data integrity | ✅ Ready | No |
 | Contract code | ✅ Internal review closed; the owner is set at deploy | No |
-| Automated tests | ✅ 1,223 unit and integration, 134 database rule, 97 browser and 102 contract tests (30 Dec 2026) | No |
+| Automated tests | ✅ 1,280 unit and integration, 149 database rule, 100 browser and 102 contract tests (30 Dec 2026) | No |
 | **Independent contract audit** | ❌ Not started | **Yes** ([3.1](#31-independent-smart-contract-audit--scope-documented-engagement-pending)) |
 | **Contract owner key** | ⚠️ 2-of-3 multisig decided; not set up or rehearsed. Testnet uses one key | **Yes** ([3.2](#32-contract-owner-key-custody--decided-rehearsal-pending)) |
 | **Credential storage life (keeper)** | ⚠️ Scheduled daily; restore rehearsal, an independent alert and more capacity are missing | **Yes** ([3.3](#33-credential-ttl--keeper-strategy--code-verified-deployment-and-rehearsal-pending)) |
 | **Redis and RPC for mainnet** | ⚠️ Redis runs on the testnet deployment. Mainnet needs its own Redis and a paid RPC provider | **Yes** ([3.4](#34-rate-limiting-and-rpc--testnet-done-mainnet-to-set-up)) |
 | **Hosting for background jobs** | ❌ The indexer and the email worker have no host yet | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
 | **Email sending** | ❌ Custom SMTP and an own domain are missing | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
-| **Two-step sign-in for admins and institutions** | ❌ Not built yet | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
+| Two-step login for admins and institutions | ✅ Required for every admin and institution member ([ADR 0013](decisions/0013-two-step-login.md)) | No |
 | Dependencies | ⚠️ No critical advisories; 18 lower ones from the wallet kit, browser only ([details](../SECURITY.md#dependencies)) | Reviewed at launch |
 | Institution business continuity | ✅ Team management and risk list; the two-member rule for mainnet is proposed | Strongly advised |
 | Incident response and on-call | ⚠️ Plan adopted; roster, paging and team exercise pending | Strongly advised |
@@ -230,8 +230,9 @@ independent one in `SOROBAN_RPC_FALLBACK_URLS`.
 - **Email.** Invitations are the only way in for institutions and students, so
   they must arrive. That needs custom SMTP and a domain with SPF, DKIM and DMARC
   ([email configuration](./ops/email-configuration.md)).
-- **Two-step sign-in.** Admin and institution accounts are protected by a password
-  only. On-chain actions also need the wallet, but the consoles hold personal data.
+- **Sign-in settings.** The mainnet Supabase project needs authenticator apps (TOTP)
+  turned on and a 15-character minimum password, the same as
+  `frontend/supabase/config.toml`. Without TOTP, no admin or institution can sign in.
 - **Hosting.** Mainnet needs a paid hosting plan, its own domain and its own
   Supabase project.
 

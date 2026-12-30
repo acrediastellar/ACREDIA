@@ -5,7 +5,7 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import type { ContinuityAssessment } from '@/lib/institutionContinuity';
 import { listInstitutionTeam, type InstitutionMemberView } from '@/lib/institutionMembers';
-import { recordAdminAction } from '@/lib/adminAudit';
+import { auditActorId, recordAdminAction } from '@/lib/adminAudit';
 import { isAuthorizedIssuerOnChain } from '@/lib/contractReads';
 import { validationMessage } from '@/lib/validationMessage';
 
@@ -257,7 +257,7 @@ export async function GET(
                 : false,
         ]);
 
-        const actorIds = [...new Set((auditLogs ?? []).map((log) => log.actor_admin_id).filter(Boolean))];
+        const actorIds = [...new Set((auditLogs ?? []).map(auditActorId).filter((id) => id !== null))];
         const { data: actors } = actorIds.length
             ? await supabase.from('profiles').select('id, email').in('id', actorIds)
             : { data: [] };
@@ -298,7 +298,7 @@ export async function GET(
                 id: log.id,
                 action: log.action,
                 actorAdminId: log.actor_admin_id ?? null,
-                actorEmail: actorEmails.get(log.actor_admin_id) ?? null,
+                actorEmail: actorEmails.get(auditActorId(log)) ?? null,
                 requesterEmail: log.requester_email ?? null,
                 previousPocEmail: log.previous_poc_email ?? null,
                 newPocEmail: log.new_poc_email ?? null,

@@ -165,7 +165,7 @@ npm run dev                           # http://localhost:3000
    select id, email, 'admin' from auth.users where email = 'you@example.com'
    on conflict (id) do update set role = 'admin';
    ```
-3. Sign in at http://localhost:3000/auth/admin-login.
+3. Sign in at http://localhost:3000/auth/admin-login, and set up [two-step login](docs/decisions/0013-two-step-login.md) with an authenticator app when asked.
 
 Emails that the app sends locally, such as invitations, are caught at http://127.0.0.1:54324.
 
@@ -273,19 +273,18 @@ Found a vulnerability? Please report it privately, as described in [SECURITY.md]
 
 | Suite | Tests | Command |
 |---|---:|---|
-| App logic and API | over 1,220 | `npm test` |
-| Database access rules | 134 | `npm run test:rls` |
-| Real browser, with accessibility checks | 97 | `npm run test:browser` |
+| App logic and API | 1,280 | `npm test` |
+| Database access rules | 149 | `npm run test:rls` |
+| Real browser, with accessibility checks | 100 | `npm run test:browser` |
 | Smart contract | 102 | `cargo test` in `contracts/` |
 
 Counted on 30 December 2026. The first three run in `frontend/`. [The test strategy](frontend/tests/TEST_STRATEGY.md) explains what each suite covers, and what it does not.
 
 ## Roadmap
 
-1. **Two-step sign-in** for admins and institutions, and longer passwords.
-2. **Background jobs and alerts:** email retries, the on-chain indexer, error tracking.
-3. **Signed credentials:** an Open Badges 3.0 proof, and separate keys for staff.
-4. **Independent audit, then mainnet.** The steps are in [mainnet-readiness.md](docs/mainnet-readiness.md).
+1. **Background jobs and alerts:** email retries, the on-chain indexer, error tracking.
+2. **Signed credentials:** an Open Badges 3.0 proof, and separate keys for staff.
+3. **Independent audit, then mainnet.** The steps are in [mainnet-readiness.md](docs/mainnet-readiness.md).
 
 ### What is not finished
 

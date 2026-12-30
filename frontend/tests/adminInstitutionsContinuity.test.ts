@@ -180,13 +180,13 @@ describe('migration 20261017000000_institution_member_continuity', () => {
 
     it('defines the final audit vocabulary validated, after earlier ones that tolerate re-runs', () => {
         // The latest definition must validate every row …
-        const latest = read('20261230000000_students_per_institution.sql');
+        const latest = read('20270102000000_require_second_step.sql');
         const finalDefinition = latest.slice(latest.indexOf('ADD CONSTRAINT admin_audit_logs_action_check'));
         expect(finalDefinition.slice(0, finalDefinition.indexOf(';'))).not.toMatch(/NOT VALID/);
         for (const action of [
             'invite_member', 'resend_member_invite', 'remove_member', 'change_member_role',
             'authorize_institution', 'suspend_institution', 'revoke_credential', 'pause_contract', 'resume_contract',
-            'set_guardian', 'cancel_owner_transfer', 'invite_student',
+            'set_guardian', 'cancel_owner_transfer', 'invite_student', 'reset_two_step',
         ]) {
             expect(finalDefinition).toContain(`'${action}'`);
         }
@@ -198,6 +198,7 @@ describe('migration 20261017000000_institution_member_continuity', () => {
             '20261017000000_institution_member_continuity.sql',
             '20261223000000_admin_controls.sql',
             '20261224000000_contract_guardian_audit.sql',
+            '20261230000000_students_per_institution.sql',
         ]) {
             expect(read(older), older).toMatch(/\)\s*NOT VALID;/);
         }

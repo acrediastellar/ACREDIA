@@ -195,7 +195,7 @@ describe('credentials: indexer and issuance write in either order', () => {
         try {
             await indexerInsert(db, 'race-4');
             await db.query("SELECT set_config('request.jwt.claims', $1, true)", [
-                JSON.stringify({ sub: ISSUER_E, role: 'authenticated' }),
+                JSON.stringify({ sub: ISSUER_E, role: 'authenticated', aal: 'aal2' }),
             ]);
             await db.query('SET LOCAL ROLE authenticated');
             await expect(appUpsert(db, 'race-4', UNI_E)).rejects.toMatchObject({ code: '42501' });

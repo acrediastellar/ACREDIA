@@ -1,5 +1,6 @@
 import type { User } from '@supabase/supabase-js';
 import type { AppRole, RoleState } from '@/types';
+import { hasAuthenticator, isStaffRole, type AssuranceLevel } from './secondStep';
 
 /**
  * The session state `AuthProvider` exposes, and how it moves (issue #342).
@@ -22,13 +23,15 @@ export interface SessionState {
     user: User | null;
     userRole: RoleState;
     loading: boolean;
+    /** `aal2` once the code from the authenticator was entered. */
+    aal: AssuranceLevel;
 }
 
-export const INITIAL_SESSION_STATE: SessionState = { user: null, userRole: 'loading', loading: true };
+export const INITIAL_SESSION_STATE: SessionState = { user: null, userRole: 'loading', loading: true, aal: 'aal1' };
 
 export interface RoleSession {
     /** Reports the session's user (or null when signed out) and resolves their role. */
-    update(nextUser: User | null): Promise<void>;
+    update(nextUser: User | null, aal?: AssuranceLevel): Promise<void>;
     /** Signed out locally: no user, and any lookup still running is discarded. */
     clear(): void;
     /** The provider unmounted: nothing more is applied. */
@@ -47,11 +50,11 @@ export function createRoleSession(
     const clear = () => {
         sequence += 1;
         currentUserId = null;
-        if (!stopped) apply({ user: null, userRole: 'unknown', loading: false });
+        if (!stopped) apply({ user: null, userRole: 'unknown', loading: false, aal: 'aal1' });
     };
 
     return {
-        async update(nextUser) {
+        async update(nextUser, aal = 'aal1') {
             if (stopped) return;
             if (!nextUser) {
                 clear();
@@ -61,7 +64,7 @@ export function createRoleSession(
             const ticket = ++sequence;
             const changed = nextUser.id !== currentUserId;
             currentUserId = nextUser.id;
-            apply(changed ? { user: nextUser, userRole: 'loading', loading: true } : { user: nextUser });
+            apply(changed ? { user: nextUser, aal, userRole: 'loading', loading: true } : { user: nextUser, aal });
 
             let role: RoleState;
             try {
@@ -82,17 +85,21 @@ export function createRoleSession(
     };
 }
 
-export type RouteGate = 'loading' | 'sign-in' | 'not-allowed' | 'render';
+export type RouteGate = 'loading' | 'sign-in' | 'second-step' | 'not-allowed' | 'render';
 
 /**
  * What `ProtectedRoute` does for a session. A known user whose role is still
  * being looked up is loading, never "render": a role-gated page must not
- * mount before it is known to be allowed (issue #342).
+ * mount before it is known to be allowed (issue #342). Staff who only gave a
+ * password are sent to the second step; the server refuses them as well.
  */
 export function routeGate(state: SessionState, allowedRoles?: AppRole[]): RouteGate {
     if (state.loading) return 'loading';
     if (!state.user) return 'sign-in';
     if (state.userRole === 'loading') return 'loading';
+    if (state.aal !== 'aal2' && (isStaffRole(state.userRole) || hasAuthenticator(state.user))) {
+        return 'second-step';
+    }
     if (allowedRoles && !allowedRoles.includes(state.userRole as AppRole)) return 'not-allowed';
     return 'render';
 }
