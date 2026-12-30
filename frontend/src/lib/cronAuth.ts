@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { serverRuntimeConfig } from '@/lib/runtimeConfig';
 
@@ -6,11 +6,14 @@ export type CronAuthResult =
     | { ok: true }
     | { ok: false; status: number; error: string };
 
-function constantTimeEquals(a: string, b: string): boolean {
+function matchesSecret(offered: string, secret: string): boolean {
+    const expected = Buffer.from(secret, 'utf8');
+    const given = Buffer.from(offered, 'utf8');
     // timingSafeEqual needs equal lengths, and refusing early would leak the
-    // secret's length, so compare fixed-size digests of the inputs.
-    const digest = (value: string) => createHash('sha256').update(value).digest();
-    return timingSafeEqual(digest(a), digest(b));
+    // secret's length, so the offer is fitted to it and the lengths checked last.
+    const fitted = Buffer.alloc(expected.length);
+    given.copy(fitted);
+    return timingSafeEqual(fitted, expected) && given.length === expected.length;
 }
 
 /**
@@ -38,7 +41,7 @@ export function authorizeCronRequest(
     const header = request.headers.get('authorization') ?? '';
     const match = /^Bearer\s+(.+)$/i.exec(header.trim());
 
-    if (!match || !constantTimeEquals(match[1], secret)) {
+    if (!match || !matchesSecret(match[1], secret)) {
         return { ok: false, status: 401, error: 'Unauthorized' };
     }
 

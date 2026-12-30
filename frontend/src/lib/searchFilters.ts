@@ -9,9 +9,15 @@
  * conditions, so an unquoted search term could add conditions of its own.
  */
 export function containsPattern(term: string): string {
-    // First so LIKE reads % and _ literally, then so PostgREST's quotes hold.
-    const literal = term.replace(/[\\%_]/g, '\\$&');
-    return `"%${literal.replace(/[\\"]/g, '\\$&')}%"`;
+    // LIKE reads \, % and _ literally after a backslash, and PostgREST's quotes
+    // need every backslash and quote escaped once more.
+    const escaped: Record<string, string> = {
+        '\\': '\\\\\\\\',
+        '%': '\\\\%',
+        _: '\\\\_',
+        '"': '\\"',
+    };
+    return `"%${term.replace(/[\\%_"]/g, (char) => escaped[char])}%"`;
 }
 
 /** `value` when it is a real calendar date (YYYY-MM-DD), otherwise null. */
