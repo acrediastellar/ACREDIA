@@ -17,7 +17,7 @@ const state: SupabaseMockState = {
 };
 
 const getUserMock = vi.fn(async () => ({
-    data: { user: { id: state.userId, email: state.email } },
+    data: { user: { id: state.userId, email: state.email, factors: [{ status: 'verified' }] } },
     error: null,
 }));
 

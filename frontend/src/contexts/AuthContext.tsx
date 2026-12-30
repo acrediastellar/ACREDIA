@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { supabase, signOut, safeGetSession } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
-import { buildAuthRedirect } from '@/lib/authFlow';
+import { buildAuthRedirect, buildSecondStepRedirect } from '@/lib/authFlow';
+import { assuranceLevel, type AssuranceLevel } from '@/lib/secondStep';
 import { resolveUserRoleClient } from '@/lib/roleResolver';
 import { getE2eState } from '@/lib/e2e';
 import { ConsoleSkeleton } from '@/components/console/ConsoleSkeleton';
@@ -21,6 +22,7 @@ interface AuthContextType {
     user: User | null;
     loading: boolean;
     userRole: RoleState;
+    aal: AssuranceLevel;
     signOut: () => Promise<void>;
 }
 
@@ -45,20 +47,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (e2eState?.enabled && e2eState.session) {
             // Through the same path as a real session, so E2E tests exercise
             // the ordering above rather than a synchronous shortcut.
-            void session.update(e2eState.session.user as unknown as User);
+            void session.update(e2eState.session.user as unknown as User, e2eState.aal ?? 'aal2');
             return () => session.stop();
         }
 
         // Check active sessions
         safeGetSession()
-            .then(({ data: { session: active } }) => session.update((active?.user ?? null) as User | null))
+            .then(({ data: { session: active } }) => session.update((active?.user ?? null) as User | null, assuranceLevel(active?.access_token)))
             .catch(() => session.clear());
 
         // Listen for auth changes
         const {
             data: { subscription },
         } = supabase.auth.onAuthStateChange((_event, active) => {
-            void session.update((active?.user ?? null) as User | null);
+            void session.update((active?.user ?? null) as User | null, assuranceLevel(active?.access_token));
         });
 
         return () => {
@@ -78,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 user: state.user,
                 loading: state.loading,
                 userRole: state.userRole,
+                aal: state.aal,
                 signOut: handleSignOut,
             }}
         >
@@ -112,11 +115,11 @@ export function ProtectedRoute({
     allowedRoles?: AppRole[];
     withShell?: boolean;
 }) {
-    const { user, loading, userRole } = useAuth();
+    const { user, loading, userRole, aal } = useAuth();
     const router = useRouter();
     // A known user whose role is still being looked up is loading: a
     // role-gated page must not mount before it is known to be allowed (#342).
-    const gate = routeGate({ user, loading, userRole }, allowedRoles);
+    const gate = routeGate({ user, loading, userRole, aal }, allowedRoles);
 
     useEffect(() => {
         if (gate === 'sign-in') {
@@ -127,12 +130,17 @@ export function ProtectedRoute({
             router.push(currentPath);
         }
 
+        if (gate === 'second-step') {
+            router.replace(buildSecondStepRedirect(window.location.pathname, window.location.search));
+        }
+
         if (gate === 'not-allowed') {
             router.push('/dashboard');
         }
     }, [gate, router]);
 
-    if (gate === 'loading') {
+    // The skeleton stays up while the second-step page opens.
+    if (gate === 'loading' || gate === 'second-step') {
         return <ConsoleSkeleton withShell={withShell} />;
     }
 

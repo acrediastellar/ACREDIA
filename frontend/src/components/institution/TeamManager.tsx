@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CircleCheck, Mail, RefreshCw, TriangleAlert, UserMinus, UserPlus } from 'lucide-react';
+import { CircleCheck, KeyRound, Mail, RefreshCw, TriangleAlert, UserMinus, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -147,6 +147,7 @@ function ContinuitySummary({
 
 type PendingAction =
     | { kind: 'remove'; member: InstitutionMemberView }
+    | { kind: 'reset'; member: InstitutionMemberView }
     | { kind: 'role'; member: InstitutionMemberView; role: MemberRole };
 
 export function TeamManager() {
@@ -226,6 +227,11 @@ export function TeamManager() {
                           ? `${pending.member.name ?? pending.member.email ?? 'Member'} was removed.`
                           : 'Invitation withdrawn.',
                 );
+            } else if (pending.kind === 'reset') {
+                await teamFetch(`/api/institution/members/${pending.member.id}/reset-two-step`, {
+                    method: 'POST',
+                });
+                toast.success('Two-step login reset.');
             } else {
                 await teamFetch(`/api/institution/members/${pending.member.id}`, {
                     method: 'PATCH',
@@ -271,7 +277,7 @@ export function TeamManager() {
 
     const pendingIsLastRisk =
         pending?.member.status === 'active' &&
-        (pending.kind === 'remove' || pending.role !== 'owner');
+        (pending.kind === 'remove' || (pending.kind === 'role' && pending.role !== 'owner'));
 
     return (
         <div className="space-y-6">
@@ -353,6 +359,19 @@ export function TeamManager() {
                                             >
                                                 <Mail className="h-4 w-4" aria-hidden="true" />
                                                 {resendingId === member.id ? 'Sending…' : 'Resend'}
+                                            </Button>
+                                        )}
+                                        {member.status === 'active' && !member.isYou && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => {
+                                                    setPendingError('');
+                                                    setPending({ kind: 'reset', member });
+                                                }}
+                                            >
+                                                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                                                Reset two-step login
                                             </Button>
                                         )}
                                         <Button
@@ -501,6 +520,8 @@ export function TeamManager() {
                                 <DialogTitle>
                                     {pending.kind === 'role'
                                         ? `Change role to ${ROLE_LABELS[pending.role]}?`
+                                        : pending.kind === 'reset'
+                                          ? 'Reset two-step login?'
                                         : pending.member.isYou
                                           ? 'Leave this institution?'
                                           : pending.member.status === 'active'
@@ -510,6 +531,8 @@ export function TeamManager() {
                                 <DialogDescription>
                                     {pending.kind === 'role'
                                         ? `${pending.member.name ?? pending.member.email} will become ${ROLE_LABELS[pending.role].toLowerCase()}: ${ROLE_OPTIONS.find((o) => o.value === pending.role)?.description}`
+                                        : pending.kind === 'reset'
+                                          ? `Use this if ${pending.member.name ?? pending.member.email} lost their phone. They will sign in with their password and set up a new authenticator. Speak to them first: until they do, the password alone protects the account.`
                                         : pending.member.isYou
                                           ? 'You will lose access immediately. Credentials you issued stay valid.'
                                           : pending.member.status === 'active'
@@ -547,6 +570,8 @@ export function TeamManager() {
                                         ? 'Saving…'
                                         : pending.kind === 'role'
                                           ? 'Change role'
+                                          : pending.kind === 'reset'
+                                            ? 'Reset'
                                           : pending.member.isYou
                                             ? 'Leave team'
                                             : pending.member.status === 'active'

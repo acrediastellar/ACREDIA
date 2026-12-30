@@ -21,12 +21,15 @@ export function isValidEmail(email: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email));
 }
 
+/** Supabase enforces the same rules (supabase/config.toml and the hosted project). */
+export const MIN_PASSWORD_LENGTH = 8;
+
 export function getPasswordRequirements(password: string): PasswordRequirement[] {
     return [
         {
             id: 'length',
-            label: 'At least 8 characters',
-            isMet: password.length >= 8,
+            label: `At least ${MIN_PASSWORD_LENGTH} characters`,
+            isMet: password.length >= MIN_PASSWORD_LENGTH,
         },
         {
             id: 'uppercase',
@@ -147,6 +150,11 @@ export function sanitizeAuthRedirect(next: string | null | undefined) {
 export function buildAuthRedirect(pathname: string, search = '') {
     const intendedPath = `${pathname}${search}`;
     return `/auth/login?next=${encodeURIComponent(intendedPath)}`;
+}
+
+/** Where a signed-in person goes to finish two-step login. */
+export function buildSecondStepRedirect(pathname: string, search = '') {
+    return `/auth/two-step?next=${encodeURIComponent(`${pathname}${search}`)}`;
 }
 
 export function buildAuthCallbackUrl(path: string, next?: string | null) {

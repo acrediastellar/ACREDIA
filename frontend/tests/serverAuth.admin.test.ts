@@ -19,7 +19,7 @@ vi.mock('@supabase/supabase-js', async () => {
             return {
                 auth: cookieSessionAuth(vi.fn(async () => ({
                     data: state.tokenUserId
-                        ? { user: { id: state.tokenUserId } }
+                        ? { user: { id: state.tokenUserId, factors: [{ status: 'verified' }] } }
                         : { user: null },
                     error: state.tokenUserId ? null : new Error('Invalid token'),
                 }))),

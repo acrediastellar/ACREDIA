@@ -68,7 +68,7 @@ vi.mock('@supabase/supabase-js', async () => {
         if (key === 'anon-key') {
             return {
                 auth: cookieSessionAuth(vi.fn(async () => ({
-                    data: { user: { id: 'admin-user-id' } },
+                    data: { user: { id: 'admin-user-id', factors: [{ status: 'verified' }] } },
                     error: null,
                 }))),
             };

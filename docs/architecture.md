@@ -72,7 +72,7 @@ flowchart TB
 | Component | Technology | Responsibility |
 |---|---|---|
 | **Web app** | Next.js 16 (App Router), React 19, Tailwind CSS 4 | Public pages, the console for all three roles, and the API routes. |
-| **Sign-in** | Supabase Auth, session in a cookie | Email and password. There is no public sign-up: admins invite institutions, institutions invite students. See [auth-flow.md](auth-flow.md). |
+| **Sign-in** | Supabase Auth, session in a cookie | Email and password, plus an authenticator code for admins and institution staff. There is no public sign-up: admins invite institutions, institutions invite students. See [auth-flow.md](auth-flow.md). |
 | **Wallet** | Stellar Wallets Kit | Signs transactions in the browser. Acredia never sees a private key. See [§7](#7-wallet-integration). |
 | **Smart contract** | Rust, Soroban SDK 26 | The source of truth: who may issue, what was issued, what is revoked or expired. |
 | **Database** | Supabase Postgres with row level security | Accounts, rosters, the credentials' private content, and an index of what is on-chain. |
@@ -101,6 +101,7 @@ flowchart TB
 - **Issuing is approved by the contract owner.** Only the owner can call `authorize_issuer`; only authorized wallets can issue; an institution can revoke only its own credentials, and only while authorized. The owner can revoke any credential, but that is recorded as a different event and shown to verifiers as a platform revocation ([ADR 0004](decisions/0004-owner-credential-revocation-override.md)).
 - **Roles are decided on the server.** What the browser shows never grants access. API routes and row level security do.
 - **The browser never writes to the database.** Its database roles can only read; every change goes through a server route that checks the caller first.
+- **Staff need two steps to sign in** ([ADR 0013](decisions/0013-two-step-login.md)). The API routes and the database both refuse a session that only gave a password.
 - **Students come in by invitation only** ([ADR 0011](decisions/0011-invite-only-student-accounts.md)), and a wallet is optional for them ([ADR 0012](decisions/0012-optional-student-wallet.md)).
 - **Every page has a strict content security policy** with a fresh nonce per request ([ADR 0007](decisions/0007-csp-nonce-on-every-page.md)).
 
@@ -112,7 +113,7 @@ The [codebase review of October 2026](reviews/2026-10-29-codebase-review.md) lis
 
 ### 4.1 Before the first credential
 
-1. An Acredia admin creates the institution. Its contact gets an email invitation and sets a password.
+1. An Acredia admin creates the institution. Its contact gets an email invitation, sets a password and sets up two-step login.
 2. The institution connects its Stellar wallet and **signs a short message** to prove that it controls it.
 3. The contract owner authorizes that wallet on-chain (`authorize_issuer`) from the admin console. The server checks the transaction before it marks the institution as verified.
 4. The institution adds its students, one by one or from a CSV file, and invites them by email.

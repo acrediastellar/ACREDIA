@@ -21,6 +21,7 @@ export const ACTION_LABELS: Record<string, string> = {
     resend_member_invite: 'Team invitation resent',
     remove_member: 'Team member removed',
     change_member_role: 'Team member role changed',
+    reset_two_step: 'Two-step login reset',
     create_student: 'Student added',
     update_student: 'Student details changed',
     deactivate_student: 'Student deactivated',

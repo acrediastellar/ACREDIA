@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auditActorId } from '@/lib/adminAudit';
 import { z } from 'zod';
 import { captureException } from '@/lib/debug';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -52,7 +53,7 @@ export async function GET(request: NextRequest) {
         if (error && error.code !== 'PGRST103') throw error;
 
         const rows = data ?? [];
-        const actorIds = [...new Set(rows.map((row) => row.actor_admin_id).filter(Boolean))];
+        const actorIds = [...new Set(rows.map(auditActorId).filter((id) => id !== null))];
         const institutionIds = [...new Set(rows.map((row) => row.target_institution_id).filter(Boolean))];
         const [actors, institutions] = await Promise.all([
             actorIds.length
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
             entries: rows.map((row) => ({
                 id: row.id,
                 action: row.action,
-                actorEmail: actorEmails.get(row.actor_admin_id) ?? null,
+                actorEmail: actorEmails.get(auditActorId(row)) ?? null,
                 institutionId: row.target_institution_id ?? null,
                 institutionName: institutionNames.get(row.target_institution_id) ?? null,
                 requesterEmail: row.requester_email ?? null,

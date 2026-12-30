@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { CodeForm, LostPhoneHelp } from '@/components/auth/SecondStep';
 import { cn } from '@/lib/utils';
+import { assuranceLevel } from '@/lib/secondStep';
+import { listAuthenticators } from '@/lib/secondStepClient';
 import {
     getErrorMessage,
     getPasswordRequirements,
@@ -26,6 +29,8 @@ function ResetPasswordForm() {
     const [confirmPassword, setConfirmPassword] = useState('');
     const [checkingSession, setCheckingSession] = useState(true);
     const [hasRecoverySession, setHasRecoverySession] = useState(false);
+    // Someone who can open the mailbox must still have the phone.
+    const [codeNeededFrom, setCodeNeededFrom] = useState<string[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
@@ -36,7 +41,19 @@ function ResetPasswordForm() {
         let mounted = true;
         let sessionTimeout: ReturnType<typeof setTimeout> | undefined;
 
-        const finishChecking = (ready: boolean) => {
+        const finishChecking = async (ready: boolean) => {
+            if (ready) {
+                try {
+                    const { data } = await safeGetSession();
+                    if (assuranceLevel(data.session?.access_token) !== 'aal2') {
+                        const authenticators = await listAuthenticators();
+                        if (mounted) setCodeNeededFrom(authenticators.map((item) => item.id));
+                    }
+                } catch {
+                    // The server refuses the change without the code, so the form can still open.
+                }
+            }
+
             if (!mounted) {
                 return;
             }
@@ -49,21 +66,22 @@ function ResetPasswordForm() {
             data: { subscription },
         } = supabase.auth.onAuthStateChange((event, session) => {
             if (event === 'PASSWORD_RECOVERY' || session?.user) {
-                finishChecking(true);
+                // Not inside this callback: the auth client is locked until it returns.
+                setTimeout(() => void finishChecking(true), 0);
             }
         });
 
         safeGetSession()
             .then(({ data: { session } }) => {
                 if (session?.user) {
-                    finishChecking(true);
+                    void finishChecking(true);
                     return;
                 }
 
-                sessionTimeout = setTimeout(() => finishChecking(false), 1500);
+                sessionTimeout = setTimeout(() => void finishChecking(false), 1500);
             })
             .catch(() => {
-                sessionTimeout = setTimeout(() => finishChecking(false), 1500);
+                sessionTimeout = setTimeout(() => void finishChecking(false), 1500);
             });
 
         return () => {
@@ -159,7 +177,21 @@ function ResetPasswordForm() {
                 </div>
             )}
 
-            {!checkingSession && hasRecoverySession && (
+            {!checkingSession && hasRecoverySession && codeNeededFrom.length > 0 && (
+                <div className="space-y-6">
+                    <p className="text-sm text-muted-foreground">
+                        First enter the code from your authenticator app.
+                    </p>
+                    <CodeForm
+                        authenticatorIds={codeNeededFrom}
+                        submitLabel="Continue"
+                        onDone={() => setCodeNeededFrom([])}
+                    />
+                    <LostPhoneHelp />
+                </div>
+            )}
+
+            {!checkingSession && hasRecoverySession && codeNeededFrom.length === 0 && (
                 <form onSubmit={handleSubmit} className="space-y-5">
                     <div className="space-y-2">
                         <Label htmlFor="password">New password</Label>

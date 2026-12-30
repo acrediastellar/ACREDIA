@@ -28,6 +28,14 @@ enable_signup = false
 minimum_password_length = 8
 password_requirements = "lower_upper_letters_digits"
 
+# Two-step login for staff and administrators (docs/decisions/0013-two-step-login.md).
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
 [auth.email]
 # Invite and recovery links. 24 hours is the most Supabase allows; set the same
 # value in the hosted project (Authentication > Email > OTP expiry).

@@ -139,7 +139,7 @@ describe('createRoleSession', () => {
 });
 
 describe('routeGate', () => {
-    const student = { user: user('s'), loading: false, userRole: 'student' as RoleState };
+    const student = { user: user('s'), loading: false, userRole: 'student' as RoleState, aal: 'aal1' as const };
 
     it('treats a known user with an unknown-yet role as loading, never as allowed', () => {
         expect(routeGate({ ...student, userRole: 'loading' }, ['admin'])).toBe('loading');
@@ -151,7 +151,7 @@ describe('routeGate', () => {
     });
 
     it('sends a signed-out visitor to sign in', () => {
-        expect(routeGate({ user: null, loading: false, userRole: 'unknown' }, ['admin'])).toBe('sign-in');
+        expect(routeGate({ user: null, loading: false, userRole: 'unknown', aal: 'aal1' }, ['admin'])).toBe('sign-in');
     });
 
     it('refuses a role outside the allowed list, including unknown and unprovisioned', () => {
@@ -161,7 +161,22 @@ describe('routeGate', () => {
     });
 
     it('renders an allowed role, and any role when none is required', () => {
-        expect(routeGate({ ...student, userRole: 'admin' }, ['admin'])).toBe('render');
+        expect(routeGate({ ...student, userRole: 'admin', aal: 'aal2' }, ['admin'])).toBe('render');
         expect(routeGate(student)).toBe('render');
+    });
+
+    it('sends staff who only gave a password to the second step, whatever the page', () => {
+        for (const userRole of ['admin', 'institution'] as const) {
+            expect(routeGate({ ...student, userRole }, [userRole])).toBe('second-step');
+            expect(routeGate({ ...student, userRole }, ['student'])).toBe('second-step');
+            expect(routeGate({ ...student, userRole })).toBe('second-step');
+        }
+    });
+
+    it('asks a student only if they set up an authenticator', () => {
+        const withFactor = (status: string) => ({ ...user('s'), factors: [{ status }] }) as unknown as User;
+        expect(routeGate({ ...student, user: withFactor('verified') })).toBe('second-step');
+        expect(routeGate({ ...student, user: withFactor('verified'), aal: 'aal2' })).toBe('render');
+        expect(routeGate({ ...student, user: withFactor('unverified') })).toBe('render');
     });
 });

@@ -43,6 +43,8 @@ import { AuditEntryList } from '@/components/admin/AuditEntryList';
 import { EditInstitutionDialog } from '@/components/admin/EditInstitutionDialog';
 import { IssuingRightsCard } from '@/components/admin/IssuingRightsCard';
 import { OwnerActionDialog } from '@/components/admin/OwnerActionDialog';
+import { ResetTwoStepDialog } from '@/components/admin/ResetTwoStepDialog';
+import type { InstitutionMemberView } from '@/lib/institutionMembers';
 import { platformRevokeCredential } from '@/lib/contracts';
 import { captureException } from '@/lib/debug';
 import { getExplorerTxUrl } from '@/lib/stellar';
@@ -108,6 +110,7 @@ function InstitutionDetailContent() {
     const [copiedLink, setCopiedLink] = useState(false);
 
     const [editing, setEditing] = useState(false);
+    const [resettingMember, setResettingMember] = useState<InstitutionMemberView | null>(null);
     const [revoking, setRevoking] = useState<AdminInstitutionCredential | null>(null);
 
     // POC Handover Dialog & Form State
@@ -681,19 +684,43 @@ function InstitutionDetailContent() {
                                                     </span>
                                                 )}
                                             </span>
-                                            <span className="text-xs capitalize text-muted-foreground">
-                                                {member.role} ·{' '}
-                                                {member.status === 'active'
-                                                    ? `joined ${formatDate(member.acceptedAt)}`
-                                                    : member.status === 'expired'
-                                                      ? 'invitation expired'
-                                                      : `invited, expires ${formatDate(member.inviteExpiresAt)}`}
+                                            <span className="flex flex-wrap items-center gap-3">
+                                                <span className="text-xs capitalize text-muted-foreground">
+                                                    {member.role} ·{' '}
+                                                    {member.status === 'active'
+                                                        ? `joined ${formatDate(member.acceptedAt)}`
+                                                        : member.status === 'expired'
+                                                          ? 'invitation expired'
+                                                          : `invited, expires ${formatDate(member.inviteExpiresAt)}`}
+                                                </span>
+                                                {member.status === 'active' && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => setResettingMember(member)}
+                                                        aria-label={`Reset two-step login for ${member.name ?? member.email ?? 'this member'}`}
+                                                    >
+                                                        Reset two-step login
+                                                    </Button>
+                                                )}
                                             </span>
                                         </li>
                                     ))}
                                 </ul>
                             )}
                         </Card>
+                    )}
+
+                    {resettingMember && (
+                        <ResetTwoStepDialog
+                            institutionId={institution.id}
+                            member={resettingMember}
+                            onClose={() => setResettingMember(null)}
+                            onDone={() => {
+                                setResettingMember(null);
+                                void load(true);
+                            }}
+                        />
                     )}
 
                     <Card className="gap-0 overflow-hidden py-0">

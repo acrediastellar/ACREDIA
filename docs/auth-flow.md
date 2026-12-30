@@ -124,7 +124,7 @@ error }` envelope.
 
 | Guard                               | Checks                                                                                                 |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `requireAuthenticatedRequest(req)`  | same origin → auth cookie present → `getServerSession()` verified. Returns `userId`, `user`, `accessToken` |
+| `requireAuthenticatedRequest(req)`  | same origin → auth cookie present → `getServerSession()` verified → [second step](#two-step-login) done, if the account needs it. Returns `userId`, `user`, `accessToken` |
 | `requireAdminRequest(req)`          | signed in → service-role env present → email in `ADMIN_EMAIL_ALLOWLIST` → resolved role `'admin'`        |
 | `requireInstitutionRequest(req)`    | signed in → resolved role `'institution'`. Returns `institutionId` and `memberRole` (nullable)           |
 | `requireInstitutionMemberRequest(req, { manage })` | signed in → active member of an institution. `manage: true` also requires an owner (`src/lib/memberRouteAuth.ts`) |
@@ -145,6 +145,20 @@ export async function POST(request: NextRequest) {
     // auth.userId, auth.institutionId
 }
 ```
+
+### Two-step login
+
+Admins, active institution members and anyone with a confirmed authenticator
+must have an `aal2` session (password **and** code). `requireAuthenticatedRequest`
+checks it, so every guard above does too, and answers `403` with a plain
+message. It is not `401`, which the browser reads as an expired session. Only
+`/api/auth/accept-invite` passes `allowPasswordOnly`, because an invited person
+has no authenticator yet. The rules are in `src/lib/secondStep.ts`; the reasons
+are in [ADR 0013](decisions/0013-two-step-login.md).
+
+The database repeats the check inside `is_admin()`, `user_institution_ids()` and
+`user_issuer_institution_ids()`. A new staff read policy must go through one of
+them.
 
 Routes without a guard are public by design: `/api/verify/[token]`,
 `/api/credentials/share/[shareToken]`, `/api/contact`, `/api/health`,
@@ -180,7 +194,7 @@ through `/api/institution/credentials/confirm` and `/revoke`.
 ## 6. Client-Side State
 
 `useAuth()` from `src/contexts/AuthContext.tsx` returns `{ user, userRole,
-loading, signOut }`. `AuthProvider` reads the cookie session with
+aal, loading, signOut }`. `AuthProvider` reads the cookie session with
 `safeGetSession()`, resolves the role through `createRoleSession`
 (`src/lib/authSession.ts`), and follows `onAuthStateChange`.
 
@@ -192,7 +206,7 @@ if (loading) return <ConsoleSkeleton />;
 `ProtectedRoute` (same file) wraps the dashboard and admin layouts and a few
 pages. It renders a skeleton while the role loads and uses `router.push` to
 send signed-out or wrong-role visitors to `/auth/login?next=` or
-`/dashboard`. It is a rendering aid, not access control: every privileged
+`/dashboard`, and staff who only gave a password to `/auth/two-step?next=`. It is a rendering aid, not access control: every privileged
 action is re-checked by a route guard. The review's Phase 2 still lists
 replacing it with a proxy redirect and a server layout; until then, new
 console pages under `(console)/dashboard` or `(console)/admin` need no wrapper
@@ -242,6 +256,9 @@ accept-invite page ──onAuthStateChange(PASSWORD_RECOVERY | SIGNED_IN)──�
   from the allowed list only, otherwise `/dashboard`.
 - Password sign-in (`/auth/login`) calls `signInWithPassword`, then
   `router.push(next)`. A visitor who already has a session is sent on at once.
+- `/auth/two-step` sets up an authenticator the first time and asks for its code
+  after that. `/auth/reset-password` asks for the code before a new password, so a
+  stolen mailbox is not enough.
 
 ---
 
@@ -259,6 +276,8 @@ accept-invite page ──onAuthStateChange(PASSWORD_RECOVERY | SIGNED_IN)──�
    on conflict (id) do update set role = 'admin';
    ```
 3. Add the email to `ADMIN_EMAIL_ALLOWLIST` and redeploy.
+
+4. The admin sets up two-step login at their first sign-in.
 
 Both the profile role **and** the allowlist must match for
 `requireAdminRequest()` to succeed.

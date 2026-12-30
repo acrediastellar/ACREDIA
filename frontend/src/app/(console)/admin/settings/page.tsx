@@ -3,6 +3,7 @@
 import { ConsolePage } from '@/components/console/ConsoleShell';
 import { AdminAccessPanel } from '@/components/admin/AdminAccessPanel';
 import { ChangePasswordPanel } from '@/components/settings/ChangePasswordPanel';
+import { TwoStepPanel } from '@/components/settings/TwoStepPanel';
 import { AccountInformationPanel } from '@/components/settings/AccountInformationPanel';
 import { Card } from '@/components/ui/card';
 
@@ -35,6 +36,7 @@ export default function AdminSettingsPage() {
                 <div className="mx-auto max-w-2xl space-y-8">
                     <AccountInformationPanel />
                     <ChangePasswordPanel />
+                    <TwoStepPanel />
                     <AdminAccessPanel />
 
                     <Card className="gap-0 p-6">

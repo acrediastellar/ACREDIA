@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
             return rateLimitResponse;
         }
 
-        const authCheck = await requireAuthenticatedRequest(request);
+        const authCheck = await requireAuthenticatedRequest(request, { allowPasswordOnly: true });
         if (!authCheck.ok) {
             return NextResponse.json(
                 { success: false, error: authCheck.error },

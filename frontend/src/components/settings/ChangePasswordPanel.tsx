@@ -9,9 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { updatePassword } from '@/lib/supabase';
 import { captureException } from '@/lib/debug';
-
-/** Matches the minimum enforced by Supabase Auth. */
-const MIN_PASSWORD_LENGTH = 8;
+import { MIN_PASSWORD_LENGTH } from '@/lib/authFlow';
 
 /**
  * Self-service password change.
