@@ -1,6 +1,6 @@
-# Verifiable Credentials (W3C VC / Open Badges 3.0) — Contributor & Verifier Guide
+# Verifiable credentials (W3C VC / Open Badges 3.0)
 
-> **Audience:** Developers contributing to ACREDIA-STELLAR, and third parties
+> **For:** developers working on Acredia, and third parties
 > (HR systems, other wallets, badge platforms) that want to ingest or
 > independently verify an Acredia credential.
 
@@ -28,7 +28,7 @@ is stored privately and canonically hashed on-chain — there is no separate
 | Canonicalizes + hashes for on-chain anchoring | `src/lib/credentialHash.ts` (`buildCanonicalCredentialPayloadV2`, `generateCanonicalCredentialHash`, `deriveCredentialHash`) |
 | Issues the credential (stores the document → builds → validates → hashes → anchors) | `src/lib/credentialService.ts` (`issueCredential`) |
 | Builds the downloadable export (adds the on-chain anchor block) | `src/lib/standardsExport.ts` (`buildStandardsExportDocument`) |
-| "Download VC (.json)" UI | Student dashboard (`StudentCredentialsList.tsx`) and the public showcase page (`PublicCredentialCard.tsx`) |
+| Download button | Student console (`StudentCredentialsList.tsx`) and the share page (`PublicCredentialCard.tsx`) |
 
 ## 3. Document shape
 
@@ -159,8 +159,7 @@ approximating it.
 
 A token ID alone answers **status only**. To check what a credential says,
 you need its JSON document, which the holder shares: either the share link
-(`/credentials/<share-token>`, which also offers **Download Verifiable
-Credential (.json)**) or a file they send you.
+(`/credentials/<share-token>`, which also offers a download) or a file they send you.
 
 1. **Read the on-chain record.** Call the `AcrediaCredential` contract's
    `get_credential(token_id)` via Soroban RPC. It returns the
@@ -223,11 +222,10 @@ schema v2.
 ## 7. Exporting from the app
 
 - **Student console** (`/dashboard/credentials`, "My credentials"): every credential
-  card has a **"Download VC (.json)"** button.
-- **Public showcase page** (`/credentials/{token}`): a
-  **"Download Verifiable Credential (.json)"** button, built only from data
-  already public on that page (no GPA/subjects/evidence — see the code
-  comments in `standardsExport.ts` for the privacy rationale).
+  card has a **Download (.json)** button.
+- **Share page** (`/credentials/<share-token>`): the same download for anyone the
+  holder gave the link to. It is the full credential, including the grade and the
+  subjects if the institution entered them, because the hash covers all of it.
 
 ## 8. Non-goals / known limitations
 

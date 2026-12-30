@@ -49,12 +49,12 @@ sequenceDiagram
     Inst->>Admin: Submits Handover Request (Contact Form / Ticket)
     Admin->>Admin: Performs Identity Verification Checklist
     Admin->>Console: Opens /admin/institutions/[id]
-    Admin->>Console: Clicks "Initiate POC Handover"
+    Admin->>Console: Chooses "Hand over to someone else"
     Admin->>Console: Fills Requester, New POC, Verification Method
-    Console->>DB: 1. Deactivates Previous POC Profile (is_active = false)
-    Console->>DB: 2. Associates Institution with New POC
-    Console->>DB: 3. Inserts Immutable Audit Log
-    Console->>DB: 4. Generates Single-Use Access Link (24h)
+    Console->>DB: 1. Creates or reuses the new POC's account
+    Console->>DB: 2. Deactivates the previous POC's membership
+    Console->>DB: 3. Creates a single-use access link (24 h)
+    Console->>DB: 4. Writes the audit log
     Console-->>Admin: Displays New Direct Access Link
     Admin->>Inst: Transmits Access Link to New POC Securely
 ```
@@ -62,17 +62,17 @@ sequenceDiagram
 ### Execution Steps:
 1. **Navigate to Institution Details:**
    - Open `/admin/institutions/[id]`.
-2. **Click "Initiate POC Handover":**
-   - In the POC & Access Recovery card, click **Initiate POC Handover**.
+2. **Choose "Hand over to someone else"** in the **Contact person** card.
 3. **Fill Required Handover Details:**
-   - **Requester Email:** Email address of the institutional authority requesting the change.
-   - **Identity Verification Method:** Detailed description of how the request was confirmed (e.g., `"Official registrar letter signed by Dr. Robert Vance + verified domain email match"`).
-   - **New POC Name & Email:** Full legal name and official institutional email address.
-   - **Admin Notes / Ticket Reference:** Support ticket number or reference.
+   - **Who asked for this (email):** Email address of the institutional authority requesting the change.
+   - **How you checked their identity:** Detailed description of how the request was confirmed (e.g., `"Official registrar letter signed by Dr. Robert Vance + verified domain email match"`).
+   - **New contact's name and email:** Full legal name and official institutional email address.
+   - **Notes (optional):** Support ticket number or reference.
 4. **Submit & Confirm:**
-   - The system atomically:
-     * Marks the previous POC user account as **deactivated** in `profiles` (`is_active = false`, timestamp, and reason).
-     * Updates the `institutions` record to point to the new POC user.
+   - The system, in steps that are safe to repeat if one fails:
+     * Creates or reuses the new POC's account and makes them an owner of the institution.
+     * Deactivates the previous POC's membership, and marks their `profiles` row (`is_active = false`, time and reason).
+     * Puts the new email on the `institutions` record.
      * Inserts an immutable record into `admin_audit_logs`.
      * Generates a fresh single-use recovery link valid for 24 hours.
 5. **Secure Transmission:**
@@ -88,7 +88,7 @@ sequenceDiagram
 Under GDPR Art. 17(3)(b) and regulatory compliance standards for verifiable credentials, past credential issuance and revocation actions require an immutable audit trail.
 - When a POC is replaced, their profile row in `profiles` and `institution_users` is updated with `is_active = false` and `deactivated_at = NOW()`.
 - The user's historical credentials and audit actions remain tied to their immutable user identifier.
-- The deactivated user is blocked from logging in or performing any privileged actions.
+- They can no longer see or do anything for the institution. Their sign-in itself is not blocked; to block it, ban the user in the Supabase dashboard.
 
 ---
 

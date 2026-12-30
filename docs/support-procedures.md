@@ -46,17 +46,16 @@ If any of the four cannot be satisfied, **do not proceed.** Escalate instead.
 
 1. Open **Admin console → Institutions → [institution] → Hand over to someone else**.
 2. Enter the new POC's name and email.
-3. Record, in the reason field: who requested it, on what date, through which
-   channel, and how identity was verified.
+3. Fill in who asked for this and how you checked their identity. Use the notes
+   for the date, the channel and the ticket.
 4. Submit. The system will:
-   - Deactivate the outgoing POC's access (**it does not delete the account** —
-     the audit trail must survive)
-   - Provision the new POC
-   - Generate a single-use, expiring invite link
+   - Remove the outgoing POC's access to the institution (**it does not delete
+     the account**: the audit trail must survive)
+   - Create or reuse the new POC's account
+   - Generate a single-use link that expires after 24 hours
    - Write an `admin_audit_logs` row recording actor, target, and reason
-5. Deliver the invite link to the new POC. Email is attempted automatically;
-   the link is also shown in the console for manual delivery if mail is
-   delayed or filtered.
+5. Copy the link that the console shows and send it to the new POC yourself, to
+   the address you verified. The handover does **not** send an email.
 
 ### 1.4 What is deliberately *not* affected
 
@@ -75,7 +74,8 @@ receive mail has no other route in.
 
 1. Ask the user to check spam and confirm the address on file is correct.
 2. If mail still does not arrive, open **Admin console → Institutions →
-   [institution]** and generate a **recovery link**.
+   [institution] → Access link** and choose **Create password reset link**, or
+   **Create invitation link** if they have not accepted yet.
 3. The link is single-use and expires in 24 hours. Regenerating invalidates any
    previous link.
 4. Deliver it through a channel you have already verified belongs to that
@@ -100,9 +100,10 @@ The most privileged operation in the product.
 2. Confirm the new wallet address through a second channel. Wallet addresses are
    a prime target for substitution — a single altered character sends issuing
    rights to an attacker.
-3. Revoke the old issuer authorization on-chain.
-4. Authorize the new wallet via **Admin console → Authorize issuer**, signed by
-   the contract owner wallet.
+3. Withdraw the old wallet's authorization on-chain: **Suspend** on the
+   institution's page, signed by the contract owner wallet.
+4. After the institution has linked the new wallet, authorize it with
+   **Admin console → Authorize issuer**, signed by the contract owner wallet.
 5. Record both transaction hashes in the institution's notes.
 
 Credentials issued by the previous wallet **remain valid** — they were validly

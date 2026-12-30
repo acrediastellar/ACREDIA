@@ -55,7 +55,7 @@ jobs:
 
       # Blocks on critical advisories in the production dependency tree.
       # Tighten to --audit-level=high once the wallet-kit chain is patched
-      # upstream (see "Known transitive advisories" in SECURITY.md).
+      # upstream (see "Dependencies" in SECURITY.md).
       - name: Audit Production Dependencies
         run: npm audit --omit=dev --audit-level=critical
 

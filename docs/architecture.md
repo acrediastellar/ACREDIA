@@ -1,135 +1,199 @@
-# Acredia — Architecture
+# Acredia: architecture
 
-How Acredia is put together, what each component is responsible for, and how data flows through the system for the three core operations: **issue**, **verify**, and **revoke**.
+How Acredia is put together, what each part is responsible for, and how data moves when a credential is **issued**, **verified** or **revoked**.
 
-> Acredia runs on **Stellar testnet**. Mainnet is a configuration switch away (see the [README](../README.md) and [backlog](../ISSUE_DRAFTS.md)).
+> Acredia runs on **Stellar testnet**. Moving to mainnet is a configuration change, but not only that: see [mainnet-readiness.md](mainnet-readiness.md).
+
+**Contents:** [1. Overview](#1-component-overview) · [2. Layers](#2-layers) · [3. Trust model](#3-trust--security-model) · [4. Data flows](#4-data-flows) · [5. Smart contract](#5-the-smart-contract-summary) · [6. Configuration](#6-environments--configuration) · [7. Wallets](#7-wallet-integration) · [8. Database](#8-database) · [9. Background jobs](#9-background-jobs)
 
 ---
 
 ## 1. Component overview
 
 ```mermaid
-graph TD
-    U["Student · Institution · Verifier"]
-    FE["Next.js App (React 19)"]
-    FW["Stellar Wallet (Freighter, xBull, Lobstr, …)"]
-    API["Next.js API Routes (server)"]
-    AUTH["Supabase Auth"]
-    DB[("Supabase Postgres + RLS")]
-    ST[("Supabase Storage (private)")]
-    SC["AcrediaCredential (Soroban)"]
-    L[("Stellar Ledger")]
+flowchart TB
+    subgraph People
+        V["Verifier<br/>no account"]
+        ST["Student<br/>invited by email"]
+        IN["Institution staff"]
+        AD["Acredia admin"]
+    end
 
-    U --> FE
-    FE --> AUTH
-    FE --> FW
-    FE --> API
-    FE -->|"read / verify (RPC)"| SC
-    FW -->|"sign issue / revoke tx"| SC
+    subgraph Browser
+        PUB["Public pages<br/>/verify · share link · /issuers · /status"]
+        CON["Console<br/>/dashboard · /admin"]
+        W["Stellar wallet<br/>holds the signing key"]
+    end
+
+    subgraph Vercel["Next.js server (Vercel)"]
+        PX["Proxy<br/>CSP nonce, session refresh"]
+        API["API routes<br/>guards, validation, rate limits"]
+        CRON["Daily jobs<br/>retention, TTL keeper"]
+    end
+
+    subgraph Supabase
+        AUTH["Auth"]
+        DB[("Postgres<br/>row level security")]
+        STO[("Private document storage")]
+    end
+
+    RED[("Upstash Redis<br/>rate limits, status cache")]
+
+    subgraph Stellar
+        RPC["Soroban RPC"]
+        SC["AcrediaCredential contract"]
+    end
+
+    IDX["Indexer<br/>separate process"]
+    EML["Email worker<br/>separate process"]
+
+    V --> PUB
+    ST --> CON
+    IN --> CON
+    AD --> CON
+    PUB --> PX
+    CON --> PX
+    PX --> API
+    CON <-->|"asks for a signature"| W
+    CON -->|"signed transaction"| RPC
+    API --> AUTH
     API --> DB
-    API --> ST
-    API -->|"status reads (RPC)"| SC
-    SC --> L
+    API --> STO
+    API --> RED
+    API -->|"reads"| RPC
+    CRON --> DB
+    CRON -->|"extends storage life"| RPC
+    RPC --> SC
+    IDX -->|"reads events"| RPC
+    IDX --> DB
+    EML --> DB
 ```
 
-| Component | Tech | Responsibility |
+| Component | Technology | Responsibility |
 |---|---|---|
-| **Frontend** | Next.js 16 (App Router), React 19, Tailwind v4 | Marketing site, dashboards, verification UI; also hosts server API routes. |
-| **Auth** | Supabase Auth | Email/password sessions, JWTs; role is resolved server-side (never from client metadata alone). |
-| **Wallet** | Stellar Wallets Kit (`@creit.tech/stellar-wallets-kit`) | Connects any of nine registered Stellar wallets and signs `issue_credential` / `revoke_credential` transactions. See [§7 Wallet integration](#7-wallet-integration). |
-| **Smart contract** | Rust + Soroban SDK (`AcrediaCredential`) | On-chain source of truth: issuance, issuer authorization, revocation, TTL/persistence, events. |
-| **Ledger / RPC** | Stellar (testnet), Soroban RPC, Horizon | Transaction settlement and contract reads. |
-| **Storage** | Supabase Storage (private bucket `credential-documents`) | Credential documents, served only through short-lived signed URLs. The credential itself is stored in Postgres. |
-| **Database** | Supabase Postgres + Row Level Security | Off-chain index for fast reads, filtering, pagination, and analytics; stores profiles, institution/student records, credential index, and privacy-safe verification logs. |
+| **Web app** | Next.js 16 (App Router), React 19, Tailwind CSS 4 | Public pages, the console for all three roles, and the API routes. |
+| **Sign-in** | Supabase Auth, session in a cookie | Email and password. There is no public sign-up: admins invite institutions, institutions invite students. See [auth-flow.md](auth-flow.md). |
+| **Wallet** | Stellar Wallets Kit | Signs transactions in the browser. Acredia never sees a private key. See [§7](#7-wallet-integration). |
+| **Smart contract** | Rust, Soroban SDK 26 | The source of truth: who may issue, what was issued, what is revoked or expired. |
+| **Database** | Supabase Postgres with row level security | Accounts, rosters, the credentials' private content, and an index of what is on-chain. |
+| **Document storage** | Supabase Storage, private bucket `credential-documents` | Uploaded documents, opened only through links that expire after 5 minutes. |
+| **Redis** | Upstash | Rate limits shared by all server instances, and a short-lived cache of on-chain status. |
+| **Indexer** | `frontend/scripts/indexer.ts` | Copies contract events into the database. A separate process that is **not hosted yet**. |
+| **Email worker** | `frontend/scripts/emailWorker.ts` | Sends issued and revoked notices from a queue. A separate process that is **not hosted yet**. |
 
 ---
 
 ## 2. Layers
 
-1. **Presentation** — one role-aware console (`ConsoleShell` + `src/lib/consoleNav.ts`) serving students, institutions, and admins, plus a public verify page. Design system built on Tailwind v4 tokens + Radix primitives. Admins have a single console at `/admin`; `/dashboard` redirects them there — see [decisions/0001](decisions/0001-single-admin-console.md).
-2. **Application** — Next.js API routes handle privileged work server-side: student/institution provisioning, wallet linking, admin stats, document storage and signed URLs, status checks and share pages, and verification logging. Server-only secrets never reach the client bundle.
-3. **Blockchain** — the `AcrediaCredential` Soroban contract is the authoritative record. It gates issuance behind owner-approved issuer authorization and keeps credentials persistent via explicit TTL extension.
-4. **Storage** — the credential and its document are stored privately; only the credential's hash (plus wallets and dates) is anchored on-chain, with no pointer to the content. The document's SHA-256 is recorded inside the credential, so the on-chain hash covers it.
-5. **Data** — Postgres mirrors on-chain state for querying, protected by Row Level Security so users can only read their own rows (with admin policies for oversight).
-
----
-
-## 3. Database Management & Migrations
-
-Acredia manages the PostgreSQL schema, seed data, and backups using the **Supabase CLI**.
-
-- **Migrations**: The database schema is defined as versioned migrations in `frontend/supabase/migrations/`. 
-  - To apply migrations locally, run `npx supabase db push` or simply `npx supabase start`.
-  - To create a new migration: `npx supabase migration new <descriptive-name>`.
-- **Seed Data**: `frontend/supabase/seed.sql` only initialises the indexer state. Create users, institutions and credentials through the app, so local data takes the same path as production data.
-- **Backups & Restore**: Automated logical backups can be run via npm scripts:
-  - `npm run db:backup` -> Dumps the current `public` schema and data into `frontend/supabase/backups/`.
-  - `npm run db:restore path/to/backup.sql` -> Restores a logical dump to the database (requires `psql` or the Supabase CLI).
+1. **Presentation.** One console (`ConsoleShell` and `src/lib/consoleNav.ts`) that shows each role its own menu, plus the public pages. Admins work at `/admin`; `/dashboard` sends them there ([ADR 0001](decisions/0001-single-admin-console.md)).
+2. **Application.** API routes do everything that needs trust: invitations, linking wallets, storing documents, confirming what was issued, status checks and share pages. Server secrets never reach the browser.
+3. **Blockchain.** The `AcrediaCredential` contract decides who may issue and what is valid.
+4. **Storage.** The credential and its document stay private. Only a hash goes on-chain, with the issuer, the dates and, if there is one, the student's wallet. The document's own SHA-256 is written inside the credential, so the on-chain hash covers it too.
+5. **Data.** Postgres holds the private content and an index for lists and search. Row level security limits every signed-in person to the rows they may see.
 
 ---
 
 ## 3. Trust & security model
 
-- **On-chain is the source of truth.** The database is a convenience index. Status checks read the contract directly, and the share page re-hashes the stored credential and compares it with the on-chain hash, so editing a database row cannot make a credential verify.
-- **Only a hash goes on-chain** — no PII and no pointer to it. The SHA-256 hash is computed over the canonical credential payload.
-- **A token ID shows status only.** The holder's name, the credential's content and its document are visible only through the holder's share link (`/credentials/<share_token>`).
-- **Issuer authorization is owner-gated.** Only the contract owner can `authorize_issuer`; only authorized addresses can issue; only the issuing address, while authorized, can revoke its own credentials; the owner can revoke any.
-- **Role resolution is server-side.** UI role never grants privilege on its own; API routes and Postgres RLS enforce access.
-- **Server secrets stay server-side.** The service-role key and the verification-log hash secret are never exposed as `NEXT_PUBLIC_*`.
+- **The chain decides, not the database.** Status checks read the contract. A share page hashes the stored credential again and compares it with the on-chain hash, so editing a database row cannot make a credential verify.
+- **Only a hash goes on-chain.** No name, no degree and no link to them.
+- **A token ID shows status only.** The holder's name, the content and the document are visible only through the holder's share link (`/credentials/<share_token>`), which contains a random ID.
+- **Issuing is approved by the contract owner.** Only the owner can call `authorize_issuer`; only authorized wallets can issue; an institution can revoke only its own credentials, and only while authorized. The owner can revoke any credential, but that is recorded as a different event and shown to verifiers as a platform revocation ([ADR 0004](decisions/0004-owner-credential-revocation-override.md)).
+- **Roles are decided on the server.** What the browser shows never grants access. API routes and row level security do.
+- **Students come in by invitation only** ([ADR 0011](decisions/0011-invite-only-student-accounts.md)), and a wallet is optional for them ([ADR 0012](decisions/0012-optional-student-wallet.md)).
+- **Every page has a strict content security policy** with a fresh nonce per request ([ADR 0007](decisions/0007-csp-nonce-on-every-page.md)).
 
-See the [roadmap backlog](../ISSUE_DRAFTS.md) and the codebase review (`docs/reviews/2026-10-29-codebase-review.md`) for planned hardening.
+The [codebase review of October 2026](reviews/2026-10-29-codebase-review.md) lists what was found and planned at that time.
 
 ---
 
 ## 4. Data flows
 
-### 4.1 Issue a credential
-1. A **verified institution** connects its Stellar wallet (any [supported wallet](#7-wallet-integration)), which is linked to the institution profile.
-2. The registrar fills the issuance form (a student from its list, degree, subjects, document).
-3. The document is **uploaded to the private bucket** (`POST /api/institution/documents`), which returns its path and SHA-256. The SHA-256 goes into the credential (a W3C VC / Open Badges 3.0 document) as its evidence id.
-4. A **SHA-256 hash** is computed over the canonical credential payload.
-5. The issuer **signs `issue_credential(student, issuer, credential_hash, expires_at)`** (`student` is the wallet the student linked, or nothing: [ADR 0012](decisions/0012-optional-student-wallet.md)); the contract verifies the issuer is authorized, rejects duplicate hashes, assigns a `token_id`, stores the credential in persistent storage, extends its TTL, and emits a `credential_issued` event.
-6. The credential, its document path and a random **share token** are **stored in Postgres**. The indexer also inserts a status-only row from the event if the app's write has not arrived; the app's write completes it.
+### 4.1 Before the first credential
 
-### 4.2 Verify a credential
-**By token ID (status only).**
-1. Anyone opens `/verify` with a token ID (typed, from a link, or scanned QR) — **no login required**.
-2. The app **reads the contract** via Soroban RPC: `get_credential`, `is_revoked` and `is_authorized_issuer`.
-3. It presents the issuer, issue and expiry dates, and **valid / revoked / expired**. Nothing about the holder.
-4. A **privacy-safe entry** (hashed identifiers) is recorded in `verification_logs`.
+1. An Acredia admin creates the institution. Its contact gets an email invitation and sets a password.
+2. The institution connects its Stellar wallet and **signs a short message** to prove that it controls it.
+3. The contract owner authorizes that wallet on-chain (`authorize_issuer`) from the admin console. The server checks the transaction before it marks the institution as verified.
+4. The institution adds its students, one by one or from a CSV file, and invites them by email.
 
-**By share link (details).**
+### 4.2 Issue a credential
+
+```mermaid
+sequenceDiagram
+    actor I as Institution
+    participant B as Browser
+    participant S as Acredia server
+    participant W as Wallet
+    participant C as Contract
+
+    I->>B: Choose a student, fill in the form, add the document
+    B->>S: Upload the document
+    S-->>B: Its private path and SHA-256
+    B->>B: Build the credential and hash it
+    B->>W: Ask to sign issue_credential
+    W-->>B: Signed transaction
+    B->>C: Submit
+    C-->>B: Token ID
+    B->>S: Confirm the token ID and transaction
+    S->>C: Read the transaction from Stellar
+    S->>S: Save only if it matches the credential
+    S-->>I: Issued
+```
+
+1. The institution picks a student from its own list and fills in the form. The document (PDF or image, up to 10 MB) goes to private storage (`POST /api/institution/documents`).
+2. The browser builds a W3C Verifiable Credential in the Open Badges 3.0 format and computes a SHA-256 over its [canonical form](verifiable-credentials.md#5-canonicalization--the-on-chain-hash).
+3. The institution's wallet signs `issue_credential(student, issuer, credential_hash, expires_at)`. `student` is the wallet the student linked, or nothing. The contract checks the issuer, refuses a duplicate hash and returns a `token_id`.
+4. The server reads the transaction from Stellar, checks that it issued exactly this credential, and saves the content, the document's path and a random share token.
+
+**Many at once:** a CSV file is checked row by row first. The good rows are sent in transactions of up to 20 credentials (`batch_issue_credential`), and each row gets its own result.
+
+### 4.3 Verify a credential
+
+**By token ID: status only.**
+
+1. Anyone opens `/verify` and types a token ID, follows a link or scans a QR code. No account is needed.
+2. The server reads `get_credential`, `is_revoked` and `is_authorized_issuer` from the contract. The unchanging part is cached for 4 hours, revocation and authorization for 45 seconds.
+3. The page shows the issuer, the dates and **valid**, **revoked** or **expired**. It says nothing about the holder.
+4. An entry with hashed identifiers goes to `verification_logs` and is deleted after 90 days.
+
+**By share link: the details.**
+
 1. The holder shares `/credentials/<share_token>`.
-2. The server reads the on-chain status and hash, re-hashes the stored credential, and checks that it names the on-chain holder. Only then are the details shown, taken from the canonical payload the hash covers.
-3. The viewer's browser downloads the document through a 5-minute signed URL and checks its SHA-256 against the anchored one.
+2. The server reads the status and hash from the chain, hashes the stored credential again and compares them. If the credential names a wallet, it must be the one on-chain. Only then are the details shown, and only fields that the hash covers.
+3. The viewer's browser can open the document through a link that lasts 5 minutes, and checks its SHA-256.
 
-### 4.3 Revoke a credential
-1. The **original issuing institution** connects the same wallet that issued the credential.
-2. It **signs `revoke_credential(token_id, issuer)`**; the contract confirms the caller is the issuer and flags the credential `revoked` (the record stays readable so verifiers see **"revoked"**, not "missing"), emitting a `credential_revoked` event.
-3. The **index is updated**, and the credential shows as revoked everywhere.
+**When Stellar cannot be reached,** the server tries the RPC addresses in `SOROBAN_RPC_FALLBACK_URLS`. If none answers, it shows the last known answer, clearly dated and never as "verified", or says that it cannot check right now.
+
+### 4.4 Revoke a credential
+
+1. The institution that issued it connects the same wallet and signs `revoke_credential(token_id, issuer)`.
+2. The contract marks the credential as revoked. It stays readable, so verifiers see "revoked" and not "not found".
+3. The server checks the chain and updates the database. Verifiers see it within about 45 seconds.
 
 ---
 
 ## 5. The smart contract (summary)
 
-`AcrediaCredential` (see [`contracts/`](../contracts/) and [`contracts/README.md`](../contracts/README.md)) provides:
+`AcrediaCredential` is one contract, in [`contracts/src/lib.rs`](../contracts/src/lib.rs). The [contract README](../contracts/README.md) has every function, event and error.
 
-- **Ownership & governance:** the owner is set atomically at deployment (`__constructor`), `transfer_owner` / `accept_owner` / `cancel_owner_transfer` (two-step), timelocked `propose_upgrade` / `upgrade`, `migrate`, `get_storage_version`, `pause` / `unpause`, and a guardian that can only pause (`set_guardian`, `guardian_pause`).
-- **Issuer authorization:** `authorize_issuer`, `revoke_issuer`, `is_authorized_issuer` (persistent storage with migration from legacy instance storage).
-- **Credentials:** `issue_credential` / `batch_issue_credential` (hash and optional expiry), `revoke_credential`, `admin_revoke_credential`, `get_credential`, `verify_credential` (by hash), `is_revoked`, `credential_status` (valid / revoked / expired / not found), `total_credentials`.
-- **Persistence:** explicit TTL extension on every read/write plus a permissionless `bump_credential` so anyone (or a keeper) can keep a credential alive without issuer authority.
-- **Events:** typed `#[contractevent]` events — `credential_issued`, `credential_revoked`, `credential_revoked_by_owner`, `issuer_authorized`, `issuer_revoked`, and ownership, upgrade and pause events — read by the off-chain indexer (`frontend/src/lib/indexerEvent.ts`).
+- **Ownership and upgrades:** the owner is set when the contract is deployed (`__constructor`). Ownership moves in two steps (`transfer_owner`, `accept_owner`, or `cancel_owner_transfer`). An upgrade must be announced on-chain about 7 days before it can run (`propose_upgrade`, `upgrade`, `cancel_upgrade`).
+- **Emergency stop:** the owner can `pause` and `unpause`. A separate guardian key can only pause ([ADR 0010](decisions/0010-emergency-controls.md)).
+- **Issuers:** `authorize_issuer`, `revoke_issuer`, `is_authorized_issuer`, and a public name and link with `set_issuer_profile`.
+- **Credentials:** `issue_credential`, `batch_issue_credential`, `revoke_credential`, `admin_revoke_credential`, `get_credential`, `verify_credential` (by hash), `is_revoked`, `credential_status`, `total_credentials`.
+- **Storage life:** data on Stellar expires unless someone extends it. Anyone can call `bump_credential`; the daily keeper does it for all credentials ([§9](#9-background-jobs)).
 
 ---
 
 ## 6. Environments & configuration
 
-Network selection and endpoints are driven by environment variables and validated at boot (`frontend/src/lib/runtimeConfig.ts`). Key public config: `NEXT_PUBLIC_STELLAR_NETWORK`, contract addresses, Supabase URL/anon key. Server-only: `SUPABASE_SERVICE_ROLE_KEY`, `VERIFICATION_LOG_HASH_SECRET`, `ADMIN_EMAIL_ALLOWLIST`. See the README's **Environment Setup** for the full list.
+Settings are environment variables, read and checked in `frontend/src/lib/runtimeConfig.ts`. The full list with explanations is [`frontend/.env.local.example`](../frontend/.env.local.example).
 
-**Testnet now / mainnet later:** switching networks is a config change (network + contract addresses); misconfiguration is rejected at build/boot.
+- `NEXT_PUBLIC_STELLAR_NETWORK` (`testnet`, `mainnet` or `custom`) is the one switch for the network. Addresses, passphrase and explorer links follow from it.
+- `NEXT_PUBLIC_*` values are built into the browser bundle: change them, then **build and deploy again**. They must never hold a secret.
+- Server only: `SUPABASE_SERVICE_ROLE_KEY`, `VERIFICATION_LOG_HASH_SECRET`, `ADMIN_EMAIL_ALLOWLIST`, `CRON_SECRET`, `TTL_KEEPER_ACCOUNT_SECRET`, `UPSTASH_REDIS_REST_TOKEN`, `RESEND_API_KEY`.
+- **Missing** settings leave the app usable where possible. **Dangerous** ones stop it: for example mainnet with a known testnet contract, or mainnet without Redis.
 
-See **[mainnet-readiness.md](mainnet-readiness.md)** for the current readiness
-status, the remaining blockers, and the cutover procedure.
+See [mainnet-readiness.md](mainnet-readiness.md) for what must happen before mainnet and how to switch.
 
 ---
 
@@ -139,7 +203,7 @@ Acredia connects through [Stellar Wallets Kit](https://github.com/Creit-Tech/Ste
 (MIT, listed in the [official Stellar wallet-integration docs](https://developers.stellar.org/docs/build/apps/wallet-integration)),
 which covers Freighter, xBull, Albedo, Rabet, Lobstr, Hana, Klever, OneKey
 and Bitget. The supported-wallet matrix, including which wallets can sign
-messages, is in the [README](../README.md#-supported-wallets).
+messages, is in the [README](../README.md#supported-wallets).
 
 ### The signing seam
 
@@ -155,7 +219,7 @@ export interface StellarSigner {
 }
 ```
 
-Four implementations, in `src/lib/stellarSigner.ts` unless noted:
+The implementations, in `src/lib/stellarSigner.ts` unless noted:
 
 | Signer | Used by |
 | --- | --- |
@@ -319,4 +383,45 @@ checks keyboard focus wrapping, Escape dismissal, focus restoration and axe,
 and checks HTTP/frame requests under the production CSP using intercepted
 transport responses. It does not prove a live relay session or wallet signature.
 HOT Wallet is disabled until its network and browser runtime limitations are
-resolved; see the README capability table.
+resolved.
+
+---
+
+## 8. Database
+
+Postgres on Supabase, with row level security on every table.
+
+| Table | Holds |
+|---|---|
+| `profiles` | One row per account: role, name, email, notification choices |
+| `institutions`, `institution_users` | Institutions, and which accounts belong to them as owner, issuer or viewer |
+| `students` | One record per student **per institution** |
+| `student_wallets` | The wallet a student proved by signature, if any |
+| `credentials` | The private credential, its token ID, document path, share token and status |
+| `verification_logs` | Privacy-safe log of status checks, kept 90 days |
+| `api_keys` | Hashed API keys of institutions |
+| `admin_audit_logs` | What admins did |
+| `contact_messages`, `erasure_requests` | Contact form messages, and account deletion requests |
+| `jobs` | Queue for the email worker |
+| `indexer_state`, `cron_run_log`, `maintenance_runs`, `ttl_keeper_lock` | State and history of the background jobs |
+| `wallet_claim_nonces` | Single-use messages for proving a wallet |
+| `credential_pins` | Left over from IPFS, no longer used |
+
+- **Migrations** are in `frontend/supabase/migrations/`, named by date. Never edit one that has been applied: add a new one with `npx supabase migration new <name>`.
+- **Locally**, `npx supabase start` creates a database with every migration applied, and `npx supabase migration up --local` adds new ones.
+- **On a hosted project**, run `npx supabase db push --dry-run`, check the list and the project name, then run it without `--dry-run`.
+- `frontend/supabase/schema.sql` is generated from the migrations (`npm run db:schema`). Do not edit it by hand.
+- `npm run db:backup` saves the `public` schema and its data. It does **not** include uploaded documents or sign-in accounts. `npm run db:restore <file>` restores it.
+
+---
+
+## 9. Background jobs
+
+| Job | Runs | What it does | Today |
+|---|---|---|---|
+| **TTL keeper** `/api/cron/ttl-keeper` | Daily at 02:00 UTC, Vercel Cron | Extends the life of the contract and its credentials on-chain | Scheduled ([runbook](ops/ttl-keeper-runbook.md)) |
+| **Retention** `/api/cron/retention` | Daily at 03:00 UTC, Vercel Cron | Deletes verification logs after 90 days and old contact messages | Scheduled ([runbook](ops/runbook.md#data-retention)) |
+| **Indexer** `npm run indexer` | All the time | Records contract events, also those made outside the app | **Not hosted yet** |
+| **Email worker** `npm run email-worker` | All the time | Sends issued and revoked notices through Resend | **Not hosted yet** |
+
+Without the indexer the app still works: it saves what it issues and revokes itself, and verification reads the chain. Only changes made outside the app, such as with the Stellar CLI, are missing from its lists. Without the email worker, notices wait in the `jobs` table. Invitations and password resets do not use it: Supabase Auth sends those ([email configuration](ops/email-configuration.md)).
