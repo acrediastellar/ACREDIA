@@ -10,7 +10,6 @@ import {
   isEmailConfirmationError,
   isEmailRateLimitError,
   sanitizeAuthRedirect,
-  validateRegistrationInput,
 } from '../src/lib/authFlow';
 
 function collectAppPageRoutes(appDir: string): Set<string> {
@@ -327,27 +326,6 @@ describe('auth flow helpers', () => {
     );
     expect(studentInviteRedirects).toHaveLength(1);
     expect(studentInviteRedirects[0].rawUrl).toContain('/auth/accept-invite?next=/dashboard');
-  });
-
-  it('validates registration fields before Supabase signup', () => {
-    const validInput = {
-      name: 'Ada Lovelace',
-      email: 'ada@example.com',
-      password: 'Credential1',
-      confirmPassword: 'Credential1',
-    };
-
-    expect(validateRegistrationInput(validInput)).toBe('');
-    expect(validateRegistrationInput({ ...validInput, name: '' })).toBe('Please enter your name.');
-    expect(validateRegistrationInput({ ...validInput, email: 'ada' })).toBe(
-      'Please enter a valid email address.'
-    );
-    expect(validateRegistrationInput({ ...validInput, password: 'credential1', confirmPassword: 'credential1' })).toBe(
-      'Password must include one uppercase letter.'
-    );
-    expect(validateRegistrationInput({ ...validInput, confirmPassword: 'Credential2' })).toBe(
-      'Passwords do not match.'
-    );
   });
 
   it('reports password requirements for inline UI feedback', () => {

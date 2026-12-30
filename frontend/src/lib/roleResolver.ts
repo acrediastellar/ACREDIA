@@ -91,29 +91,6 @@ export async function resolveUserRoleClient(
 }
 
 // ---------------------------------------------------------------------------
-// Server-side convenience wrapper
-// ---------------------------------------------------------------------------
-
-/**
- * Server-side role resolver.  Accepts an explicit Supabase client (service-role
- * or user-scoped) so API routes stay in control of their client lifecycle.
- */
-export async function resolveUserRoleServer(
-    client: SupabaseClient,
-    userId: string,
-): Promise<AppRole | 'unprovisioned' | 'unknown'> {
-    // Create a minimal User-like object for the shared resolver
-    const { data: authData } = await client.auth.admin.getUserById(userId);
-    const user = authData?.user ?? null;
-
-    if (!user) {
-        return 'unknown';
-    }
-
-    return resolveUserRole(client, user);
-}
-
-// ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
 

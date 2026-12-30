@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import * as adminAccess from '../src/lib/adminAccess';
 import * as supabaseModule from '../src/lib/supabase';
-import { adminSetupRequirements } from '../src/lib/adminAccess';
 import { isTrustedAdminEmail } from '../src/lib/serverAuth';
 
 describe('closed provisioning (Issue #239)', () => {
@@ -13,12 +11,6 @@ describe('closed provisioning (Issue #239)', () => {
         // them was a client-side `createStudent` insert.
         expect('authHelpers' in supabaseModule).toBe(false);
         expect('dbHelpers' in supabaseModule).toBe(false);
-    });
-
-    it('no longer clamps a self-asserted signup role, because none is accepted', () => {
-        // The normalizer existed only to stop a stranger claiming 'admin' at
-        // signup. With signup gone, the role comes from the provisioner.
-        expect('normalizePublicSignupRole' in adminAccess).toBe(false);
     });
 
     it('has removed the public registration route', () => {
@@ -40,14 +32,6 @@ describe('closed provisioning (Issue #239)', () => {
 });
 
 describe('admin setup hardening', () => {
-
-    it('documents the trusted admin setup requirements', () => {
-        expect(adminSetupRequirements()).toEqual([
-            'ADMIN_EMAIL_ALLOWLIST',
-            'SUPABASE_SERVICE_ROLE_KEY',
-        ]);
-    });
-
     it('requires admins to be explicitly allowlisted', () => {
         const allowlist = 'admin@example.com, owner@example.com';
 

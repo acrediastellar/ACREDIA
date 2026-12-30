@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { VerificationVerdict } from '../src/components/verify/VerificationVerdict';
-import { BrandSectionHeader } from '../src/components/marketing/BrandSectionHeader';
-import { HOMEPAGE_FEATURES } from '../src/lib/marketingContent';
 
 describe('marketing and verification components', () => {
     it('states the verification verdict and one supporting line', () => {
@@ -41,20 +39,6 @@ describe('marketing and verification components', () => {
         for (const kind of ['verified', 'revoked', 'expired', 'mismatch', 'not-found'] as const) {
             expect(renderToStaticMarkup(<VerificationVerdict kind={kind} />)).not.toContain('/status');
         }
-    });
-
-    it('renders a reusable section heading for landing-page stories', () => {
-        const html = renderToStaticMarkup(
-            <BrandSectionHeader title="Built for trust" description="Simple verification for institutions and students." />,
-        );
-
-        expect(html).toContain('Built for trust');
-        expect(html).toContain('Simple verification for institutions and students.');
-    });
-
-    it('exposes feature content for the marketing pages', () => {
-        expect(HOMEPAGE_FEATURES.length).toBeGreaterThan(0);
-        expect(HOMEPAGE_FEATURES[0]?.title).toBeTruthy();
     });
 });
 

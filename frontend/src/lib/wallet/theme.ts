@@ -43,7 +43,7 @@ function token(name: string, fallback: string): string {
  * Builds the modal theme from the current computed design tokens.
  *
  * Call this at modal-open time rather than once at module load: the user can
- * flip the theme (next-themes) at any point, and a theme captured at import
+ * change the theme at any point, and a theme captured at import
  * would leave a light modal sitting on a dark page.
  */
 export function buildWalletModalTheme(): WalletModalTheme {

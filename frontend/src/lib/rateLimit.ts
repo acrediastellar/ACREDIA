@@ -297,15 +297,6 @@ function initRateLimitStore(): RateLimitStore {
     return createInMemoryRateLimitStore(fixedBuckets);
 }
 
-/**
- * Returns true when the rate limiter is operating in distributed mode
- * (i.e. Upstash Redis is configured and reachable). Returns false in any
- * degraded state. Intended for health-check endpoints.
- */
-export function isRateLimiterHealthy(): boolean {
-    return currentMode === 'distributed';
-}
-
 /** A read-only Redis probe for health checks; does not consume a user quota. */
 export async function probeRateLimiterHealth(): Promise<boolean> {
     const url = process.env.UPSTASH_REDIS_REST_URL?.replace(/\/$/, '');

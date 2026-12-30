@@ -229,7 +229,7 @@ Two informational warnings, both transitive and not exploitable in this contract
 
 **RUSTSEC-2026-0387 (2026-10-30)**: `crypto-bigint 0.5.5` has timing variability in
 operations meant to be constant-time; the fix is in `>= 0.7.6`. It is ignored in
-`.cargo/audit.toml`, `audit.toml` and `deny.toml` because:
+`.cargo/audit.toml` and `deny.toml` because:
 
 - It reaches this crate only through `soroban-env-host` (via `k256`/`p256`/`elliptic-curve`
   0.13), which is compiled for native builds: tests and the local test environment.
