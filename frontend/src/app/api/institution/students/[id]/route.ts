@@ -4,8 +4,8 @@ import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverA
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
-import { isValidStellarAddress } from '@/lib/contracts';
 import { STUDENT_COLUMNS, toStudent } from '@/lib/institutionStudent';
+import { findWalletsByAccount } from '@/lib/studentWalletLink';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,12 +21,6 @@ const patchSchema = z
     .object({
         name: z.string().trim().min(2).max(200).optional(),
         studentRef: z.string().trim().max(64).nullable().optional(),
-        walletAddress: z
-            .string()
-            .trim()
-            .refine(isValidStellarAddress, 'Not a valid Stellar address')
-            .nullable()
-            .optional(),
         status: z.enum(['active', 'deactivated']).optional(),
         deactivatedReason: z.string().trim().max(500).optional(),
     })
@@ -37,7 +31,7 @@ const patchSchema = z
 /**
  * Updates one student on the calling institution's roster.
  *
- * Handles correction (name, student id, wallet) and lifecycle (deactivate /
+ * Handles correction (name, student id) and lifecycle (deactivate /
  * reactivate) in one place, because both are "edit this roster row" from the
  * institution's point of view.
  *
@@ -102,7 +96,7 @@ export async function PATCH(
         // editing another's student by guessing an id.
         const { data: student, error: findError } = await supabase
             .from('students')
-            .select('id, name, email, student_ref, wallet_address, status, auth_user_id, invite_accepted_at')
+            .select('id, name, email, student_ref, status, auth_user_id, invite_accepted_at')
             .eq('id', parsedId.data)
             .eq('institution_id', membership.institutionId)
             .maybeSingle();
@@ -129,32 +123,6 @@ export async function PATCH(
 
         if (updates.name !== undefined) patch.name = updates.name;
         if (updates.studentRef !== undefined) patch.student_ref = updates.studentRef || null;
-
-        if (updates.walletAddress !== undefined) {
-            const wallet = updates.walletAddress || null;
-
-            if (wallet && wallet !== student.wallet_address) {
-                const { data: clash } = await supabase
-                    .from('students')
-                    .select('id')
-                    .eq('institution_id', membership.institutionId)
-                    .eq('wallet_address', wallet)
-                    .neq('id', student.id)
-                    .maybeSingle();
-
-                if (clash) {
-                    return NextResponse.json(
-                        {
-                            success: false,
-                            error: 'That wallet address is already linked to another student.',
-                        },
-                        { status: 409 },
-                    );
-                }
-            }
-
-            patch.wallet_address = wallet;
-        }
 
         if (updates.status !== undefined) {
             // Reactivating someone who never set up their account does not mean
@@ -219,7 +187,10 @@ export async function PATCH(
 
         return NextResponse.json({
             success: true,
-            student: toStudent(updated),
+            student: toStudent(
+                updated,
+                await findWalletsByAccount(supabase, [updated.auth_user_id]),
+            ),
         });
     } catch (error) {
         captureException(error, { context: 'institutionStudentUpdate', requestId });

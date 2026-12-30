@@ -1,11 +1,11 @@
 import Papa from 'papaparse';
-import { CONTRACT_MAX_BATCH_SIZE, isValidAddress } from './contracts';
+import { CONTRACT_MAX_BATCH_SIZE } from './contracts';
 import { parseIssueDate, validateCommonCredentialFields } from './credentialValidation';
+import type { CredentialStudent, StudentLookupResult } from './studentLookup';
 
 export const CSV_TEMPLATE_COLUMNS = [
-    'studentName',
-    'studentWalletAddress',
     'studentEmail',
+    'studentId',
     'credentialType',
     'degree',
     'major',
@@ -16,8 +16,6 @@ export const CSV_TEMPLATE_COLUMNS = [
 ] as const;
 
 const REQUIRED_CSV_COLUMNS: Array<(typeof CSV_TEMPLATE_COLUMNS)[number]> = [
-    'studentName',
-    'studentWalletAddress',
     'credentialType',
     'degree',
     'issueDate',
@@ -38,9 +36,12 @@ const EVIDENCE_URL_PATTERN = /^(https?:\/\/|ipfs:\/\/)/i;
 export interface CsvCredentialRow {
     /** 1-based data row number (excludes the header row), shown to the user. */
     rowNumber: number;
-    studentName: string;
-    studentWalletAddress: string;
+    /** Either is enough to find the student on the institution's list. */
     studentEmail?: string;
+    studentId?: string;
+    /** Filled in by `withStudents`. */
+    student?: CredentialStudent;
+    studentError?: string;
     credentialType: string;
     degree: string;
     major?: string;
@@ -73,7 +74,10 @@ export function parseCredentialCsv(fileText: string): CsvParseResult {
     );
 
     const fields = parsed.meta.fields ?? [];
-    const missingColumns = REQUIRED_CSV_COLUMNS.filter((col) => !fields.includes(col));
+    const missingColumns: string[] = REQUIRED_CSV_COLUMNS.filter((col) => !fields.includes(col));
+    if (!fields.includes('studentEmail') && !fields.includes('studentId')) {
+        missingColumns.unshift('studentEmail or studentId');
+    }
     if (missingColumns.length > 0) {
         parseErrors.push(
             `Missing required column(s): ${missingColumns.join(', ')}. Download the CSV template for the expected format.`,
@@ -83,9 +87,8 @@ export function parseCredentialCsv(fileText: string): CsvParseResult {
 
     const rows: CsvCredentialRow[] = (parsed.data ?? []).map((record, index) => ({
         rowNumber: index + 1,
-        studentName: cell(record, 'studentName'),
-        studentWalletAddress: cell(record, 'studentWalletAddress'),
         studentEmail: cell(record, 'studentEmail') || undefined,
+        studentId: cell(record, 'studentId') || undefined,
         credentialType: cell(record, 'credentialType').toLowerCase(),
         degree: cell(record, 'degree'),
         major: cell(record, 'major') || undefined,
@@ -106,22 +109,11 @@ export function parseCredentialCsv(fileText: string): CsvParseResult {
  * and evidenceUrl (this batch path's file-upload substitute — see module
  * docs in batchCredentialService.ts) must look like a URL/IPFS URI.
  */
-export function validateCsvRow(
-    row: CsvCredentialRow,
-    isWalletAddressValid = isValidAddress,
-): string[] {
-    const errors = validateCommonCredentialFields(
-        {
-            studentName: row.studentName,
-            studentWallet: row.studentWalletAddress,
-            credentialType: row.credentialType,
-            degree: row.degree,
-            gpa: row.gpa,
-            issueDate: row.issueDate,
-            expiresAt: row.expiresAt,
-        },
-        isWalletAddressValid,
-    );
+export function validateCsvRow(row: CsvCredentialRow): string[] {
+    const errors = validateCommonCredentialFields(row);
+    if (!row.student) {
+        errors.unshift(row.studentError ?? 'This student could not be found on your list.');
+    }
 
     if (row.credentialType && !(KNOWN_CREDENTIAL_TYPES as readonly string[]).includes(row.credentialType)) {
         errors.push(
@@ -141,11 +133,18 @@ export interface CsvRowValidation {
     errors: string[];
 }
 
-export function validateCsvRows(
-    rows: CsvCredentialRow[],
-    isWalletAddressValid = isValidAddress,
-): CsvRowValidation[] {
-    return rows.map((row) => ({ row, errors: validateCsvRow(row, isWalletAddressValid) }));
+export function validateCsvRows(rows: CsvCredentialRow[]): CsvRowValidation[] {
+    return rows.map((row) => ({ row, errors: validateCsvRow(row) }));
+}
+
+/** Adds the student each row is about, looked up on the institution's list. */
+export function withStudents(rows: CsvCredentialRow[], found: StudentLookupResult[]): CsvCredentialRow[] {
+    return rows.map((row, index) => {
+        const result = found[index];
+        return !result || 'error' in result
+            ? { ...row, student: undefined, studentError: result?.error }
+            : { ...row, student: result.student, studentError: undefined };
+    });
 }
 
 // Kept equal to the contract's real enforced MAX_BATCH_SIZE (see
@@ -168,9 +167,8 @@ export function chunkRows<T>(rows: T[], chunkSize: number = MAX_BATCH_CHUNK_SIZE
 export function buildCsvTemplateString(): string {
     const header = CSV_TEMPLATE_COLUMNS.join(',');
     const example = [
-        'Jane Doe',
-        'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU',
         'jane@example.edu',
+        'ENR-2026-0142',
         'diploma',
         'Bachelor of Science',
         'Computer Science',

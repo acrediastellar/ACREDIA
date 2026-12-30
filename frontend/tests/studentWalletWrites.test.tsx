@@ -3,18 +3,20 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-// No user and no connected wallet, which is exactly when the old prompt
+// No user and no linked wallet, which is exactly when the old prompt
 // appeared.
 vi.mock('../src/contexts/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
-vi.mock('../src/contexts/StellarContext', () => ({ useStellarAccount: () => ({ address: null }) }));
+vi.mock('../src/hooks/useStudentWallet', () => ({
+    useStudentWallet: () => ({ wallet: { status: 'ready', address: null } }),
+}));
 
 import { StudentOverview } from '../src/components/console/overview/StudentOverview';
 
 /**
  * Review §3.3: the student dashboard used to write `students.wallet_address`
  * from the browser with whatever wallet was connected, with no proof of
- * ownership. A student's wallet is now recorded only by their institution
- * (roster API), server-side.
+ * ownership. A student's wallet is now linked only by /api/student/wallet,
+ * after it signs a challenge.
  *
  * The database rejects the write regardless (tests/rls/, review §3.2); this
  * file stops client code from trying again, and checks the student-facing
@@ -65,8 +67,8 @@ describe('student overview copy', () => {
         expect(html).not.toContain('Connect your wallet to view your credentials');
     });
 
-    it('does not promise students can change their own wallet', () => {
-        expect(html).not.toContain('Connect or change the Stellar wallet');
-        expect(html).toContain('To change that wallet, ask your institution.');
+    it('says the wallet is optional', () => {
+        expect(html).toContain('Wallet (optional)');
+        expect(html).toContain('Optional. Link your own Stellar wallet');
     });
 });

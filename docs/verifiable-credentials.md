@@ -117,7 +117,7 @@ of the hashed/anchored core (see §5):
 | Standard concept | Field | Source |
 |---|---|---|
 | Issuer | `issuer.id` / `issuer.name` | Institution's Stellar wallet (resolvable Stellar Expert account URL) / institution name |
-| Subject | `credentialSubject.id` / `.name` | Student's Stellar wallet (resolvable account URL) / student name |
+| Subject | `credentialSubject.id` / `.name` | The Stellar wallet the student linked (resolvable account URL), or a random `urn:uuid:…` if none / student name |
 | Achievement | `credentialSubject.achievement` | Degree/credential type, mapped `achievementType` (`Degree`, `Diploma`, `Certificate`, `Transcript`, `Achievement` — the 1EdTech controlled vocabulary) |
 | Issuance date | `issuanceDate` | Form `issueDate`, normalized to a full ISO 8601 datetime |
 | Evidence | `evidence[0]` | `urn:sha256:<hex>`: the SHA-256 of the uploaded source document (transcript/diploma scan). The document itself is private; the digest lets anyone holding it prove it is the one issued. |
@@ -176,7 +176,8 @@ Credential (.json)**) or a file they send you.
    does; they are never part of the hash).
 3. **Compare.** The recomputed hash must equal the on-chain
    `credential_hash`, and the document's `credentialData.studentWallet` must
-   equal the on-chain `student`. If either differs, or the status is not
+   equal the on-chain `student`. A student without a linked wallet has neither:
+   the field is absent and `student` is empty. If either differs, or the status is not
    `Valid`, do not trust the credential.
 4. **Check the document (if you have it).** Its SHA-256 must equal the hex
    in `evidence[0].id` (`urn:sha256:<hex>`). Because the evidence id is part

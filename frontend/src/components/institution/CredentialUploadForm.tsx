@@ -19,7 +19,7 @@ import {
     type CredentialData,
     type CredentialIssueProgressStep,
 } from '@/lib/credentialService';
-import { isValidAddress } from '@/lib/contracts';
+import type { InstitutionStudent } from '@/lib/institutionStudent';
 import { todayIsoDate, validateCredentialDraft } from '@/lib/credentialValidation';
 import { toast } from 'sonner';
 import { captureException } from '@/lib/debug';
@@ -64,10 +64,8 @@ export function CredentialUploadForm({
     // until "Retry saving" succeeds (#380).
     const [unsaved, setUnsaved] = useState<CredentialSaveError | null>(null);
 
+    const [student, setStudent] = useState<InstitutionStudent | null>(null);
     const [formData, setFormData] = useState({
-        studentName: '',
-        studentWallet: '',
-        studentEmail: '',
         credentialType: 'diploma',
         degree: '',
         major: '',
@@ -124,20 +122,16 @@ export function CredentialUploadForm({
             }));
 
     const getValidationErrors = () =>
-        validateCredentialDraft(
-            {
-                studentName: formData.studentName,
-                studentWallet: formData.studentWallet,
-                credentialType: formData.credentialType,
-                degree: formData.degree,
-                gpa: formData.gpa,
-                issueDate: formData.issueDate,
-                expiresAt: formData.expiresAt,
-                subjects,
-                file: selectedFile,
-            },
-            isValidAddress,
-        );
+        validateCredentialDraft({
+            student,
+            credentialType: formData.credentialType,
+            degree: formData.degree,
+            gpa: formData.gpa,
+            issueDate: formData.issueDate,
+            expiresAt: formData.expiresAt,
+            subjects,
+            file: selectedFile,
+        });
 
     const progressSteps: Array<{ key: 'validate' | CredentialIssueProgressStep; label: string }> = [
         { key: 'validate', label: 'Check details' },
@@ -181,10 +175,8 @@ export function CredentialUploadForm({
     };
 
     const resetForm = () => {
+        setStudent(null);
         setFormData({
-            studentName: '',
-            studentWallet: '',
-            studentEmail: '',
             credentialType: 'diploma',
             degree: '',
             major: '',
@@ -260,7 +252,7 @@ export function CredentialUploadForm({
         // Guards on the signer: it is null in exactly the cases where there is
         // nothing to sign with, which is what issuance actually needs
         // (ACREDIA-STELLAR#3).
-        if (!signer || !selectedFile) {
+        if (!signer || !selectedFile || !student) {
             toast.error('Connect your wallet first.');
             return;
         }
@@ -272,9 +264,7 @@ export function CredentialUploadForm({
         try {
             const activeSubjects = getActiveSubjects();
             const credentialData: CredentialData = {
-                studentName: formData.studentName.trim(),
-                studentWallet: formData.studentWallet.trim(),
-                studentEmail: formData.studentEmail || undefined,
+                student,
                 credentialType: formData.credentialType,
                 degree: formData.degree.trim(),
                 major: formData.major.trim() || undefined,
@@ -343,6 +333,8 @@ export function CredentialUploadForm({
                 )}
 
                 <CredentialUploadFormSections
+                    student={student}
+                    onStudentChange={setStudent}
                     formData={formData}
                     setFormData={setFormData}
                     subjects={subjects}
@@ -463,8 +455,9 @@ export function CredentialUploadForm({
                             <div>
                                 <p className="text-muted-foreground">Student</p>
                                 <p className="font-medium text-foreground">
-                                    {formData.studentName || 'N/A'}
+                                    {student?.name || 'N/A'}
                                 </p>
+                                <p className="break-words text-muted-foreground">{student?.email}</p>
                             </div>
                             <div>
                                 <p className="text-muted-foreground">Credential</p>
@@ -493,12 +486,12 @@ export function CredentialUploadForm({
                                 </p>
                             </div>
                         </div>
-                        <div>
-                            <p className="text-muted-foreground">Student wallet</p>
-                            <p className="break-all font-medium text-foreground">
-                                {formData.studentWallet || 'N/A'}
-                            </p>
-                        </div>
+                        {student?.walletAddress && (
+                            <div>
+                                <p className="text-muted-foreground">Student&apos;s linked wallet</p>
+                                <p className="break-all font-medium text-foreground">{student.walletAddress}</p>
+                            </div>
+                        )}
                         <div>
                             <p className="text-muted-foreground">Document</p>
                             <p className="font-medium text-foreground">

@@ -70,6 +70,21 @@ describe('verifyStoredCredential', () => {
         });
     });
 
+    it('accepts a credential issued without a wallet, and only as such', async () => {
+        const metadata = issuedCredential();
+        delete metadata.credentialData.studentWallet;
+        const onChainHash = await anchor(metadata);
+
+        expect(await check(metadata, onChainHash, { onChainStudent: null })).toMatchObject({ ok: true });
+        // One side naming a wallet the other does not is a mismatch.
+        expect(await check(metadata, onChainHash)).toEqual({ ok: false, reason: 'holder_mismatch' });
+        const named = issuedCredential();
+        expect(await check(named, await anchor(named), { onChainStudent: null })).toEqual({
+            ok: false,
+            reason: 'holder_mismatch',
+        });
+    });
+
     it('rejects content edited after issuance', async () => {
         const metadata = issuedCredential();
         const onChainHash = await anchor(metadata);

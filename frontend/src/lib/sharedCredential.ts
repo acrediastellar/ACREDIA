@@ -65,7 +65,7 @@ export async function verifyStoredCredential(input: {
     schemaVersion: number | null;
     hashAlgorithm: string | null;
     onChainHash: string;
-    onChainStudent: string;
+    onChainStudent: string | null;
 }): Promise<VerifiedContent> {
     // Only the current schema is accepted: every credential issued since the
     // contract redeploy uses it, and each extra schema is another way to
@@ -85,9 +85,9 @@ export async function verifyStoredCredential(input: {
     const payload = buildCanonicalCredentialPayloadV2(input.metadata);
     const data = payload.credentialData;
 
-    // The contract records who holds the credential; the content must name
-    // the same wallet, or it describes someone else.
-    if (data.studentWallet !== input.onChainStudent) {
+    // The contract records the holder's wallet, if there is one. The content
+    // must name the same wallet, or none, or it describes someone else.
+    if (data.studentWallet !== (input.onChainStudent ?? '')) {
         return { ok: false, reason: 'holder_mismatch' };
     }
 

@@ -85,10 +85,10 @@ See the [roadmap backlog](../ISSUE_DRAFTS.md) and the codebase review (`docs/rev
 
 ### 4.1 Issue a credential
 1. A **verified institution** connects its Stellar wallet (any [supported wallet](#7-wallet-integration)), which is linked to the institution profile.
-2. The registrar fills the issuance form (student wallet, degree, subjects, document).
+2. The registrar fills the issuance form (a student from its list, degree, subjects, document).
 3. The document is **uploaded to the private bucket** (`POST /api/institution/documents`), which returns its path and SHA-256. The SHA-256 goes into the credential (a W3C VC / Open Badges 3.0 document) as its evidence id.
 4. A **SHA-256 hash** is computed over the canonical credential payload.
-5. The issuer **signs `issue_credential(student, issuer, credential_hash, expires_at)`**; the contract verifies the issuer is authorized, rejects duplicate hashes, assigns a `token_id`, stores the credential in persistent storage, extends its TTL, and emits a `credential_issued` event.
+5. The issuer **signs `issue_credential(student, issuer, credential_hash, expires_at)`** (`student` is the wallet the student linked, or nothing: [ADR 0012](decisions/0012-optional-student-wallet.md)); the contract verifies the issuer is authorized, rejects duplicate hashes, assigns a `token_id`, stores the credential in persistent storage, extends its TTL, and emits a `credential_issued` event.
 6. The credential, its document path and a random **share token** are **stored in Postgres**. The indexer also inserts a status-only row from the event if the app's write has not arrived; the app's write completes it.
 
 ### 4.2 Verify a credential

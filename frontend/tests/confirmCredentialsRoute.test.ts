@@ -54,6 +54,7 @@ const INSTITUTION_ID = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ISSUER_WALLET = Keypair.random().publicKey();
 const OTHER_WALLET = Keypair.random().publicKey();
 const STUDENT_WALLET = Keypair.random().publicKey();
+const STUDENT_ID = 'aaaaaaaa-0000-4000-8000-000000000004';
 const TX_HASH = 'a'.repeat(64);
 const CREDENTIAL_ID = 'aaaaaaaa-0000-4000-8000-000000000002';
 const DOCUMENT_PATH = `${INSTITUTION_ID}/aaaaaaaa-0000-4000-8000-000000000003.pdf`;
@@ -62,7 +63,7 @@ type Row = Record<string, unknown>;
 
 function buildContractIssuedXdr(args: {
     tokenId: bigint;
-    student: string;
+    student: string | null;
     issuer: string;
     credentialHashHex: string;
     expiresAt?: bigint | null;
@@ -86,7 +87,7 @@ function buildContractIssuedXdr(args: {
         }),
         new xdr.ScMapEntry({
             key: xdr.ScVal.scvSymbol('student'),
-            val: new Address(args.student).toScVal(),
+            val: args.student ? new Address(args.student).toScVal() : xdr.ScVal.scvVoid(),
         }),
     ]);
 
@@ -175,7 +176,7 @@ function createFakeConfirmDb(seed: {
     return { client: { from }, tables, upsertCalls, updates };
 }
 
-function makeMetadata(studentName = 'Alice Smith', studentWallet = STUDENT_WALLET) {
+function makeMetadata(studentName = 'Alice Smith', studentWallet: string | undefined = STUDENT_WALLET) {
     return buildAcrediaVerifiableCredential(
         {
             studentName,
@@ -216,7 +217,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         });
         db = createFakeConfirmDb({
             institutions: [{ id: INSTITUTION_ID, wallet_address: ISSUER_WALLET }],
-            students: [{ id: 'stu-1', institution_id: INSTITUTION_ID, wallet_address: STUDENT_WALLET }],
+            students: [{ id: STUDENT_ID, institution_id: INSTITUTION_ID }],
             credentials: [],
         });
         mockGetServiceRoleClient.mockReturnValue(db.client);
@@ -229,7 +230,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         const response = await POST(
             confirmRequest({
                 transactionHash: TX_HASH,
-                credentials: [{ tokenId: '1', metadata }],
+                credentials: [{ tokenId: '1', studentId: STUDENT_ID, metadata }],
             }),
         );
 
@@ -267,7 +268,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         const response = await POST(
             confirmRequest({
                 transactionHash: TX_HASH,
-                credentials: [{ tokenId: '1', metadata }],
+                credentials: [{ tokenId: '1', studentId: STUDENT_ID, metadata }],
             }),
         );
 
@@ -306,7 +307,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         const response = await POST(
             confirmRequest({
                 transactionHash: TX_HASH,
-                credentials: [{ tokenId: '1', metadata: tamperedMetadata }],
+                credentials: [{ tokenId: '1', studentId: STUDENT_ID, metadata: tamperedMetadata }],
             }),
         );
 
@@ -315,30 +316,44 @@ describe('POST /api/institution/credentials/confirm', () => {
         expect(db.tables.credentials).toHaveLength(0);
     });
 
-    it('does not link a student whose wallet only another institution listed', async () => {
+    it("refuses a student who is on another institution's list", async () => {
         db.tables.students[0].institution_id = 'other';
+
+        const response = await POST(
+            confirmRequest({
+                transactionHash: TX_HASH,
+                credentials: [{ tokenId: '1', studentId: STUDENT_ID, metadata: makeMetadata() }],
+            }),
+        );
+
+        expect(response.status).toBe(403);
+        expect(mockGetTransaction).not.toHaveBeenCalled();
+        expect(db.tables.credentials).toHaveLength(0);
+    });
+
+    it('saves a credential issued without a wallet for the chosen student', async () => {
         const metadata = makeMetadata();
-        const hash = await generateCanonicalCredentialHash(metadata, CREDENTIAL_METADATA_SCHEMA_VERSION);
+        delete metadata.credentialData.studentWallet;
+        const credentialHashHex = await generateCanonicalCredentialHash(metadata, CREDENTIAL_METADATA_SCHEMA_VERSION);
         mockGetTransaction.mockResolvedValue({
             status: 'SUCCESS',
             createdAt: 1780000000,
             events: {
                 contractEventsXdr: [
-                    {
-                        contractId: CONTRACT_ID,
-                        topics: ['credential_issued', '1'],
-                        data: { student: STUDENT_WALLET, issuer: ISSUER_WALLET, credential_hash: hash, expires_at: null },
-                    },
+                    [buildContractIssuedXdr({ tokenId: BigInt(1), student: null, issuer: ISSUER_WALLET, credentialHashHex })],
                 ],
             },
         });
 
         const response = await POST(
-            confirmRequest({ transactionHash: TX_HASH, credentials: [{ tokenId: '1', metadata }] }),
+            confirmRequest({
+                transactionHash: TX_HASH,
+                credentials: [{ tokenId: '1', studentId: STUDENT_ID, metadata }],
+            }),
         );
 
         expect(response.status).toBe(200);
-        expect(db.tables.credentials[0].student_id).toBeNull();
+        expect(db.tables.credentials[0]).toMatchObject({ student_id: STUDENT_ID, student_wallet_address: null });
     });
 
     it('rejects a caller without an institution', async () => {
@@ -352,7 +367,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         const response = await POST(
             confirmRequest({
                 transactionHash: TX_HASH,
-                credentials: [{ tokenId: '1', metadata: makeMetadata() }],
+                credentials: [{ tokenId: '1', studentId: STUDENT_ID, metadata: makeMetadata() }],
             }),
         );
 
@@ -398,6 +413,7 @@ describe('POST /api/institution/credentials/confirm', () => {
             credentials: [
                 {
                     tokenId: '42',
+                    studentId: STUDENT_ID,
                     metadata,
                     documentPath: DOCUMENT_PATH,
                     documentSha256: 'd'.repeat(64),
@@ -416,7 +432,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         expect(db.tables.credentials).toHaveLength(1);
         expect(db.tables.credentials[0]).toMatchObject({
             token_id: '42',
-            student_id: 'stu-1',
+            student_id: STUDENT_ID,
             institution_id: INSTITUTION_ID,
             issuer_wallet_address: ISSUER_WALLET,
             student_wallet_address: STUDENT_WALLET,
@@ -457,6 +473,7 @@ describe('POST /api/institution/credentials/confirm', () => {
             transactionHash: TX_HASH,
             credentials: [{
                 tokenId: '42',
+                studentId: STUDENT_ID,
                 metadata: makeMetadata(),
                 documentPath: DOCUMENT_PATH.replace(INSTITUTION_ID, CREDENTIAL_ID),
                 documentSha256: 'd'.repeat(64),
@@ -500,7 +517,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         const response = await POST(
             confirmRequest({
                 transactionHash: TX_HASH,
-                credentials: [{ tokenId: '99', metadata }, { tokenId: '100', metadata }],
+                credentials: [{ tokenId: '99', studentId: STUDENT_ID, metadata }, { tokenId: '100', studentId: STUDENT_ID, metadata }],
             }),
         );
 
@@ -553,7 +570,7 @@ describe('POST /api/institution/credentials/confirm', () => {
         });
 
         const response = await POST(
-            confirmRequest({ transactionHash: TX_HASH, credentials: [{ tokenId: '2', metadata }] }),
+            confirmRequest({ transactionHash: TX_HASH, credentials: [{ tokenId: '2', studentId: STUDENT_ID, metadata }] }),
         );
 
         expect(response.status).toBe(409);

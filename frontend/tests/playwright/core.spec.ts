@@ -40,8 +40,8 @@ test('issues, verifies, and revokes a credential', async ({ page }) => {
     await expect(page).toHaveURL(/\/dashboard\/issue$/);
     await expect(page.getByRole('heading', { name: 'Issue new credential' })).toBeVisible();
 
-    await page.locator('#studentName').fill('Ada Lovelace');
-    await page.locator('#studentWallet').fill(studentWallet);
+    await page.getByRole('combobox', { name: 'Student' }).fill('ada');
+    await page.getByRole('option', { name: /Ada Lovelace/ }).click();
     await page.locator('#degree').fill('Bachelor of Science');
     await page.locator('#issueDate').fill('2024-01-01');
     await page.locator('#fileUpload').setInputFiles({
@@ -99,9 +99,9 @@ test('confirms a signed CSV batch through the authenticated API', async ({ page 
         name: 'graduates.csv',
         mimeType: 'text/csv',
         buffer: Buffer.from([
-            'studentName,studentWalletAddress,credentialType,degree,issueDate',
-            `Ada Lovelace,${studentWallet},diploma,Bachelor of Science,2024-01-01`,
-            `Grace Hopper,${studentWallet},diploma,Master of Science,2024-01-01`,
+            'studentEmail,credentialType,degree,issueDate',
+            'ada@student.test,diploma,Bachelor of Science,2024-01-01',
+            'grace@student.test,diploma,Master of Science,2024-01-01',
         ].join('\n')),
     });
 
@@ -114,8 +114,8 @@ test('confirms a signed CSV batch through the authenticated API', async ({ page 
     expect(request.postDataJSON()).toMatchObject({
         transactionHash: 'e2e-batch-tx-1',
         credentials: [
-            { tokenId: '1', metadata: { credentialData: { studentName: 'Ada Lovelace' } } },
-            { tokenId: '2', metadata: { credentialData: { studentName: 'Grace Hopper' } } },
+            { tokenId: '1', studentId: 'student-ada', metadata: { credentialData: { studentName: 'Ada Lovelace' } } },
+            { tokenId: '2', studentId: 'student-grace', metadata: { credentialData: { studentName: 'Grace Hopper' } } },
         ],
     });
     await expect(page.getByText('Token #1', { exact: true })).toBeVisible();

@@ -1,5 +1,3 @@
-import { isValidAddress as defaultIsValidAddress } from './utils';
-
 export interface CredentialValidationSubject {
     name: string;
     marks: string;
@@ -13,8 +11,8 @@ export interface CredentialValidationFile {
 }
 
 export interface CredentialValidationInput {
-    studentName: string;
-    studentWallet: string;
+    /** The chosen student, or null while none is chosen. */
+    student: object | null;
     credentialType: string;
     degree: string;
     gpa?: string;
@@ -29,8 +27,6 @@ const maxFileSize = 10 * 1024 * 1024;
 const gradePattern = /^[A-Za-z0-9+\-. ]+$/;
 
 export interface CommonCredentialFields {
-    studentName: string;
-    studentWallet: string;
     credentialType: string;
     degree: string;
     gpa?: string;
@@ -91,23 +87,12 @@ export function expiryDateToTimestamp(value: string): number | null {
 
 /**
  * Field checks shared by the single-issuance form and the CSV batch
- * importer (student/wallet/type/degree/date/gpa). File and subjects checks
+ * importer (type/degree/date/gpa). Student, file and subjects checks
  * are single-issuance-only (batch import is metadata-only, no per-row file
  * upload) and stay in validateCredentialDraft below.
  */
-export function validateCommonCredentialFields(
-    input: CommonCredentialFields,
-    isWalletAddressValid = defaultIsValidAddress,
-): string[] {
+export function validateCommonCredentialFields(input: CommonCredentialFields): string[] {
     const errors: string[] = [];
-
-    if (!input.studentName.trim()) {
-        errors.push('Enter the student’s name');
-    }
-
-    if (!input.studentWallet.trim() || !isWalletAddressValid(input.studentWallet.trim())) {
-        errors.push('Enter a valid student wallet address. It starts with G and has 56 characters.');
-    }
 
     if (!input.credentialType.trim()) {
         errors.push('Select a credential type');
@@ -147,11 +132,11 @@ export function validateCommonCredentialFields(
     return errors;
 }
 
-export function validateCredentialDraft(
-    input: CredentialValidationInput,
-    isWalletAddressValid = defaultIsValidAddress,
-): string[] {
-    const errors: string[] = [...validateCommonCredentialFields(input, isWalletAddressValid)];
+export function validateCredentialDraft(input: CredentialValidationInput): string[] {
+    const errors: string[] = [
+        ...(input.student ? [] : ['Choose a student']),
+        ...validateCommonCredentialFields(input),
+    ];
 
     if (!input.file) {
         errors.push('Choose the credential document to upload');

@@ -2,15 +2,16 @@
 
 import { ShieldCheck, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/card';
-import { InfoField, WalletStatus } from '@/components/console/ConsoleCards';
+import { InfoField } from '@/components/console/ConsoleCards';
 import { ConsoleQuickLink } from '@/components/console/overview/ConsoleQuickLink';
-import { useStellarAccount } from '@/contexts/StellarContext';
+import { useStudentWallet } from '@/hooks/useStudentWallet';
 import { useAuth } from '@/contexts/AuthContext';
 
 /** Landing section of the student console — account state and shortcuts. */
 export function StudentOverview() {
     const { user } = useAuth();
-    const { address } = useStellarAccount();
+    const { wallet } = useStudentWallet();
+    const linked = wallet.status === 'ready' ? wallet.address : null;
 
     return (
         <div className="space-y-6">
@@ -21,8 +22,8 @@ export function StudentOverview() {
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
                     <InfoField label="Email">{user?.email}</InfoField>
                     <InfoField label="Name">{user?.user_metadata?.name || 'Not set'}</InfoField>
-                    <InfoField label="Wallet status">
-                        <WalletStatus address={address} />
+                    <InfoField label="Wallet (optional)">
+                        {linked ? `${linked.slice(0, 6)}…${linked.slice(-4)}` : wallet.status === 'ready' ? 'None linked' : '…'}
                     </InfoField>
                 </div>
             </Card>
@@ -40,7 +41,7 @@ export function StudentOverview() {
                     icon={Wallet}
                     iconClassName="bg-gold/12 text-gold"
                     title="Wallet"
-                    description="Connect the Stellar wallet your credentials are issued to. To change that wallet, ask your institution."
+                    description="Optional. Link your own Stellar wallet, and new credentials will name it as the holder."
                     cta="Manage wallet"
                 />
             </div>

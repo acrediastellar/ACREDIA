@@ -9,6 +9,7 @@ import {
     parseCredentialCsv,
     validateCsvRows,
     downloadCsvTemplate,
+    withStudents,
     MAX_BATCH_CHUNK_SIZE,
     type CsvCredentialRow,
     type CsvRowValidation,
@@ -20,6 +21,7 @@ import {
     type BatchIssuanceProgress,
     type BatchIssuanceSummary,
 } from '@/lib/batchCredentialService';
+import { lookUpStudents } from '@/lib/studentLookup';
 import { captureException } from '@/lib/debug';
 import { useStellarAccount } from '@/contexts/StellarContext';
 
@@ -96,7 +98,10 @@ export function BatchCredentialImport({
                 return;
             }
 
-            setValidations(validateCsvRows(rows));
+            const found = await lookUpStudents(
+                rows.map((row) => ({ email: row.studentEmail, studentRef: row.studentId })),
+            );
+            setValidations(validateCsvRows(withStudents(rows, found)));
             setPhase('preview');
         } catch (error) {
             captureException(error, { context: 'BatchCredentialImport_parse' });
@@ -206,7 +211,8 @@ export function BatchCredentialImport({
             {phase === 'select' && (
                 <div className="space-y-4">
                     <p className="text-sm text-muted-foreground">
-                        One row per credential. You see every row checked before anything is issued,
+                        One row per credential. Give each student&apos;s email or student ID as it is on your
+                        Students list. You see every row checked before anything is issued,
                         then sign once for each group of up to {MAX_BATCH_CHUNK_SIZE}. Imported
                         credentials have no document attached. To attach one, use &quot;Issue
                         credential&quot; instead.
@@ -296,7 +302,6 @@ function CsvPreviewTable({ validations }: { validations: CsvRowValidation[] }) {
                         <tr>
                             <th className="px-3 py-2">Row</th>
                             <th className="px-3 py-2">Student</th>
-                            <th className="px-3 py-2">Wallet</th>
                             <th className="px-3 py-2">Type</th>
                             <th className="px-3 py-2">Degree</th>
                             <th className="px-3 py-2">Status</th>
@@ -307,12 +312,10 @@ function CsvPreviewTable({ validations }: { validations: CsvRowValidation[] }) {
                             <tr key={row.rowNumber} className={errors.length > 0 ? 'bg-destructive/5' : undefined}>
                                 <td className="px-3 py-2 text-muted-foreground">{row.rowNumber}</td>
                                 <td className="px-3 py-2 font-medium text-foreground">
-                                    {row.studentName || '—'}
-                                </td>
-                                <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
-                                    {row.studentWalletAddress
-                                        ? `${row.studentWalletAddress.slice(0, 6)}…${row.studentWalletAddress.slice(-4)}`
-                                        : '—'}
+                                    {row.student?.name ?? '—'}
+                                    <span className="block text-xs font-normal text-muted-foreground">
+                                        {row.student?.email ?? row.studentEmail ?? row.studentId}
+                                    </span>
                                 </td>
                                 <td className="px-3 py-2 text-muted-foreground">{row.credentialType || '—'}</td>
                                 <td className="px-3 py-2 text-muted-foreground">{row.degree || '—'}</td>
@@ -326,7 +329,7 @@ function CsvPreviewTable({ validations }: { validations: CsvRowValidation[] }) {
                                             className="inline-flex items-center gap-1 text-destructive"
                                             title={errors.join('; ')}
                                         >
-                                            <XCircle className="h-4 w-4" /> {errors[0]}
+                                            <XCircle className="h-4 w-4 shrink-0" /> {errors[0]}
                                         </span>
                                     )}
                                 </td>

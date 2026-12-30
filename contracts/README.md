@@ -30,7 +30,7 @@ Single unified contract combining credential issuance, registry, and verificatio
 - `guardian_pause()` - Pause with the emergency key; it can do nothing else
 - `cancel_owner_transfer()` - Withdraw an ownership transfer not yet accepted (Owner only)
 - `is_authorized_issuer(issuer)` - Check authorization status
-- `issue_credential(student, issuer, hash, expires_at)` - Issue a credential; only the hash is stored on-chain, `expires_at` is an optional Unix timestamp fixed at issuance
+- `issue_credential(student, issuer, hash, expires_at)` - Issue a credential; only the hash is stored on-chain, `student` is the holder's wallet and optional, `expires_at` is an optional Unix timestamp fixed at issuance
 - `revoke_credential(token_id, issuer)` - Revoke issued credential (by its issuer)
 - `admin_revoke_credential(token_id)` - Owner override to revoke any credential for compromised-issuer incident response (Owner only)
 - `get_credential(token_id)` - Get credential by ID
@@ -263,7 +263,7 @@ stellar contract invoke \
   --network testnet \
   -- \
   issue_credential \
-  --student <STUDENT_ADDRESS> \
+  --student '"<STUDENT_ADDRESS>"' \
   --issuer <INSTITUTION_ADDRESS> \
   --credential_hash "<64_CHAR_SHA256_HEX_DIGEST>"
 ```

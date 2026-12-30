@@ -26,8 +26,7 @@ const WALLET = 'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU';
 
 function makeData(overrides: Partial<CredentialData> = {}): CredentialData {
     return {
-        studentName: 'Jane Doe',
-        studentWallet: WALLET,
+        student: { id: 'stu-1', name: 'Jane Doe', email: 'jane@example.edu', walletAddress: null },
         degree: 'Bachelor of Science',
         major: 'Physics',
         gpa: '3.9',
@@ -63,11 +62,25 @@ describe('issueCredential', () => {
         expect(saveError.tokenId).toBe('7');
         expect(saveError.transactionHash).toBe('tx-7');
         expect(saveError.confirmPayload).toEqual([
-            expect.objectContaining({ tokenId: '7', documentPath: 'docs/1.pdf', documentSha256: 'b'.repeat(64) }),
+            expect.objectContaining({ tokenId: '7', studentId: 'stu-1', documentPath: 'docs/1.pdf', documentSha256: 'b'.repeat(64) }),
         ]);
         expect(saveError.message).toContain('issued on Stellar but not saved');
         // No issued-notification fires until the row exists.
         expect(mockApiPost).not.toHaveBeenCalled();
+    });
+
+    it('issues without a wallet unless the student linked one', async () => {
+        const { issueCredential } = await import('../src/lib/credentialService');
+        const student = makeData().student;
+
+        await issueCredential(makeData(), issuer);
+        await issueCredential(makeData({ student: { ...student, walletAddress: WALLET } }), issuer);
+
+        expect(mockIssueOnStellar.mock.calls.map(([wallet]) => wallet)).toEqual([null, WALLET]);
+        const [without, withWallet] = mockConfirm.mock.calls.map(([, items]) => items[0].metadata);
+        expect(without.credentialData).not.toHaveProperty('studentWallet');
+        expect(without.credentialSubject.id).toMatch(/^urn:uuid:/);
+        expect(withWallet.credentialData.studentWallet).toBe(WALLET);
     });
 
     it('throws a plain error when the failure happens before the transaction', async () => {

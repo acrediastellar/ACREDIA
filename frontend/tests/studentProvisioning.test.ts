@@ -82,20 +82,6 @@ describe('student row validation', () => {
         );
     });
 
-    it('treats the wallet as optional, so issuance is never blocked on it', () => {
-        expect(validateStudentRow(row({ walletAddress: undefined }))).toEqual([]);
-    });
-
-    it('rejects a malformed wallet when one is supplied', () => {
-        const errors = validateStudentRow(row({ walletAddress: 'NOT-A-WALLET' }));
-        expect(errors.join(' ')).toContain('not a valid Stellar wallet address');
-    });
-
-    it('accepts a real Stellar address', () => {
-        const address = Keypair.random().publicKey();
-        expect(validateStudentRow(row({ walletAddress: address }))).toEqual([]);
-    });
-
     it('flags duplicates within one file, on every unique column', () => {
         const validations = validateStudentRows([
             row({ rowNumber: 1, email: 'dup@example.edu', studentRef: 'A' }),

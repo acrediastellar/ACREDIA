@@ -13,6 +13,7 @@ import { runtimeConfig } from './runtimeConfig';
 import { captureException } from './debug';
 import { chunkRows, MAX_BATCH_CHUNK_SIZE, validateCsvRows, type CsvCredentialRow } from './batchCredentialImport';
 import type { StellarSigner } from './stellarSigner';
+import type { CredentialStudent } from './studentLookup';
 
 export interface BatchIssuanceContext {
     institutionId: string;
@@ -29,7 +30,7 @@ export interface BatchIssuanceContext {
 export interface BatchIssuanceRowReport {
     rowNumber: number;
     studentName: string;
-    studentWalletAddress: string;
+    studentEmail: string;
     credentialType: string;
     degree: string;
     status: 'success' | 'failed';
@@ -78,6 +79,7 @@ const PREPARE_CONCURRENCY = 4;
 
 interface PreparedRow {
     row: CsvCredentialRow;
+    student: CredentialStudent;
     metadata: AcrediaVerifiableCredential;
     credentialHash: string;
     /** Unix seconds, or null when the credential never expires. */
@@ -120,10 +122,13 @@ async function mapWithConcurrency<T, R>(
  */
 async function prepareRow(row: CsvCredentialRow, context: BatchIssuanceContext): Promise<PrepareOutcome> {
     try {
+        const { student } = row;
+        if (!student) throw new Error('This student could not be found on your list.');
+
         const metadata = buildAcrediaVerifiableCredential(
             {
-                studentName: row.studentName,
-                studentWallet: row.studentWalletAddress,
+                studentName: student.name,
+                studentWallet: student.walletAddress ?? undefined,
                 degree: row.degree,
                 major: row.major,
                 gpa: row.gpa,
@@ -145,7 +150,7 @@ async function prepareRow(row: CsvCredentialRow, context: BatchIssuanceContext):
         const credentialHash = await generateCredentialHash(metadata);
         const expiresAt = row.expiresAt ? expiryDateToTimestamp(row.expiresAt) : null;
 
-        return { status: 'ready', row, prepared: { row, metadata, credentialHash, expiresAt } };
+        return { status: 'ready', row, prepared: { row, student, metadata, credentialHash, expiresAt } };
     } catch (error) {
         captureException(error, { context: 'batchCredentialService_prepareRow', rowNumber: row.rowNumber });
         return {
@@ -159,8 +164,8 @@ async function prepareRow(row: CsvCredentialRow, context: BatchIssuanceContext):
 function baseReport(row: CsvCredentialRow): BatchIssuanceRowReport {
     return {
         rowNumber: row.rowNumber,
-        studentName: row.studentName,
-        studentWalletAddress: row.studentWalletAddress,
+        studentName: row.student?.name ?? '',
+        studentEmail: row.student?.email ?? row.studentEmail ?? '',
         credentialType: row.credentialType,
         degree: row.degree,
         status: 'failed',
@@ -247,7 +252,7 @@ export async function issueBatchCredentials(
         try {
             outcome = await batchIssueCredentialOnStellar(
                 chunk.map((item) => ({
-                    studentAddress: item.row.studentWalletAddress,
+                    studentAddress: item.student.walletAddress,
                     credentialHash: item.credentialHash,
                     expiresAt: item.expiresAt,
                 })),
@@ -281,6 +286,7 @@ export async function issueBatchCredentials(
         if (successfulItems.length > 0) {
             const credentials: ConfirmCredentialPayload[] = successfulItems.map(({ rowResult, item }) => ({
                 tokenId: rowResult.tokenId as string,
+                studentId: item.student.id,
                 metadata: item.metadata,
             }));
             try {
@@ -372,7 +378,7 @@ export function buildBatchIssuanceReportCsv(summary: BatchIssuanceSummary): stri
     const headers = [
         'row_number',
         'student_name',
-        'student_wallet_address',
+        'student_email',
         'credential_type',
         'degree',
         'status',
@@ -385,7 +391,7 @@ export function buildBatchIssuanceReportCsv(summary: BatchIssuanceSummary): stri
         [
             r.rowNumber,
             r.studentName,
-            r.studentWalletAddress,
+            r.studentEmail,
             r.credentialType,
             r.degree,
             r.status,

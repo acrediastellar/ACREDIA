@@ -15,6 +15,7 @@ import { runtimeConfig } from './runtimeConfig';
 import { debugLog, captureException, recordMetric } from './debug';
 import { getE2eState, updateE2eState } from './e2e';
 import type { StellarSigner } from './stellarSigner';
+import type { CredentialStudent } from './studentLookup';
 
 export interface Subject {
     id: string;
@@ -25,9 +26,7 @@ export interface Subject {
 }
 
 export interface CredentialData {
-    studentName: string;
-    studentWallet: string;
-    studentEmail?: string;
+    student: CredentialStudent;
     credentialType: string;
     degree: string;
     major?: string;
@@ -137,7 +136,7 @@ export async function issueCredential(
                 blockchain_hash: transactionHash,
                 metadata: {
                     credentialData: {
-                        studentName: data.studentName,
+                        studentName: data.student.name,
                         degree: data.degree,
                         major: data.major,
                         gpa: data.gpa,
@@ -150,7 +149,7 @@ export async function issueCredential(
                     expiresAt === null ? null : new Date(expiresAt * 1000).toISOString(),
                 revoked: false,
                 issuer_wallet_address: data.institutionWallet,
-                student_wallet_address: data.studentWallet,
+                student_wallet_address: data.student.walletAddress,
             });
             if (state.stats) {
                 state.stats.totalCredentials += 1;
@@ -172,8 +171,8 @@ export async function issueCredential(
         debugLog('Generating credential metadata as a W3C VC / Open Badges 3.0 document.');
         const metadata: CredentialMetadata = buildAcrediaVerifiableCredential(
             {
-                studentName: data.studentName,
-                studentWallet: data.studentWallet,
+                studentName: data.student.name,
+                studentWallet: data.student.walletAddress ?? undefined,
                 degree: data.degree,
                 major: data.major,
                 gpa: data.gpa,
@@ -201,7 +200,7 @@ export async function issueCredential(
 
         debugLog('Issuing credential on Stellar network.');
         const { tokenId, transactionHash } = await issueCredentialOnStellar(
-            data.studentWallet,
+            data.student.walletAddress,
             credentialHash,
             expiresAt,
             issuer,
@@ -212,7 +211,13 @@ export async function issueCredential(
         debugLog('Confirming issued credential with the server.');
         onProgress?.('save-database');
         const confirmPayload: ConfirmCredentialPayload[] = [
-            { tokenId, metadata, documentPath: document.path, documentSha256: document.sha256 },
+            {
+                tokenId,
+                studentId: data.student.id,
+                metadata,
+                documentPath: document.path,
+                documentSha256: document.sha256,
+            },
         ];
         try {
             await confirmIssuedCredentials(transactionHash, confirmPayload);

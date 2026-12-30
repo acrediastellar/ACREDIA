@@ -43,6 +43,11 @@ export function expiresAtToScVal(expiresAt: number | null): xdr.ScVal {
         : nativeToScVal(BigInt(expiresAt), { type: 'u64' });
 }
 
+/** `Option<Address>`: the student's wallet, or nothing if they have not linked one. */
+export function optionalAddressToScVal(address: string | null): xdr.ScVal {
+    return address === null ? xdr.ScVal.scvVoid() : new Address(address).toScVal();
+}
+
 export type ContractProgressStage =
     | 'simulating'
     | 'awaiting-signature'
@@ -551,7 +556,7 @@ export async function platformRevokeCredential(
  * `expiresAt` is optional Unix seconds and must be in the future.
  */
 export async function issueCredentialOnStellar(
-    studentAddress: string,
+    studentAddress: string | null,
     credentialHash: string,
     expiresAt: number | null,
     issuer: StellarSigner,
@@ -571,7 +576,7 @@ export async function issueCredentialOnStellar(
 
         const contractId = getContractAddress('CREDENTIAL_NFT');
         const args = [
-            new Address(studentAddress).toScVal(),
+            optionalAddressToScVal(studentAddress),
             new Address(issuerAddress).toScVal(),
             credentialHashHexToScVal(credentialHash),
             expiresAtToScVal(expiresAt),
@@ -598,7 +603,7 @@ const CONTRACT_ERROR_CREDENTIAL_ALREADY_EXISTS = 3;
 const CONTRACT_ERROR_INVALID_EXPIRY = 18;
 
 export interface BatchCredentialInputItem {
-    studentAddress: string;
+    studentAddress: string | null;
     credentialHash: string; // 64-char sha256 hex
     /** Unix seconds, or null when the credential never expires. */
     expiresAt: number | null;
@@ -651,7 +656,7 @@ export function batchCredentialInputToScVal(item: BatchCredentialInputItem): xdr
     return structScVal({
         credential_hash: credentialHashHexToScVal(item.credentialHash),
         expires_at: expiresAtToScVal(item.expiresAt),
-        student: new Address(item.studentAddress).toScVal(),
+        student: optionalAddressToScVal(item.studentAddress),
     });
 }
 

@@ -24,11 +24,17 @@ vi.mock('../src/lib/confirmCredentialsClient', () => ({
 
 const WALLET = 'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU';
 
+const student = (name: string, walletAddress: string | null = WALLET) => ({
+    id: `id-${name}`,
+    name,
+    email: 'jane@example.edu',
+    walletAddress,
+});
+
 function makeRow(overrides: Partial<CsvCredentialRow> = {}): CsvCredentialRow {
     return {
         rowNumber: 1,
-        studentName: 'Jane Doe',
-        studentWalletAddress: WALLET,
+        student: student('Jane Doe'),
         credentialType: 'diploma',
         degree: 'Bachelor of Science',
         issueDate: '2025-01-01',
@@ -66,7 +72,7 @@ describe('issueBatchCredentials', () => {
         };
         vi.mocked(batchIssueCredentialOnStellar).mockResolvedValue(outcome);
 
-        const rows = [makeRow({ rowNumber: 1 }), makeRow({ rowNumber: 2, studentName: 'John Roe' })];
+        const rows = [makeRow({ rowNumber: 1 }), makeRow({ rowNumber: 2, student: student('John Roe', null) })];
         const summary = await issueBatchCredentials(rows, context);
 
         expect(summary.total).toBe(2);
@@ -79,12 +85,13 @@ describe('issueBatchCredentials', () => {
         const items = (batchIssueCredentialOnStellar as ReturnType<typeof vi.fn>).mock.calls[0][0];
         expect(items).toEqual([
             { studentAddress: WALLET, credentialHash: 'a'.repeat(64), expiresAt: null },
-            { studentAddress: WALLET, credentialHash: 'a'.repeat(64), expiresAt: null },
+            // No linked wallet: issued all the same.
+            { studentAddress: null, credentialHash: 'a'.repeat(64), expiresAt: null },
         ]);
         expect(mockConfirmIssuedCredentials).toHaveBeenCalledTimes(1);
         expect(mockConfirmIssuedCredentials).toHaveBeenCalledWith('tx-1', [
-            expect.objectContaining({ tokenId: '1', metadata: expect.any(Object) }),
-            expect.objectContaining({ tokenId: '2', metadata: expect.any(Object) }),
+            expect.objectContaining({ tokenId: '1', studentId: 'id-Jane Doe', metadata: expect.any(Object) }),
+            expect.objectContaining({ tokenId: '2', studentId: 'id-John Roe', metadata: expect.any(Object) }),
         ]);
     });
 
@@ -118,7 +125,7 @@ describe('issueBatchCredentials', () => {
         });
 
         const rows = [
-            makeRow({ rowNumber: 1, studentName: '' }), // invalid: no name
+            makeRow({ rowNumber: 1, student: undefined }), // invalid: not on the list
             makeRow({ rowNumber: 2 }),
         ];
         const summary = await issueBatchCredentials(rows, context);
@@ -127,7 +134,7 @@ describe('issueBatchCredentials', () => {
         expect(summary.failed).toBe(1);
         const failedRow = summary.rows.find((r) => r.rowNumber === 1);
         expect(failedRow?.status).toBe('failed');
-        expect(failedRow?.errorMessage).toContain('Enter the student’s name');
+        expect(failedRow?.errorMessage).toContain('could not be found on your list');
         // Only the valid row should have reached the contract.
         expect(batchIssueCredentialOnStellar).toHaveBeenCalledTimes(1);
         expect((batchIssueCredentialOnStellar as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(1);
@@ -145,7 +152,7 @@ describe('issueBatchCredentials', () => {
             ],
         });
 
-        const rows = [makeRow({ rowNumber: 1 }), makeRow({ rowNumber: 2, studentName: 'John Roe' })];
+        const rows = [makeRow({ rowNumber: 1 }), makeRow({ rowNumber: 2, student: student('John Roe', null) })];
         const summary = await issueBatchCredentials(rows, context);
 
         expect(summary.succeeded).toBe(1);
@@ -176,7 +183,7 @@ describe('issueBatchCredentials', () => {
             })
             .mockRejectedValueOnce(new Error('Transaction signing was canceled by the user.'));
 
-        const rows = Array.from({ length: 41 }, (_, i) => makeRow({ rowNumber: i + 1, studentName: `Student ${i + 1}` }));
+        const rows = Array.from({ length: 41 }, (_, i) => makeRow({ rowNumber: i + 1, student: student(`Student ${i + 1}`) }));
         const summary = await issueBatchCredentials(rows, context);
 
         expect(batchIssueCredentialOnStellar).toHaveBeenCalledTimes(2);
@@ -275,7 +282,7 @@ describe('buildBatchIssuanceReportCsv', () => {
                 {
                     rowNumber: 1,
                     studentName: 'Jane Doe',
-                    studentWalletAddress: WALLET,
+                    studentEmail: 'jane@example.edu',
                     credentialType: 'diploma',
                     degree: 'BSc',
                     status: 'success',
@@ -286,7 +293,7 @@ describe('buildBatchIssuanceReportCsv', () => {
                 {
                     rowNumber: 2,
                     studentName: 'John, "Jr." Roe',
-                    studentWalletAddress: WALLET,
+                    studentEmail: 'jane@example.edu',
                     credentialType: 'diploma',
                     degree: 'BSc',
                     status: 'failed',
@@ -299,7 +306,7 @@ describe('buildBatchIssuanceReportCsv', () => {
 
         const lines = csv.split('\n');
         expect(lines[0]).toBe(
-            'row_number,student_name,student_wallet_address,credential_type,degree,status,token_id,transaction_hash,error_message',
+            'row_number,student_name,student_email,credential_type,degree,status,token_id,transaction_hash,error_message',
         );
         expect(lines).toHaveLength(3);
         expect(lines[1]).toContain('"success"');

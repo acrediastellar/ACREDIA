@@ -25,7 +25,7 @@ const problems = [
 const solutions = [
     'Each credential’s fingerprint is on the Stellar blockchain, so any change is detected',
     'Anyone can check a credential in seconds from a link or QR code',
-    'Credentials are issued to the student’s own wallet',
+    'Students share their credentials themselves, and need no wallet or app',
     'The public record remains even if an institution or Acredia closes',
 ];
 

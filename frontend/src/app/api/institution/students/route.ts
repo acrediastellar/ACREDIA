@@ -4,9 +4,10 @@ import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverA
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
-import { isValidStellarAddress } from '@/lib/contracts';
 import { STUDENT_COLUMNS, toStudent, type InstitutionStudent } from '@/lib/institutionStudent';
 import { MAX_STUDENT_IMPORT_ROWS } from '@/lib/studentRosterImport';
+import { selectIn } from '@/lib/selectIn';
+import { findWalletsByAccount } from '@/lib/studentWalletLink';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,11 +29,6 @@ const studentInputSchema = z.object({
     name: z.string().trim().min(2, 'Name must be at least 2 characters').max(200),
     email: z.string().trim().email('Invalid email address').max(254),
     studentRef: z.string().trim().max(64).optional(),
-    walletAddress: z
-        .string()
-        .trim()
-        .refine(isValidStellarAddress, 'Not a valid Stellar address')
-        .optional(),
 });
 
 const createSchema = z.object({
@@ -122,6 +118,8 @@ export async function GET(request: NextRequest) {
 
         if (status && ['invited', 'active', 'deactivated'].includes(status)) {
             query = query.eq('status', status);
+        } else if (status === 'current') {
+            query = query.neq('status', 'deactivated');
         }
 
         if (search) {
@@ -130,7 +128,7 @@ export async function GET(request: NextRequest) {
             const safe = search.replace(/[,()\\]/g, ' ').trim();
             if (safe) {
                 query = query.or(
-                    `name.ilike.%${safe}%,email.ilike.%${safe}%,student_ref.ilike.%${safe}%,wallet_address.ilike.%${safe}%`,
+                    `name.ilike.%${safe}%,email.ilike.%${safe}%,student_ref.ilike.%${safe}%`,
                 );
             }
         }
@@ -155,9 +153,14 @@ export async function GET(request: NextRequest) {
             .is('invited_at', null);
         if (countError) throw countError;
 
+        const wallets = await findWalletsByAccount(
+            supabase,
+            (data ?? []).map((row) => row.auth_user_id),
+        );
+
         return NextResponse.json({
             success: true,
-            students: (data ?? []).map(toStudent),
+            students: (data ?? []).map((row) => toStudent(row, wallets)),
             total: count ?? 0,
             notInvited: notInvited ?? 0,
             page,
@@ -210,25 +213,22 @@ export async function POST(request: NextRequest) {
         // Conflicts are reported per row rather than failing the whole import,
         // so a 500-row file with three bad rows still onboards 497 students.
         const emails = students.map((s) => s.email.toLowerCase());
-        const wallets = students.map((s) => s.walletAddress).filter(Boolean) as string[];
-
         const refs = students.map((s) => s.studentRef).filter(Boolean) as string[];
 
         // Only this institution's own list is checked: the same person can be a
         // student of several institutions.
-        const taken = async (column: 'email' | 'wallet_address' | 'student_ref', values: string[]) => {
-            if (values.length === 0) return new Set<string>();
-            const { data, error } = await supabase
-                .from('students')
-                .select(column)
-                .eq('institution_id', auth.institutionId)
-                .in(column, values);
-            if (error) throw error;
-            return new Set((data as Array<Record<string, string>>).map((row) => row[column]));
+        const taken = async (column: 'email' | 'student_ref', values: string[]) => {
+            const rows = await selectIn<Record<string, string>>(values, (chunk) =>
+                supabase
+                    .from('students')
+                    .select(column)
+                    .eq('institution_id', auth.institutionId)
+                    .in(column, chunk),
+            );
+            return new Set(rows.map((row) => row[column]));
         };
-        const [takenEmails, takenWallets, takenRefs] = await Promise.all([
+        const [takenEmails, takenRefs] = await Promise.all([
             taken('email', emails),
-            taken('wallet_address', wallets),
             taken('student_ref', refs),
         ]);
 
@@ -246,14 +246,6 @@ export async function POST(request: NextRequest) {
                 continue;
             }
 
-            if (student.walletAddress && takenWallets.has(student.walletAddress)) {
-                rejected.push({
-                    email: student.email,
-                    error: 'This wallet address is already linked to another student.',
-                });
-                continue;
-            }
-
             if (student.studentRef && takenRefs.has(student.studentRef)) {
                 rejected.push({
                     email: student.email,
@@ -264,14 +256,12 @@ export async function POST(request: NextRequest) {
 
             takenEmails.add(email);
             if (student.studentRef) takenRefs.add(student.studentRef);
-            if (student.walletAddress) takenWallets.add(student.walletAddress);
 
             toInsert.push({
                 institution_id: auth.institutionId,
                 name: student.name,
                 email,
                 student_ref: student.studentRef || null,
-                wallet_address: student.walletAddress || null,
                 status: 'invited',
                 provisioning_origin: 'institution',
                 created_by: auth.userId,
@@ -294,7 +284,7 @@ export async function POST(request: NextRequest) {
                 );
             }
 
-            created = (data ?? []).map(toStudent);
+            created = (data ?? []).map((row) => toStudent(row));
         }
 
         const { error: auditError } = await supabase.from('admin_audit_logs').insert({

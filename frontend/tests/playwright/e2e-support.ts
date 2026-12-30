@@ -282,6 +282,43 @@ export async function installE2eRoutes(page: Page, { team = soloTeam() }: { team
         });
     });
 
+    // The institution's list: Ada has linked a wallet, Grace has not.
+    const students = [
+        {
+            id: 'student-ada',
+            name: 'Ada Lovelace',
+            email: 'ada@student.test',
+            studentRef: 'ENR-1',
+            walletAddress: 'GBSVJNVIAGQEAK3WAAVGXSMT7BMLI4SHAJWKKMRCMJIYG7XESR4ANDZD',
+            status: 'active',
+        },
+        {
+            id: 'student-grace',
+            name: 'Grace Hopper',
+            email: 'grace@student.test',
+            studentRef: null,
+            walletAddress: null,
+            status: 'invited',
+        },
+    ];
+    await page.route(/\/api\/institution\/students(\?|$)/, async (route) => {
+        const search = new URL(route.request().url()).searchParams.get('search')?.toLowerCase() ?? '';
+        const found = students.filter((student) => student.name.toLowerCase().includes(search));
+        await route.fulfill({ json: { success: true, students: found, total: found.length, notInvited: 0 } });
+    });
+    await page.route('**/api/institution/students/lookup', async (route) => {
+        const wanted = route.request().postDataJSON().students as Array<{ email?: string }>;
+        await route.fulfill({
+            json: {
+                success: true,
+                results: wanted.map(({ email }) => {
+                    const student = students.find((item) => item.email === email);
+                    return student ? { student } : { error: 'Not on your list.' };
+                }),
+            },
+        });
+    });
+
     await page.route('**/api/institution/credentials**', async (route) => {
         const state = await readE2eState(page);
         const credentials = state?.issuedCredentials ?? [];

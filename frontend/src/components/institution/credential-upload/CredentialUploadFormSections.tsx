@@ -10,6 +10,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { StudentPicker } from '@/components/institution/credential-upload/StudentPicker';
+import type { InstitutionStudent } from '@/lib/institutionStudent';
 import { CheckCircle2, FileText, Plus, Upload, X } from 'lucide-react';
 
 interface Subject {
@@ -22,9 +24,6 @@ interface Subject {
 
 interface CredentialUploadFormSectionsProps {
     formData: {
-        studentName: string;
-        studentWallet: string;
-        studentEmail: string;
         credentialType: string;
         degree: string;
         major: string;
@@ -32,7 +31,9 @@ interface CredentialUploadFormSectionsProps {
         issueDate: string;
         expiresAt: string;
     };
-    setFormData: (value: { studentName: string; studentWallet: string; studentEmail: string; credentialType: string; degree: string; major: string; gpa: string; issueDate: string; expiresAt: string }) => void;
+    student: InstitutionStudent | null;
+    onStudentChange: (student: InstitutionStudent | null) => void;
+    setFormData: (value: { credentialType: string; degree: string; major: string; gpa: string; issueDate: string; expiresAt: string }) => void;
     subjects: Subject[];
     addSubject: () => void;
     removeSubject: (id: string) => void;
@@ -44,6 +45,8 @@ interface CredentialUploadFormSectionsProps {
 }
 
 export function CredentialUploadFormSections({
+    student,
+    onStudentChange,
     formData,
     setFormData,
     subjects,
@@ -59,43 +62,7 @@ export function CredentialUploadFormSections({
         <>
             <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-foreground">Student</h3>
-                <div className="space-y-1.5">
-                    <Label htmlFor="studentName">Full name *</Label>
-                    <Input
-                        id="studentName"
-                        placeholder="Ada Lovelace"
-                        value={formData.studentName}
-                        onChange={(e) => setFormData({ ...formData, studentName: e.target.value })}
-                        required
-                    />
-                </div>
-                <div className="space-y-1.5">
-                    <Label htmlFor="studentWallet">Student wallet address *</Label>
-                    <Input
-                        id="studentWallet"
-                        placeholder="G…"
-                        className="font-mono"
-                        spellCheck={false}
-                        autoComplete="off"
-                        aria-describedby="studentWallet-hint"
-                        value={formData.studentWallet}
-                        onChange={(e) => setFormData({ ...formData, studentWallet: e.target.value })}
-                        required
-                    />
-                    <p id="studentWallet-hint" className="text-xs text-muted-foreground">
-                        The student&apos;s own Stellar address. Copy it from your Students page if it is saved there.
-                    </p>
-                </div>
-                <div className="space-y-1.5">
-                    <Label htmlFor="studentEmail">Student email (optional)</Label>
-                    <Input
-                        id="studentEmail"
-                        type="email"
-                        placeholder="student@example.com"
-                        value={formData.studentEmail}
-                        onChange={(e) => setFormData({ ...formData, studentEmail: e.target.value })}
-                    />
-                </div>
+                <StudentPicker student={student} onChange={onStudentChange} />
             </div>
 
             <div className="space-y-4">
