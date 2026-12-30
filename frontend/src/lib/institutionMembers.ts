@@ -4,6 +4,7 @@ import {
     isInviteExpired,
     type ContinuityAssessment,
 } from './institutionContinuity';
+import { InviteDeliveryError, sendInviteEmail } from './inviteEmail';
 import { canWrite, normalizeMemberRole, type InstitutionRole, type MemberRole } from './institutionMembership';
 
 /**
@@ -290,43 +291,14 @@ export interface InviteMemberResult {
     inviteExpiresAt: string;
 }
 
-function isAlreadyRegistered(error: { message?: string } | null): boolean {
-    return /already (been )?registered|already exists/i.test(error?.message ?? '');
-}
-
-/**
- * Emails an invitation link to the invitee.
- *
- * New accounts get Supabase's invite email. An account that already exists —
- * a former member being re-invited, or a resend after the first invite was
- * accepted on the auth side but not here — gets a password-reset email to the
- * same landing page, which the accept-invite flow also handles.
- */
-async function deliverInvitation(
-    client: SupabaseClient,
-    email: string,
-    redirectTo: string,
-    metadata: Record<string, unknown>,
-): Promise<{ userId: string | null; existing: boolean }> {
-    const { data, error } = await client.auth.admin.inviteUserByEmail(email, {
-        redirectTo,
-        data: metadata,
-    });
-
-    if (!error) {
-        return { userId: data.user?.id ?? null, existing: false };
+/** {@link sendInviteEmail}, with a failure the Team page can show. */
+async function deliverInvitation(...args: Parameters<typeof sendInviteEmail>) {
+    try {
+        return await sendInviteEmail(...args);
+    } catch (error) {
+        if (error instanceof InviteDeliveryError) throw new MemberInviteError('delivery_failed');
+        throw error;
     }
-
-    if (!isAlreadyRegistered(error)) {
-        throw new MemberInviteError('delivery_failed');
-    }
-
-    const { error: resetError } = await client.auth.resetPasswordForEmail(email, { redirectTo });
-    if (resetError) {
-        throw new MemberInviteError('delivery_failed');
-    }
-
-    return { userId: null, existing: true };
 }
 
 export async function inviteInstitutionMember(

@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
 ```
 
 Routes without a guard are public by design: `/api/verify/*`, `/api/share/*`,
-`/api/claim/*`, `/api/contact`, `/api/health`, `/api/issuers`, and the cron
+`/api/contact`, `/api/health`, `/api/issuers`, and the cron
 routes authenticated by `CRON_SECRET`.
 
 ---
@@ -202,7 +202,8 @@ of their own, the segment layout already has one.
 
 There is no self-service signup (Issue #239). Accounts are provisioned by an
 admin (institutions) or by an institution (students), and the user first signs
-in through an email link.
+in through an email link. Why students are invited by email only is
+[ADR 0011](decisions/0011-invite-only-student-accounts.md).
 
 ```
 admin/institution route ──generateLink / inviteUserByEmail──▶ email
@@ -224,9 +225,17 @@ accept-invite page ──onAuthStateChange(PASSWORD_RECOVERY | SIGNED_IN)──�
 - The accept-invite and reset-password pages wait up to 1.5 s for a session
   via `onAuthStateChange` or `safeGetSession()`, then show "link expired" if
   none arrives.
+- Invitation emails (`supabase/templates/invite.html`) carry a `token_hash`
+  instead of a one-click link. `/auth/accept-invite` spends it only when the
+  person submits the password form, so a mail scanner that opens the link does
+  not use it up.
 - `POST /api/auth/accept-invite` runs behind `requireAuthenticatedRequest` and
-  activates the **caller's** pending `institution_users` row; the membership
-  comes from the verified session, never from the body.
+  activates the **caller's** pending `institution_users` or `students` rows; they
+  come from the verified session, never from the body.
+- A student has one `students` row per institution, all sharing one
+  `auth_user_id`. When a second institution invites someone who already has an
+  account, the row is linked and no password email is sent. The link never
+  appears in an API response: only the student's inbox receives it.
 - Redirect targets pass through `sanitizeAuthRedirect()`: same-origin paths
   from the allowed list only, otherwise `/dashboard`.
 - Password sign-in (`/auth/login`) calls `signInWithPassword`, then

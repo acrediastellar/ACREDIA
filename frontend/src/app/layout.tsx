@@ -84,7 +84,7 @@ export default async function RootLayout({
         <html lang="en" className={inter.variable} suppressHydrationWarning>
             <body className="font-sans antialiased" suppressHydrationWarning>
                 {/* No app-wide providers: the session and wallet are mounted by
-                    app/(console)/layout.tsx and app/claim/layout.tsx only, so
+                    app/(console)/layout.tsx only, so
                     public pages ship without them (review §4.1). */}
                 {children}
                 <Toaster position="top-right" />

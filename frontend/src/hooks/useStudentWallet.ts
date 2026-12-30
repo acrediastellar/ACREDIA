@@ -7,12 +7,12 @@ import { supabase } from '@/lib/supabase';
 
 export type StudentWallet =
     | { status: 'loading' | 'unavailable' }
-    /** `address` is null while no institution or claim has recorded a wallet. */
+    /** `address` is null while no institution has recorded a wallet. */
     | { status: 'ready'; address: string | null };
 
 /**
  * The wallet the signed-in student's credentials are issued to, as recorded by
- * their institution or their signed claim. Not the wallet they have connected.
+ * their institution. Not the wallet they have connected.
  */
 export function useStudentWallet(): StudentWallet {
     const { user } = useAuth();
@@ -28,9 +28,10 @@ export function useStudentWallet(): StudentWallet {
                     .from('students')
                     .select('wallet_address')
                     .eq('auth_user_id', userId)
-                    .maybeSingle();
+                    .not('wallet_address', 'is', null)
+                    .limit(1);
                 if (error) throw error;
-                if (current) setWallet({ status: 'ready', address: data?.wallet_address ?? null });
+                if (current) setWallet({ status: 'ready', address: data?.[0]?.wallet_address ?? null });
             } catch (error) {
                 captureException(error, { context: 'useStudentWallet' });
                 if (current) setWallet({ status: 'unavailable' });

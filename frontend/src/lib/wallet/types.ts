@@ -25,7 +25,7 @@ export interface WalletOption {
  * What a given wallet can actually do.
  *
  * Not every Stellar wallet implements every operation — Albedo and Rabet both
- * reject `signMessage` outright — and the claim flow is built entirely on
+ * reject `signMessage` outright — and linking a wallet is built entirely on
  * message signing. Capability is therefore something callers must be able to
  * ask about *before* sending the user down a path that will dead-end.
  */

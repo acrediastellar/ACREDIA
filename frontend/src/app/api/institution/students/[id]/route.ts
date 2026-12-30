@@ -5,6 +5,7 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
 import { isValidStellarAddress } from '@/lib/contracts';
+import { STUDENT_COLUMNS, toStudent } from '@/lib/institutionStudent';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,7 +102,7 @@ export async function PATCH(
         // editing another's student by guessing an id.
         const { data: student, error: findError } = await supabase
             .from('students')
-            .select('id, name, email, student_ref, wallet_address, status, auth_user_id')
+            .select('id, name, email, student_ref, wallet_address, status, auth_user_id, invite_accepted_at')
             .eq('id', parsedId.data)
             .eq('institution_id', membership.institutionId)
             .maybeSingle();
@@ -136,6 +137,7 @@ export async function PATCH(
                 const { data: clash } = await supabase
                     .from('students')
                     .select('id')
+                    .eq('institution_id', membership.institutionId)
                     .eq('wallet_address', wallet)
                     .neq('id', student.id)
                     .maybeSingle();
@@ -152,12 +154,15 @@ export async function PATCH(
             }
 
             patch.wallet_address = wallet;
-            // The student proved control of the old wallet, not of this one.
-            if (wallet !== student.wallet_address) patch.claimed_at = null;
         }
 
         if (updates.status !== undefined) {
-            patch.status = updates.status;
+            // Reactivating someone who never set up their account does not mean
+            // they can sign in: they still need an invitation.
+            patch.status =
+                updates.status === 'active' && !(student.auth_user_id && student.invite_accepted_at)
+                    ? 'invited'
+                    : updates.status;
 
             if (updates.status === 'deactivated') {
                 patch.deactivated_at = new Date().toISOString();
@@ -173,9 +178,7 @@ export async function PATCH(
             .update(patch)
             .eq('id', student.id)
             .eq('institution_id', membership.institutionId)
-            .select(
-                'id, name, email, student_ref, wallet_address, status, auth_user_id, invited_at, invite_accepted_at, claimed_at, deactivated_at, created_at',
-            )
+            .select(STUDENT_COLUMNS)
             .single();
 
         if (updateError || !updated) {
@@ -216,20 +219,7 @@ export async function PATCH(
 
         return NextResponse.json({
             success: true,
-            student: {
-                id: updated.id,
-                name: updated.name,
-                email: updated.email,
-                studentRef: updated.student_ref ?? null,
-                walletAddress: updated.wallet_address ?? null,
-                status: updated.status,
-                hasAccount: Boolean(updated.auth_user_id),
-                invitedAt: updated.invited_at ?? null,
-                inviteAcceptedAt: updated.invite_accepted_at ?? null,
-                claimedAt: updated.claimed_at ?? null,
-                deactivatedAt: updated.deactivated_at ?? null,
-                createdAt: updated.created_at ?? null,
-            },
+            student: toStudent(updated),
         });
     } catch (error) {
         captureException(error, { context: 'institutionStudentUpdate', requestId });

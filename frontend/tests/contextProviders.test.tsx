@@ -14,7 +14,7 @@ import { StellarProvider, useStellarAccount } from '../src/contexts/StellarConte
 
 /**
  * The session and wallet providers are mounted only by app/(console)/layout.tsx
- * and app/claim/layout.tsx (review §4.1). A component rendered anywhere else
+ * (review §4.1). A component rendered anywhere else
  * must fail loudly: with a default value it would look signed out and
  * walletless, and nothing would say why.
  */

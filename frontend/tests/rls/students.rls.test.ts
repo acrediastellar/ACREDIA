@@ -21,7 +21,7 @@ const STAFF_USER = '99999999-9999-4999-8999-999999999999'; // issuer-role member
 const ADMIN_USER = 'adadadad-adad-4ada-8ada-adadadadadad'; // platform admin
 
 const ALICE = '5a5a5a5a-0000-4000-8000-000000000001';
-const BOB = '5b5b5b5b-0000-4000-8000-000000000002'; // on Uni A's roster, not yet claimed
+const BOB = '5b5b5b5b-0000-4000-8000-000000000002'; // on Uni A's roster, no account yet
 const CAROL = '5c5c5c5c-0000-4000-8000-000000000003';
 
 const ATTACKER_WALLET = 'GATTACKERWALLETXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
@@ -115,7 +115,7 @@ describe('students: a student cannot write their own row', () => {
 });
 
 describe('students: institution staff cannot write the table directly', () => {
-    it("rejects linking an unclaimed student's row to the staff member's own login", async () => {
+    it("rejects linking an uninvited student's row to the staff member's own login", async () => {
         await expectPermissionDenied(
             asRole(db, 'authenticated', STAFF_USER, (c) =>
                 c.query('UPDATE public.students SET auth_user_id = $1 WHERE id = $2', [
@@ -228,7 +228,7 @@ describe('students: server-side writes still work', () => {
             );
             const id = inserted.rows[0].id as string;
 
-            // What /api/student/provision does when Bob signs in.
+            // What inviting Bob does.
             const linked = await c.query(
                 'UPDATE public.students SET auth_user_id = $1, status = $2 WHERE id = $3',
                 [BOB_USER, 'active', BOB],
@@ -270,6 +270,38 @@ describe('students: server-side writes still work', () => {
             return rows[0].auth_user_id;
         });
         expect(authUserId).toBeNull();
+    });
+});
+
+describe('students: one record per institution', () => {
+    const add = (c: Client, institution: string, email: string, user: string | null = null) =>
+        c.query(
+            `INSERT INTO public.students (name, email, institution_id, auth_user_id, status)
+             VALUES ('Dana', $2, $1, $3, 'invited')`,
+            [institution, email, user],
+        );
+
+    it('two institutions can add the same person, but one cannot add them twice', async () => {
+        await asRole(db, 'service_role', null, async (c) => {
+            await add(c, UNI_A, 'dana@student.test');
+            await add(c, UNI_B, 'dana@student.test');
+            await expect(add(c, UNI_A, 'DANA@student.test')).rejects.toThrow(/idx_students_institution_email/);
+        });
+    });
+
+    it('the student sees both records, and each institution only its own', async () => {
+        await db.query('BEGIN');
+        try {
+            await add(db, UNI_B, 'alice-again@student.test', ALICE_USER);
+            await db.query("SELECT set_config('request.jwt.claims', $1, true)", [
+                JSON.stringify({ sub: ALICE_USER, role: 'authenticated' }),
+            ]);
+            await db.query('SET LOCAL ROLE authenticated');
+            const { rows } = await db.query('SELECT institution_id FROM public.students');
+            expect(rows.map((row) => row.institution_id).sort()).toEqual([UNI_A, UNI_B].sort());
+        } finally {
+            await db.query('ROLLBACK');
+        }
     });
 });
 

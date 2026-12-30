@@ -13,16 +13,16 @@ import type { WalletOption } from '../src/lib/wallet/types';
  * Mobile wallet reachability (ACREDIA-STELLAR#4).
  *
  * A student opening Acredia on a phone had no path to the credential issued to
- * them — the likeliest device, and the one flow (`/claim`) they are most likely
+ * them — the likeliest device, and the one flow (linking a wallet) they are most likely
  * to arrive through. These tests pin the two judgements that fix is built on,
  * both measured rather than assumed:
  *
  *  1. Which wallets a phone can actually reach. Two modules report
  *     `isAvailable: true` on mobile and still cannot be used there, so the
  *     kit's own answer is not trustworthy for this question.
- *  2. That "can connect" and "can claim" are different answers. Albedo is
+ *  2. That "can connect" and "can link" are different answers. Albedo is
  *     reachable on a phone but cannot sign messages, which is the only thing
- *     `/claim` needs.
+ *     linking a wallet needs.
  */
 
 function wallet(id: string, isAvailable = true): WalletOption {
@@ -181,9 +181,9 @@ describe('advisePlatform', () => {
         expect(advice.usable).toEqual([]);
     });
 
-    it('separates "can connect" from "can claim"', () => {
+    it('separates "can connect" from "can link"', () => {
         // Albedo is reachable on a phone, so connecting works — but it cannot
-        // sign messages, so `/claim` cannot complete. Reporting this as
+        // sign messages, so linking a wallet cannot complete. Reporting this as
         // "no wallet" would be wrong; reporting it as fine would strand the
         // student at the last step.
         const albedoOnly = [wallet(WALLET_IDS.ALBEDO)];
@@ -199,7 +199,7 @@ describe('advisePlatform', () => {
     });
 
     it('clears the block once WalletConnect is configured', () => {
-        // The real fix: WalletConnect can sign messages, so `/claim` works.
+        // The real fix: WalletConnect can sign messages, so linking a wallet works.
         const advice = advisePlatform(
             [wallet(WALLET_IDS.ALBEDO), wallet(WALLET_IDS.WALLET_CONNECT)],
             { mobile: true, requireMessageSigning: true, canSignMessage },
@@ -211,7 +211,7 @@ describe('advisePlatform', () => {
 });
 
 describe('WalletConnect capabilities', () => {
-    it('is treated as able to sign messages, so a phone can reach /claim', () => {
+    it('is treated as able to sign messages, so a phone can link a wallet', () => {
         // It requests `stellar_signMessage` as an optional namespace; whether it
         // works depends on the wallet app the student scans with, and a wallet
         // that declines surfaces as the kit's -3 rejection which the adapter

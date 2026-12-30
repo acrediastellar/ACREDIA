@@ -8,6 +8,7 @@ This document outlines the email infrastructure, sending limits, account recover
 
 Acredia relies on email for critical onboarding and authentication workflows:
 - **Institution POC Onboarding & Invites**
+- **Student Invitations** (the only way a student gets an account)
 - **Account Password Resets**
 - **Credential Issuance & Revocation Notifications**
 
@@ -47,6 +48,17 @@ For testnet, staging, and early production, Gmail SMTP with a Google App Passwor
 | **Password** | `<Your 16-character Google App Password>` |
 
 6. Click **Save** and test sending an email.
+7. Open **Authentication → Rate Limits** and raise **emails per hour**. Supabase
+   starts custom SMTP at 30 per hour, so a larger student list stops part-way.
+   The institution sees how many were sent and can continue later.
+
+### Invitation email template
+Open **Authentication → Emails → Invite user** and paste the contents of
+`frontend/supabase/templates/invite.html`, with the subject from
+`frontend/supabase/config.toml`. Without it, Supabase's default email signs the
+person in on first open, so a university mail scanner can use the link up before
+the student sees it. `https://<your-host>/auth/accept-invite` must be allowed
+under **Authentication → URL Configuration**.
 
 ---
 

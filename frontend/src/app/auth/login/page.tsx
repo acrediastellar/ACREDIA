@@ -142,11 +142,8 @@ function LoginForm() {
             footer={
                 <div className="space-y-4 text-center">
                     <p className="text-sm text-muted-foreground">
-                        No account? Students can use the invite link from their institution, or{' '}
-                        <Link href="/claim" className="font-semibold text-primary hover:underline">
-                            claim with a wallet
-                        </Link>
-                        . Institutions can{' '}
+                        No account? Students are invited by email by their institution. Institutions
+                        can{' '}
                         <Link href="/contact" className="font-semibold text-primary hover:underline">
                             contact us
                         </Link>

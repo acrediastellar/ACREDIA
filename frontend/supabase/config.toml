@@ -23,7 +23,7 @@ port = 54324
 site_url = "http://localhost:3000"
 additional_redirect_urls = ["http://localhost:3000/**", "http://127.0.0.1:3000/**"]
 jwt_expiry = 3600
-# Accounts come only from invites and wallet claims, which the server creates.
+# Accounts come only from invitations, which the server sends.
 enable_signup = false
 minimum_password_length = 8
 password_requirements = "lower_upper_letters_digits"
@@ -35,6 +35,12 @@ otp_expiry = 86400
 enable_signup = true
 double_confirm_changes = true
 enable_confirmations = true
+
+# Hosted project: paste the same file into Authentication > Emails > Invite user
+# (docs/ops/email-configuration.md).
+[auth.email.template.invite]
+subject = "Set up your Acredia account"
+content_path = "./supabase/templates/invite.html"
 
 [studio]
 port = 54323

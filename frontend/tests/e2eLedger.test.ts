@@ -110,7 +110,7 @@ describe('createE2eSigner', () => {
         ).rejects.toThrow(/asked to sign a real transaction/i);
     });
 
-    it('signs messages, since the claim flow needs a value it can post', async () => {
+    it('signs messages, since linking a wallet needs a value it can post', async () => {
         const signer = createE2eSigner(ISSUER);
         const signature = await signer.signMessage!('hello', { networkPassphrase: 'x' });
 

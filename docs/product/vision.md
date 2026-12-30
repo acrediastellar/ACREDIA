@@ -89,7 +89,6 @@ limits are recorded here rather than left implicit:
 | Sign in and view your dashboard | ✅ | ✅ |
 | Share a link or QR code | ✅ | ✅ |
 | Connect a wallet | ⚠️ needs WalletConnect configured | ✅ |
-| Claim a credential issued to your address | ⚠️ needs WalletConnect configured | ✅ |
 | Issue / revoke (institution) | ⚠️ | ✅ |
 
 The constraint is that eight of the ten supported wallets are desktop browser

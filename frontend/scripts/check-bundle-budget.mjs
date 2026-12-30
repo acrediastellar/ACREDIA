@@ -30,7 +30,7 @@ const KB = 1024;
 export const BUDGETS = [
     { group: 'console', match: (route) => /^\/(dashboard|admin)(\/|$)/.test(route), maxGzipKb: 360 },
     { group: 'share page', match: (route) => route.startsWith('/credentials/'), maxGzipKb: 155 },
-    { group: 'sign-in and claim', match: (route) => /^\/(auth|claim)(\/|$)/.test(route), maxGzipKb: 180 },
+    { group: 'sign-in', match: (route) => /^\/auth(\/|$)/.test(route), maxGzipKb: 180 },
     { group: 'public', match: () => true, maxGzipKb: 115 },
 ];
 

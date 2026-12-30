@@ -26,6 +26,7 @@ export const ACTION_LABELS: Record<string, string> = {
     deactivate_student: 'Student deactivated',
     reactivate_student: 'Student reactivated',
     bulk_import_students: 'Students imported',
+    invite_student: 'Student invited',
     generate_student_invite: 'Student invitation created',
     claim_wallet_attempt: 'Student wallet claim started',
     claim_wallet_success: 'Student wallet claimed',

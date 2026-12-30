@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
 
         const studentEmail = credential.students?.email || credential.metadata?.credentialData?.studentEmail;
         if (!studentEmail) {
-            // Normal for a student who is not on a roster and has not claimed an
+            // Normal for a student who is not on a roster and has no
             // account: there is nobody to email, and nothing went wrong.
             return NextResponse.json({ success: true, sent: false, reason: 'no_student_email' });
         }

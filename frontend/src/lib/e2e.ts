@@ -76,6 +76,8 @@ export interface E2eState {
      */
     roleResolutionDelayMs?: number;
     walletAddress?: string | null;
+    /** Open the real wallet chooser on Connect, to test that window itself. */
+    realWalletChooser?: boolean;
     contractOwner?: string;
     contractPaused?: boolean;
     contractGuardian?: string | null;

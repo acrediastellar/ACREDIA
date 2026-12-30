@@ -18,7 +18,6 @@ const footerNav: { heading: string; links: { label: string; href: string; extern
         heading: 'Account',
         links: [
             { label: 'Sign in', href: '/auth/login' },
-            { label: 'Claim your credentials', href: '/claim' },
             { label: 'Administrator sign-in', href: '/auth/admin-login' },
         ],
     },

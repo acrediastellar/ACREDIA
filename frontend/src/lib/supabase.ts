@@ -150,6 +150,11 @@ export async function requestPasswordReset(email: string, redirectTo?: string) {
     return { data, error };
 }
 
+/** Signs in with the one-time code from an invite email. It works once. */
+export async function acceptInviteCode(tokenHash: string) {
+    return supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'invite' });
+}
+
 export async function updatePassword(password: string) {
     const { data, error } = await supabase.auth.updateUser({ password });
     return { data, error };

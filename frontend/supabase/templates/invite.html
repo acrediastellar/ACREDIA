@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:24px;background:#f6f7f9;font-family:Arial,Helvetica,sans-serif;color:#1b1f27;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e3e6eb;border-radius:12px;">
+            <tr>
+              <td style="padding:32px;font-size:16px;line-height:1.5;">
+                <p style="margin:0 0 16px;font-size:20px;font-weight:bold;">Set up your Acredia account</p>
+                <p style="margin:0 0 16px;">Hello{{ if .Data.name }} {{ .Data.name }}{{ end }},</p>
+                <p style="margin:0 0 24px;">
+                  You have been invited to Acredia, {{ if eq .Data.role "student" }}where your
+                  institution issues your digital credentials{{ else }}where your institution issues
+                  digital credentials{{ end }}. Choose a password to finish setting up your account.
+                </p>
+                <p style="margin:0 0 24px;">
+                  <a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite" style="display:inline-block;padding:12px 20px;background:#1f3a8a;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">Choose a password</a>
+                </p>
+                <p style="margin:0;font-size:14px;color:#5b6472;">
+                  This link works once, for 24 hours. Only you should open it: do not forward this
+                  email. If you were not expecting it, you can ignore it.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

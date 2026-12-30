@@ -147,7 +147,7 @@ evidence that a given wallet works.
 Run against testnet with an authorized issuer wallet. Record the result in the
 PR that adds or upgrades a wallet.
 
-| Wallet | Connect | Authorize issuer | Issue | Batch issue | Revoke | Claim (`/claim`) |
+| Wallet | Connect | Authorize issuer | Issue | Batch issue | Revoke | Link wallet (sign message) |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Freighter | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
 | xBull | ☐ | ☐ | ☐ | ☐ | ☐ | ☐ |
@@ -160,9 +160,8 @@ PR that adds or upgrades a wallet.
 | Albedo | ☐ | ☐ | ☐ | ☐ | ☐ | **n/a** — no message signing |
 | Rabet | ☐ | ☐ | ☐ | ☐ | ☐ | **n/a** — no message signing |
 
-For Albedo and Rabet, the `/claim` check is inverted: confirm the page **refuses
-early** with a named explanation, rather than letting the form be filled and
-failing at signing.
+For Albedo and Rabet, the last column is inverted: confirm that linking the
+institution's wallet fails with a named explanation.
 
 ### Verification status — 2026-10-02
 
@@ -204,7 +203,6 @@ Android), against the real kit modal:
 | Modal at 360px | 352px wide, no horizontal page scroll, 0 axe violations |
 | Modal at 320px | 320px wide, no overflow, 0 axe violations |
 | Header tap targets | 34px before the fix → **44px** after (WCAG 2.5.5) |
-| `/claim` on mobile | Shows the options notice; no "install extension" copy; offers a desktop route |
 
 Two traps worth knowing if you touch this:
 
@@ -228,7 +226,7 @@ appears with no code change. `allowedChains` is derived from `activeNetwork`
 rather than left on the kit's PUBLIC default, which would have asked a testnet
 deployment's wallet to approve a mainnet session.
 
-**Still needs a human:** connect + issue + claim from a real phone with a real
+**Still needs a human:** connect + link + issue from a real phone with a real
 wallet app, against a deployment that has the project id set. The QR handshake
 and the wallet app's own `stellar_signMessage` support cannot be emulated.
 
@@ -245,7 +243,7 @@ two of them throw.
 Record at least three real-wallet issue-and-verify cycles, including Freighter.
 For each record: date, deployed revision, wallet/version, browser/OS, network,
 issuer address, authorization/issue/batch/revoke transaction hashes, token ids,
-public verification URL/results before and after revocation, and claim result
+public verification URL/results before and after revocation, and the link-wallet result
 (or the documented capability rejection). Check reload without a popup, changed
 account, revoked permissions and cancellation. Inspect console CSP violations.
 Do not check a matrix cell based only on an adapter mock or fake-ledger test.

@@ -155,7 +155,8 @@ async function hasRowIn(
         return (await resolveInstitutionIdForUser(client, userId)) !== null;
     }
 
-    const { data } = await client.from(table).select('id').eq('auth_user_id', userId).maybeSingle();
+    // A student has one record per institution.
+    const { data } = await client.from(table).select('id').eq('auth_user_id', userId).limit(1);
 
-    return !!data?.id;
+    return Boolean(data?.length);
 }

@@ -23,8 +23,7 @@ describe('budgetFor', () => {
         ['/legal/privacy', 'public', 115],
         ['/verify', 'public', 115],
         ['/credentials/[token]', 'share page', 155],
-        ['/auth/login', 'sign-in and claim', 180],
-        ['/claim', 'sign-in and claim', 180],
+        ['/auth/login', 'sign-in', 180],
         ['/dashboard', 'console', 360],
         ['/admin/authorize', 'console', 360],
     ])('%s is in the %s group (%i KB)', (route, group, maxGzipKb) => {

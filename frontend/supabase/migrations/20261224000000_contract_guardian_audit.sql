@@ -6,6 +6,8 @@ BEGIN;
 ALTER TABLE public.admin_audit_logs
     DROP CONSTRAINT IF EXISTS admin_audit_logs_action_check;
 
+-- NOT VALID: re-running schema.sql must accept rows with later actions. The
+-- newest migration of this constraint validates them.
 ALTER TABLE public.admin_audit_logs
     ADD CONSTRAINT admin_audit_logs_action_check CHECK (
         action IN (
@@ -38,6 +40,6 @@ ALTER TABLE public.admin_audit_logs
             'set_guardian',
             'cancel_owner_transfer'
         )
-    );
+    ) NOT VALID;
 
 COMMIT;

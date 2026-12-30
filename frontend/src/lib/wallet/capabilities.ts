@@ -15,7 +15,7 @@ import type { WalletCapabilities } from './types';
  *     signMessage() { return Promise.reject({ code: -3, message: 'Rabet does
  *       not support the "signMessage" function' }); }
  *
- * The claim flow (`/claim`) is built entirely on message signing, so a student
+ * Linking a wallet is built entirely on message signing, so a user
  * who picks one of those two would connect successfully and then hit a dead
  * end at the final step. This table is what lets the UI keep them out of that
  * path in the first place.
@@ -45,7 +45,7 @@ export const WALLET_IDS = {
  * WalletConnect is deliberately absent: it requests `stellar_signMessage` as an
  * optional namespace, so whether it works depends on the wallet app the student
  * scans with rather than on the transport. Treating it as capable is what lets a
- * phone reach `/claim` at all (ACREDIA-STELLAR#4); a wallet app that declines
+ * phone link a wallet at all (ACREDIA-STELLAR#4); a wallet app that declines
  * the method surfaces as the kit's -3 rejection, which the adapter already maps
  * back to a capability error naming the wallet.
  */
@@ -71,7 +71,7 @@ export function capabilitiesFor(walletId: string): WalletCapabilities {
     };
 }
 
-/** True when this wallet can complete the `/claim` ownership proof. */
+/** True when this wallet can sign the message that links it. */
 export function supportsMessageSigning(walletId: string): boolean {
     return capabilitiesFor(walletId).signMessage;
 }

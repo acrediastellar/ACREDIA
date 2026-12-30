@@ -105,7 +105,7 @@ describe('proxy session refresh', () => {
         expect(forwarded(response, 'cookie')).toBe('theme=light');
     });
 
-    it.each(['/about', '/claim', '/dashboard-preview', '/api/verify/1', '/api/credentials/share/token'])(
+    it.each(['/about', '/dashboard-preview', '/api/verify/1', '/api/credentials/share/token'])(
         'skips Supabase for public path %s even when a stale cookie is present',
         async (path) => {
             const fetchAuth = vi.fn();

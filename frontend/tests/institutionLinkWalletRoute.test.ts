@@ -34,7 +34,7 @@ vi.mock('../src/lib/serverAuth', () => ({
 }));
 
 import { POST } from '../src/app/api/institution/link-wallet/route';
-import { buildClaimMessage, buildInstitutionWalletMessage } from '../src/lib/walletOwnership';
+import { buildInstitutionWalletMessage } from '../src/lib/walletOwnership';
 
 const NONCE = 'n'.repeat(64);
 
@@ -144,7 +144,7 @@ describe('institution link wallet route', () => {
     it.each([
         ['no signature', {}, 400],
         ['a signature from another wallet', { nonce: NONCE, signature: sign(buildInstitutionWalletMessage(walletAddress, NONCE), Keypair.random()) }, 422],
-        ['a signature given for a student claim', { nonce: NONCE, signature: sign(buildClaimMessage(walletAddress, NONCE)) }, 422],
+        ['a signature for something else', { nonce: NONCE, signature: sign(`Wallet: ${walletAddress}\nChallenge: ${NONCE}`) }, 422],
     ])('refuses to link a wallet on %s', async (_case, body, status) => {
         const response = await POST(request({ walletAddress, ...body }));
         expect(response.status).toBe(status);
