@@ -18,6 +18,7 @@
 import { captureException, recordMetric } from './debug';
 import type { OnChainCredential } from './contractReads';
 import { getRedis } from './redis';
+import { runtimeConfig } from './runtimeConfig';
 
 // ---------------------------------------------------------------------------
 // TTLs
@@ -70,24 +71,33 @@ async function redisSet(key: string, value: string, ttlSeconds: number): Promise
 // Cache key builders
 // ---------------------------------------------------------------------------
 
+/**
+ * Every key names the contract it was read from. Token IDs start again at 1 on
+ * each contract, so without it a new contract would answer with what the
+ * previous one said about the same number.
+ */
+function cacheKey(kind: string, id: string): string {
+    return `verify:${runtimeConfig.contracts.CREDENTIAL_NFT}:${kind}:${id}`;
+}
+
 function immutableKey(tokenId: string): string {
-    return `verify:immutable:${tokenId}`;
+    return cacheKey('immutable', tokenId);
 }
 
 function revocationKey(tokenId: string): string {
-    return `verify:revoked:${tokenId}`;
+    return cacheKey('revoked', tokenId);
 }
 
 function issuerKey(issuerAddress: string): string {
-    return `verify:issuer:${issuerAddress}`;
+    return cacheKey('issuer', issuerAddress);
 }
 
 function lastKnownKey(tokenId: string): string {
-    return `verify:last-known:${tokenId}`;
+    return cacheKey('last-known', tokenId);
 }
 
 function revokedSeenKey(tokenId: string): string {
-    return `verify:revoked-seen:${tokenId}`;
+    return cacheKey('revoked-seen', tokenId);
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +227,7 @@ function isLastKnownVerification(value: unknown): value is LastKnownVerification
         typeof onChain.hash === 'string' &&
         onChain.hash.length > 0 &&
         typeof onChain.issuer === 'string' &&
-        typeof onChain.student === 'string' &&
+        (onChain.student === null || typeof onChain.student === 'string') &&
         typeof onChain.issuedAt === 'number' &&
         (onChain.expiresAt === null || typeof onChain.expiresAt === 'number')
     );
