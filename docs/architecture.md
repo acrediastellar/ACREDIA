@@ -100,6 +100,7 @@ flowchart TB
 - **A token ID shows status only.** The holder's name, the content and the document are visible only through the holder's share link (`/credentials/<share_token>`), which contains a random ID.
 - **Issuing is approved by the contract owner.** Only the owner can call `authorize_issuer`; only authorized wallets can issue; an institution can revoke only its own credentials, and only while authorized. The owner can revoke any credential, but that is recorded as a different event and shown to verifiers as a platform revocation ([ADR 0004](decisions/0004-owner-credential-revocation-override.md)).
 - **Roles are decided on the server.** What the browser shows never grants access. API routes and row level security do.
+- **The browser never writes to the database.** Its database roles can only read; every change goes through a server route that checks the caller first.
 - **Students come in by invitation only** ([ADR 0011](decisions/0011-invite-only-student-accounts.md)), and a wallet is optional for them ([ADR 0012](decisions/0012-optional-student-wallet.md)).
 - **Every page has a strict content security policy** with a fresh nonce per request ([ADR 0007](decisions/0007-csp-nonce-on-every-page.md)).
 

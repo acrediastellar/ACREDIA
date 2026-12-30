@@ -115,6 +115,21 @@ OWASP Top 10:2025 produced ten findings. All are resolved, including:
   browser-only and listed in [SECURITY.md](../SECURITY.md#dependencies)
 - CSP hardened to a per-request nonce (no `unsafe-inline` for scripts)
 
+A second internal review on 2026-12-30 found and fixed:
+
+- **Editable profile email.** A signed-in user could change the email stored on
+  their own profile, which invitations use to find accounts, and so receive
+  another person's student record or team role. Browser roles can now only read
+  the database (migration `20270101000000`).
+- **API keys** could be created and revoked by read-only members.
+- **The public issuer list** could show a suspended institution as verified on
+  the first visit after a quiet period. It is now at most a minute old.
+- Smaller fixes: search terms in database filters, names in emails, formulas in
+  the CSV export, the contents of uploaded files, and a suspension that a wallet
+  change could clear.
+
+These were internal reviews. They do not replace an independent one.
+
 Verified clean and re-checked: row level security on all 18 tables, no secrets in git history,
 no XSS sinks, no SQL injection surface, no `pull_request_target` in CI.
 

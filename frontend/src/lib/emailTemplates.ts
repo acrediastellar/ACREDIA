@@ -1,6 +1,18 @@
 import { getSiteUrl } from '@/lib/siteUrl';
 import { createUnsubscribeToken } from './notificationUnsubscribe';
 
+/** Names come from institutions, so they must not become markup in an email we send. */
+function escapeHtml(value: string): string {
+    const entities: Record<string, string> = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    };
+    return String(value).replace(/[&<>"']/g, (char) => entities[char]);
+}
+
 export function getBaseTemplate(title: string, preheader: string, content: string, userId: string) {
     const appUrl = getSiteUrl();
     // Signed, expiring, user-scoped token (ACREDIA-STELLAR#235) — a bare
@@ -51,28 +63,28 @@ export function getBaseTemplate(title: string, preheader: string, content: strin
 
 export function buildCredentialIssuedEmail(studentName: string, institutionName: string, credentialUrl: string, userId: string) {
     const content = `
-        <p class="text">Hi ${studentName},</p>
-        <p class="text"><strong>${institutionName}</strong> has just issued a new verifiable credential to your wallet on Acredia.</p>
+        <p class="text">Hi ${escapeHtml(studentName)},</p>
+        <p class="text"><strong>${escapeHtml(institutionName)}</strong> has just issued a new verifiable credential to your wallet on Acredia.</p>
         <p class="text">You can view your new credential, verify its on-chain authenticity, and share it with employers directly from your dashboard.</p>
-        <a href="${credentialUrl}" class="button">View Credential</a>
+        <a href="${escapeHtml(credentialUrl)}" class="button">View Credential</a>
     `;
-    return getBaseTemplate('New Credential Issued', `You've received a new credential from ${institutionName}.`, content, userId);
+    return getBaseTemplate('New Credential Issued', `You've received a new credential from ${escapeHtml(institutionName)}.`, content, userId);
 }
 
 export function buildCredentialRevokedEmail(studentName: string, institutionName: string, userId: string) {
     const content = `
-        <p class="text">Hi ${studentName},</p>
-        <p class="text">We're writing to let you know that <strong>${institutionName}</strong> has revoked a credential that was previously issued to you.</p>
+        <p class="text">Hi ${escapeHtml(studentName)},</p>
+        <p class="text">We're writing to let you know that <strong>${escapeHtml(institutionName)}</strong> has revoked a credential that was previously issued to you.</p>
         <p class="text">This credential will now show as "Revoked" when verified by third parties. If you believe this is an error, please contact the issuing institution directly.</p>
     `;
-    return getBaseTemplate('Credential Revoked', `A credential from ${institutionName} has been revoked.`, content, userId);
+    return getBaseTemplate('Credential Revoked', `A credential from ${escapeHtml(institutionName)} has been revoked.`, content, userId);
 }
 
 export function buildInstitutionVerifiedEmail(institutionName: string, userId: string) {
     const appUrl = getSiteUrl();
     const content = `
         <p class="text">Hi there,</p>
-        <p class="text">Great news! <strong>${institutionName}</strong> has been successfully verified by the Acredia administrators.</p>
+        <p class="text">Great news! <strong>${escapeHtml(institutionName)}</strong> has been successfully verified by the Acredia administrators.</p>
         <p class="text">Your account is now fully active. You can link your institution's Stellar wallet and begin issuing verifiable credentials to your students.</p>
         <a href="${appUrl}/dashboard/issue" class="button">Go to Dashboard</a>
     `;

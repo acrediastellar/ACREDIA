@@ -10,10 +10,12 @@ const captureException = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/lib/runtimeConfig', () => ({ runtimeConfig: config }));
 vi.mock('../src/lib/debug', () => ({ captureException }));
+const redis = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
+vi.mock('../src/lib/redis', () => ({ getRedis: () => redis }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn() }));
 
 const { createClient } = await import('@supabase/supabase-js');
-const { fetchVerifiedIssuers, loadVerifiedIssuersForPage, ISSUER_REGISTRY_REVALIDATE_SECONDS } = await import(
+const { fetchVerifiedIssuers, loadVerifiedIssuersForPage, ISSUER_REGISTRY_MAX_AGE_SECONDS } = await import(
     '../src/lib/issuerRegistry'
 );
 
@@ -39,6 +41,8 @@ function client(result: { data: unknown; error: unknown }) {
 beforeEach(() => {
     vi.mocked(createClient).mockReset();
     captureException.mockReset();
+    redis.get.mockReset().mockResolvedValue(null);
+    redis.set.mockReset().mockResolvedValue('OK');
     config.supabase = { url: 'https://test.supabase.co', anonKey: 'test-anon-key' };
 });
 
@@ -74,7 +78,7 @@ describe('loadVerifiedIssuersForPage', () => {
         expect(await loadVerifiedIssuersForPage()).toHaveLength(1);
     });
 
-    it('caches the read for five minutes and bounds it with a timeout', async () => {
+    it('bounds the database read, and keeps it out of Next.js\'s own cache', async () => {
         vi.mocked(createClient).mockReturnValue(client({ data: [], error: null }).client as never);
         await loadVerifiedIssuersForPage();
 
@@ -87,11 +91,40 @@ describe('loadVerifiedIssuersForPage', () => {
             vi.unstubAllGlobals();
         }
 
-        const init = realFetch.mock.calls[0][1] as RequestInit & { next?: { revalidate?: number } };
-        expect(ISSUER_REGISTRY_REVALIDATE_SECONDS).toBe(300);
-        expect(init.next).toEqual({ revalidate: 300 });
+        // Next serves an expired entry once more, however old it is, so a
+        // suspended institution could be shown as verified days later.
+        const init = realFetch.mock.calls[0][1] as RequestInit & { next?: unknown };
+        expect(init.next).toBeUndefined();
+        expect(init.cache).toBe('no-store');
         expect(init.signal).toBeInstanceOf(AbortSignal);
         expect(init.method).toBe('GET');
+    });
+
+    it('saves the list with an expiry, so a suspended institution is gone within a minute', async () => {
+        vi.mocked(createClient).mockReturnValue(client({ data: [ROW], error: null }).client as never);
+        const issuers = await loadVerifiedIssuersForPage();
+
+        expect(ISSUER_REGISTRY_MAX_AGE_SECONDS).toBe(60);
+        expect(redis.set).toHaveBeenCalledWith(expect.stringContaining('https://test.supabase.co'), JSON.stringify(issuers), {
+            ex: 60,
+        });
+    });
+
+    it('reuses a saved list without asking the database', async () => {
+        const { calls, client: db } = client({ data: [], error: null });
+        vi.mocked(createClient).mockReturnValue(db as never);
+        redis.get.mockResolvedValue(JSON.stringify([{ id: 'inst-1' }]));
+
+        expect(await loadVerifiedIssuersForPage()).toEqual([{ id: 'inst-1' }]);
+        expect(calls.from).toBeUndefined();
+    });
+
+    it('asks the database when Redis is down', async () => {
+        vi.mocked(createClient).mockReturnValue(client({ data: [ROW], error: null }).client as never);
+        redis.get.mockRejectedValue(new Error('redis down'));
+        redis.set.mockRejectedValue(new Error('redis down'));
+
+        expect(await loadVerifiedIssuersForPage()).toHaveLength(1);
     });
 
     it('returns null, and reports it, when the database fails, so the page loads the list in the browser', async () => {

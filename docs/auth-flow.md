@@ -172,7 +172,7 @@ throws `ApiError` with the route's `error` and `code`. Do not hand-roll
 envelope handling live in one place.
 
 Direct Supabase queries from the browser (`supabase.from(...)`) stay under RLS
-and are read-only for `credentials`; issuance and revocation are confirmed
+and can only read: the browser roles have no write privilege on any table. Issuance and revocation are confirmed
 through `/api/institution/credentials/confirm` and `/revoke`.
 
 ---

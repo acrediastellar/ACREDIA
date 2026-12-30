@@ -73,7 +73,12 @@ interface CsvCredential {
 
 export function toCsv(credentials: CsvCredential[]): string {
     const headers = ['token_id', 'student_name', 'credential_type', 'degree', 'major', 'gpa', 'issue_date', 'issued_at', 'status'];
-    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const escape = (v: unknown) => {
+        const text = String(v ?? '');
+        // Spreadsheets run a cell starting with one of these as a formula.
+        const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+        return `"${safe.replace(/"/g, '""')}"`;
+    };
     const rows = credentials.map((c) => {
         const d = c.metadata?.credentialData ?? {};
         return [
