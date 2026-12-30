@@ -217,7 +217,7 @@ export default function DpaPage() {
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-3">Stellar wallet address</td>
-                                        <td className="px-4 py-3">Students, institutions</td>
+                                        <td className="px-4 py-3">Institutions, and students who link one</td>
                                         <td className="px-4 py-3">Blockchain credential anchoring</td>
                                     </tr>
                                 </tbody>

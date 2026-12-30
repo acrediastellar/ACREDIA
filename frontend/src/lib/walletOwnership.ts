@@ -31,7 +31,7 @@ export function buildInstitutionWalletMessage(walletAddress: string, nonce: stri
         'Acredia — link institution wallet',
         '',
         'Signing this message proves your institution controls this wallet, so',
-        'it can issue credentials with it. It authorises no payment and no transfer.',
+        'it can issue credentials with it. It authorizes no payment and no transfer.',
         '',
         `Wallet: ${walletAddress}`,
         `Challenge: ${nonce}`,
@@ -39,8 +39,24 @@ export function buildInstitutionWalletMessage(walletAddress: string, nonce: stri
 }
 
 /**
- * Verifies a signature over the message above against a Stellar
- * address.
+ * What a student signs to link their own wallet. It names their account, so a
+ * student asked to sign for someone else's account can see that.
+ */
+export function buildStudentWalletMessage(walletAddress: string, email: string, nonce: string): string {
+    return [
+        'Acredia — link student wallet',
+        '',
+        'Signing this message proves this wallet is yours. New credentials will',
+        'name it as the holder. It authorizes no payment and no transfer.',
+        '',
+        `Account: ${email}`,
+        `Wallet: ${walletAddress}`,
+        `Challenge: ${nonce}`,
+    ].join('\n');
+}
+
+/**
+ * Verifies a signature over a message above against a Stellar address.
  *
  * Checks the SEP-53 format first, which is what Freighter signs, then the plain
  * message bytes, which wallets that predate the standard sign. Both cover the

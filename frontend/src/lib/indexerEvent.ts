@@ -1,6 +1,6 @@
 import { rpc, scValToNative } from '@stellar/stellar-sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { findStudentIdsByWallet } from './studentWalletLink';
+import { findStudentIdByWallet } from './studentWalletLink';
 
 /*
  * Indexes the contract's typed events (#[contractevent], SDK defaults; see
@@ -37,7 +37,9 @@ async function indexIssuedCredential(
     data: EventData,
     supabase: SupabaseClient,
 ) {
-    const student = String(data.student ?? '');
+    // None when the credential was issued without a wallet. The app's row then
+    // names the student.
+    const student = data.student ? String(data.student) : null;
     const issuer = String(data.issuer ?? '');
 
     const { data: instData, error: institutionError } = await supabase
@@ -47,12 +49,12 @@ async function indexIssuedCredential(
         .maybeSingle();
     if (institutionError) throw institutionError;
 
-    const studentIds = await findStudentIdsByWallet(supabase, [student], instData?.id ?? null);
+    const studentId = await findStudentIdByWallet(supabase, student, instData?.id ?? null);
 
     const { error } = await supabase.from('credentials').upsert(
         {
             token_id: tokenId,
-            student_id: studentIds.get(student) ?? null,
+            student_id: studentId,
             student_wallet_address: student,
             institution_id: instData?.id || null,
             issuer_wallet_address: issuer,

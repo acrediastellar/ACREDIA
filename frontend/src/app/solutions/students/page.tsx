@@ -24,9 +24,9 @@ export default function StudentsSolutionPage() {
             features={[
                 {
                     icon: InfinityIcon,
-                    title: 'Issued to your wallet',
+                    title: 'Outlasts your institution',
                     description:
-                        'The public record names your wallet and stays on the blockchain, even if your institution closes.',
+                        'The public record stays on the blockchain, even if your institution closes. You need no wallet; you can link one if you have it.',
                 },
                 {
                     icon: Share2,
@@ -68,7 +68,7 @@ export default function StudentsSolutionPage() {
                 {
                     title: 'Receive your credentials',
                     description:
-                        'Your institution issues them to your wallet, and they appear in your dashboard.',
+                        'Your institution issues them to you, and they appear in your dashboard.',
                 },
                 {
                     title: 'Share them',

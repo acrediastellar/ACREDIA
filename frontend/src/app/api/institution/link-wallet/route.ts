@@ -7,6 +7,7 @@ import {
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
+import { consumeWalletChallenge } from '@/lib/walletChallenge';
 import { buildInstitutionWalletMessage, verifyWalletSignature } from '@/lib/walletOwnership';
 
 export const dynamic = 'force-dynamic';
@@ -141,19 +142,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Spend the challenge in one step, so a repeated request cannot reuse it.
-        const { data: consumed, error: consumeError } = await supabase
-            .from('wallet_claim_nonces')
-            .update({ consumed_at: new Date().toISOString() })
-            .eq('nonce', nonce)
-            .eq('wallet_address', normalizedWallet)
-            .is('consumed_at', null)
-            .gt('expires_at', new Date().toISOString())
-            .select('id')
-            .maybeSingle();
-
-        if (consumeError) throw consumeError;
-        if (!consumed) {
+        if (!(await consumeWalletChallenge(supabase, normalizedWallet, nonce))) {
             return NextResponse.json(
                 { success: false, error: 'This request has expired. Please try again.' },
                 { status: 409 },

@@ -1,13 +1,12 @@
-import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isValidStellarAddress } from '@/lib/contracts';
 import { captureException } from '@/lib/debug';
 import { canWrite } from '@/lib/institutionMembership';
-import { enforceRateLimit, getClientIp } from '@/lib/rateLimit';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { getServiceRoleClient, requireInstitutionRequest } from '@/lib/serverAuth';
-import { hashAuditValue } from '@/lib/verificationAudit';
-import { buildInstitutionWalletMessage, WALLET_CHALLENGE_TTL_SECONDS } from '@/lib/walletOwnership';
+import { createWalletChallenge } from '@/lib/walletChallenge';
+import { buildInstitutionWalletMessage } from '@/lib/walletOwnership';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,14 +53,7 @@ export async function POST(request: NextRequest) {
         }
 
         const { walletAddress } = parsed.data;
-        const nonce = randomBytes(32).toString('hex');
-        const { error } = await getServiceRoleClient().from('wallet_claim_nonces').insert({
-            wallet_address: walletAddress,
-            nonce,
-            expires_at: new Date(Date.now() + WALLET_CHALLENGE_TTL_SECONDS * 1000).toISOString(),
-            ip_hash: hashAuditValue(getClientIp(request)),
-        });
-        if (error) throw error;
+        const nonce = await createWalletChallenge(getServiceRoleClient(), walletAddress, request);
 
         return NextResponse.json({
             success: true,

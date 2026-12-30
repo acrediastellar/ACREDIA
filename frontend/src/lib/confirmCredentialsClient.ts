@@ -3,6 +3,8 @@ import type { AcrediaVerifiableCredential } from './verifiableCredential';
 
 export interface ConfirmCredentialPayload {
     tokenId: string;
+    /** The student on the institution's list. */
+    studentId: string;
     metadata: AcrediaVerifiableCredential;
     documentPath?: string | null;
     documentSha256?: string | null;

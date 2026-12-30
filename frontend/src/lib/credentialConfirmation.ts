@@ -28,7 +28,7 @@ export type CredentialConfirmationFailureCode =
 
 export interface DecodedCredentialIssuedEvent {
     tokenId: string;
-    student: string;
+    student: string | null;
     issuer: string;
     credentialHash: string;
     expiresAt: number | null;
@@ -36,6 +36,8 @@ export interface DecodedCredentialIssuedEvent {
 
 export interface ConfirmCredentialItem {
     tokenId: string;
+    /** The student on the institution's list; the route checks it is theirs. */
+    studentId: string;
     metadata: AcrediaVerifiableCredential;
     documentPath?: string | null;
     documentSha256?: string | null;
@@ -43,7 +45,8 @@ export interface ConfirmCredentialItem {
 
 export interface VerifiedCredentialRow {
     tokenId: string;
-    studentWalletAddress: string;
+    studentId: string;
+    studentWalletAddress: string | null;
     issuerWalletAddress: string;
     expiresAtIso: string | null;
     issuedAtIso: string;
@@ -281,12 +284,12 @@ export function extractCredentialIssuedEvents(
         }
 
         const data = readEventData(event);
-        const student = scValToComparableString(data.student)?.trim() ?? '';
+        const student = scValToComparableString(data.student)?.trim() || null;
         const issuer = scValToComparableString(data.issuer)?.trim() ?? '';
         const credentialHash = decodeCredentialHash(data.credential_hash);
         const expiresAt = decodeOptionalU64(data.expires_at);
 
-        if (!student || !issuer || !credentialHash) {
+        if (!issuer || !credentialHash) {
             continue;
         }
 
@@ -453,6 +456,7 @@ export async function verifyIssuedCredentialsTransaction(
 
         verifiedRows.push({
             tokenId: event.tokenId,
+            studentId: item.studentId,
             studentWalletAddress: event.student,
             issuerWalletAddress: event.issuer,
             expiresAtIso:

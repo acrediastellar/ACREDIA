@@ -171,7 +171,7 @@ const STUDENT_NAV: ConsoleNav = {
             label: 'Wallet',
             href: '/dashboard/wallet',
             icon: Wallet,
-            description: 'Connected Stellar wallet',
+            description: 'Optional Stellar wallet',
         },
         {
             label: 'Settings',

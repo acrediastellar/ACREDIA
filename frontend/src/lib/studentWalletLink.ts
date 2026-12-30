@@ -1,23 +1,45 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { selectIn } from './selectIn';
+
+/** The wallets these accounts have proven, by account. Most have none. */
+export async function findWalletsByAccount(
+    supabase: SupabaseClient,
+    accountIds: Array<string | null>,
+): Promise<Map<string, string>> {
+    const rows = await selectIn<{ auth_user_id: string; wallet_address: string }>(
+        accountIds.filter((id): id is string => Boolean(id)),
+        (ids) =>
+            supabase.from('student_wallets').select('auth_user_id, wallet_address').in('auth_user_id', ids),
+    );
+    return new Map(rows.map((row) => [row.auth_user_id, row.wallet_address]));
+}
 
 /**
- * Finds which of the issuing institution's students each newly issued
- * credential belongs to, by the wallet on that institution's own list. Another
- * institution's list proves nothing about who holds this one's credentials.
+ * The issuing institution's student who holds this wallet, if any. Used by the
+ * indexer, which sees only the chain; the app knows the student directly.
  */
-export async function findStudentIdsByWallet(
+export async function findStudentIdByWallet(
     supabase: SupabaseClient,
-    wallets: string[],
+    wallet: string | null,
     institutionId: string | null,
-): Promise<Map<string, string>> {
-    if (wallets.length === 0 || !institutionId) return new Map();
+): Promise<string | null> {
+    if (!wallet || !institutionId) return null;
 
-    const { data, error } = await supabase
+    const { data: owner, error: ownerError } = await supabase
+        .from('student_wallets')
+        .select('auth_user_id')
+        .eq('wallet_address', wallet)
+        .maybeSingle();
+    if (ownerError) throw ownerError;
+    if (!owner) return null;
+
+    const { data: student, error } = await supabase
         .from('students')
-        .select('id, wallet_address')
+        .select('id')
         .eq('institution_id', institutionId)
-        .in('wallet_address', wallets);
+        .eq('auth_user_id', owner.auth_user_id)
+        .limit(1)
+        .maybeSingle();
     if (error) throw error;
-
-    return new Map((data ?? []).map((student) => [student.wallet_address as string, student.id as string]));
+    return (student?.id as string | undefined) ?? null;
 }

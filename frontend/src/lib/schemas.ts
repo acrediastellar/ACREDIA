@@ -87,7 +87,8 @@ export const EvidenceSchema = z.object({
 
 export const LegacyCredentialDataExtensionSchema = z.object({
     studentName: z.string(),
-    studentWallet: z.string(),
+    /** Absent when the student had no linked wallet at issuance. */
+    studentWallet: z.string().optional(),
     degree: z.string(),
     major: z.string().optional(),
     gpa: z.string().optional(),

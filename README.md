@@ -182,7 +182,7 @@ Acredia connects four roles around a single, shared source of truth. See the
 | Role | What they get | How they use it |
 |---|---|---|
 | **🏛 Institutions** (universities, colleges, bootcamps, cert bodies) | Fraud-proof credentials and near-zero verification overhead. | 1. Get provisioned by an Acredia admin and accept your invite → 2. Connect a Stellar wallet → 3. Fill the issuance form (student, degree, subjects, document) → 4. Sign the transaction to anchor the credential's hash on-chain; the document is stored privately. Revoke anytime. |
-| **🎓 Students / graduates** | Lifelong, portable ownership of their achievements. | 1. Receive an invite from your institution and link a wallet → 2. Receive credentials directly in the dashboard → 3. Share a verification link or QR code with employers → 4. Export/download the credential whenever needed. |
+| **🎓 Students / graduates** | Lifelong, portable ownership of their achievements. | 1. Accept the email invitation from your institution (no wallet needed) → 2. Receive credentials directly in the dashboard → 3. Share a verification link or QR code with employers → 4. Export/download the credential whenever needed. |
 | **✅ Verifiers** (employers, ATS, admissions) | Instant, free authenticity checks. | 1. Open the shared link or scan the QR (or enter a token ID) on `/verify` → 2. See authenticity, revocation status, and credential details in seconds — **no account required**. |
 | **🛡 Admins / operators** | Governance of who can be trusted to issue. | 1. Provision institutions and issue invite links → 2. Authorize legitimate issuers on-chain → 3. Monitor issuance/verification statistics. |
 
@@ -192,7 +192,7 @@ Acredia connects four roles around a single, shared source of truth. See the
 
 ### For Students
 
-- **Digital Wallet**: Receive credentials as NFTs in your wallet
+- **No Wallet Needed**: Credentials appear in your dashboard; link a Stellar wallet only if you want them to name it
 - **Instant Access**: View all credentials anytime, anywhere
 - **Easy Sharing**: Generate QR codes or shareable verification links
 - **Subject Details**: Access complete subject-wise marks and grades
@@ -231,14 +231,14 @@ Acredia uses a single unified Soroban smart contract, `AcrediaCredential`, writt
 
 ### ✅ AcrediaCredential Contract — Live on Testnet
 
-> **Contract ID**: `CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS`
+> **Contract ID**: `CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO`
 > **Network**: Stellar Testnet  
 > **Owner**: `GDZDXR5QXQKH5DKXTFOFITO2NS6JWSRVEYSY4R7TWHW2J63BURMA6EUV` (single test key; mainnet will use a multisig)  
-> **Deployed**: 2026-12-23
-> **Explorer**: [View on Stellar Expert ↗](https://stellar.expert/explorer/testnet/contract/CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS)
+> **Deployed**: 2026-12-30
+> **Explorer**: [View on Stellar Expert ↗](https://stellar.expert/explorer/testnet/contract/CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO)
 
 The owner was set atomically by the contract's constructor at deployment. See the
-[deployment record](docs/deployments/2026-12-23-testnet.md) for the WASM hash
+[deployment record](docs/deployments/2026-12-30-testnet.md) for the WASM hash
 and transaction evidence, and [what deployment costs](docs/testing/deploy-cost.md).
 
 This single contract replaces two separate EVM contracts (CredentialNFT + CredentialRegistry) with one unified Soroban contract written in Rust. Additionally, it features upgraded Next.js boundary protection to bypass `@stellar/stellar-sdk` object coercions on the browser.
@@ -317,7 +317,7 @@ Mainnet endpoints, for reference:
 
 All deployments, metadata hashes, and transaction executions can be publicly verified directly on the Stellar ledger explorer:
 
-1. **Main Contract Viewer**: [AcrediaCredential Testnet Explorer ↗](https://stellar.expert/explorer/testnet/contract/CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS)
+1. **Main Contract Viewer**: [AcrediaCredential Testnet Explorer ↗](https://stellar.expert/explorer/testnet/contract/CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO)
 2. **Owner Account (multisig)**: [Stellar Account Overview ↗](https://stellar.expert/explorer/testnet/account/GDKEG4EDTV3PPSQ7T7QNPYFHAEYRVYGQ665DYKKNI6ACE3HZCD6COCRO)
 3. **Soroban RPC Instance**: `https://soroban-testnet.stellar.org`
 
@@ -550,17 +550,17 @@ sequenceDiagram
 #### For Institutions (Issuing Credentials)
 
 1. **Connect Wallet**: Institution connects authorized wallet (Stellar account)
-2. **Enter Student Details**: Name, wallet address, credential type
+2. **Choose the Student**: From the institution's own student list, then the credential type
 3. **Add Academic Data**: Degree, major, GPA, issue date
 4. **Add Subject Marks**: Subject name, marks obtained, maximum marks, grade
 5. **Store Privately**: The document goes to private storage and its SHA-256 into the credential
 6. **Record on Blockchain**: The contract records the credential's hash (and optional expiry) on Stellar
 7. **Database Record**: System creates searchable database entry
-8. **Confirmation**: Student receives credential on Stellar blockchain
+8. **Confirmation**: The credential appears in the student's dashboard
 
 #### For Students (Viewing Credentials)
 
-1. **Login**: Authenticate with email or wallet
+1. **Login**: Sign in with email and password
 2. **Dashboard**: View all issued credentials from Stellar
 3. **Details**: Click credential to see complete information stored on Stellar blockchain
 4. **Share**: Generate a QR code or share link; only people you give it to can see the details
@@ -649,8 +649,8 @@ Edit `frontend\.env.local` and replace placeholder values:
 ```env
 # Smart Contract Addresses — Stellar Testnet (deployed 2026-10-30)
 # Single unified AcrediaCredential contract (replaces separate NFT + Registry)
-NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS
-NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS
+NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT=CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO
+NEXT_PUBLIC_CREDENTIAL_REGISTRY_CONTRACT=CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO
 
 # Stellar Network Configuration
 NEXT_PUBLIC_STELLAR_NETWORK=testnet
@@ -920,9 +920,7 @@ that is the separate, owner-signed step below.
 
 1. Login with your provisioned institution account
 2. Go to Dashboard > Issue Credential tab
-3. Fill in student details:
-   - Student Name
-   - Student Wallet Address
+3. Choose the student from your Students list (search by name, email or student ID), then fill in:
    - Credential Type (Degree, Certificate, etc.)
    - Degree/Major/GPA
    - Issue Date
@@ -934,7 +932,7 @@ that is the separate, owner-signed step below.
 5. Click "Issue Credential"
 6. Confirm wallet transaction
 7. Wait for confirmation
-8. The credential is recorded on-chain against the student's wallet, and the student can share it from their dashboard
+8. The credential is recorded on-chain and appears in the student's dashboard, where they can share it. It names the student's wallet only if they linked one
 
 **Viewing Issued Credentials**
 
@@ -944,6 +942,8 @@ that is the separate, owner-signed step below.
 4. Open each credential's document, checked against its recorded fingerprint
 
 ### For Students
+
+Your institution adds you by email, and you set a password from the invitation. You do not need a wallet. To have new credentials name your own Stellar wallet, link it under Dashboard > Wallet.
 
 **Viewing Your Credentials**
 
@@ -1092,8 +1092,12 @@ students
 ├── id (uuid)
 ├── email (text)
 ├── name (text)
-├── wallet_address (text)
 └── created_at (timestamp)
+
+student_wallets
+├── auth_user_id (uuid) - One wallet per account
+├── wallet_address (text) - Proven by a signature; one account per wallet
+└── linked_at (timestamp)
 
 institutions
 ├── id (uuid)
@@ -1121,7 +1125,7 @@ Credential hashes are derived from a versioned canonical payload, not directly f
 - Stellar byte encoding: `frontend/src/lib/credentialHashEncoding.ts`
 - Test vectors: `frontend/tests/credentialHash.test.ts`
 
-Schema v1 hashes only the credential meaning needed for verification: name, description, image, student wallet/name, credential type, degree, major, GPA, issue date, institution name, and normalized subjects. Optional fields are represented as `null` or empty arrays, numeric-like values are converted to strings where the UI treats them as text, ISO date-times are normalized to `YYYY-MM-DD`, and object keys are serialized in sorted canonical order.
+Schema v1 hashes only the credential meaning needed for verification: name, description, image, student name, the student's linked wallet if any, credential type, degree, major, GPA, issue date, institution name, and normalized subjects. Optional fields are represented as `null` or empty arrays, numeric-like values are converted to strings where the UI treats them as text, ISO date-times are normalized to `YYYY-MM-DD`, and object keys are serialized in sorted canonical order.
 
 Future metadata fields can be added to stored `metadata` without changing old hashes. To make a new field part of the on-chain digest, add a new schema version and algorithm identifier, keep the v1 builder intact, add new fixed test vectors, store the new version on newly issued credentials, and keep verification dispatching by each row's stored `metadata_schema_version` and `hash_algorithm`.
 
@@ -1203,7 +1207,8 @@ npm test
 
 - [ ] Institution can issue credential on Stellar Network
 - [ ] Transaction completes within 3-5 seconds
-- [ ] Student receives NFT in wallet
+- [ ] A student without a wallet sees the credential in their dashboard
+- [ ] A credential for a student with a linked wallet names it on-chain
 - [ ] Document stored privately and its SHA-256 recorded in the credential
 - [ ] Database record created with correct chain data
 - [ ] Subject-wise marks displayed correctly

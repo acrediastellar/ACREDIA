@@ -1,5 +1,4 @@
 import Papa from 'papaparse';
-import { isValidAddress } from './contracts';
 
 /**
  * CSV parsing and validation for institution student rosters (Issue #241).
@@ -14,7 +13,6 @@ export const STUDENT_CSV_TEMPLATE_COLUMNS = [
     'name',
     'email',
     'studentRef',
-    'walletAddress',
 ] as const;
 
 const REQUIRED_STUDENT_CSV_COLUMNS: Array<(typeof STUDENT_CSV_TEMPLATE_COLUMNS)[number]> = [
@@ -33,7 +31,6 @@ export interface CsvStudentRow {
     name: string;
     email: string;
     studentRef?: string;
-    walletAddress?: string;
 }
 
 export interface StudentCsvParseResult {
@@ -71,7 +68,6 @@ export function parseStudentCsv(fileText: string): StudentCsvParseResult {
         name: cell(record, 'name'),
         email: cell(record, 'email'),
         studentRef: cell(record, 'studentRef') || undefined,
-        walletAddress: cell(record, 'walletAddress') || undefined,
     }));
 
     if (rows.length > MAX_STUDENT_IMPORT_ROWS) {
@@ -83,18 +79,8 @@ export function parseStudentCsv(fileText: string): StudentCsvParseResult {
     return { rows, parseErrors };
 }
 
-/**
- * Validates one roster row.
- *
- * A wallet address is optional by design: a student record may exist before
- * that student has a Stellar wallet, and issuance is never blocked on it.
- * When one *is* supplied it must be a real address, since a typo here would
- * mint a credential to an address nobody controls.
- */
-export function validateStudentRow(
-    row: CsvStudentRow,
-    isWalletAddressValid = isValidAddress,
-): string[] {
+/** Validates one roster row. */
+export function validateStudentRow(row: CsvStudentRow): string[] {
     const errors: string[] = [];
 
     if (!row.name) {
@@ -113,10 +99,6 @@ export function validateStudentRow(
         errors.push('Student ID must be 64 characters or fewer.');
     }
 
-    if (row.walletAddress && !isWalletAddressValid(row.walletAddress)) {
-        errors.push(`"${row.walletAddress}" is not a valid Stellar wallet address.`);
-    }
-
     return errors;
 }
 
@@ -125,13 +107,10 @@ export interface StudentCsvRowValidation {
     errors: string[];
 }
 
-export function validateStudentRows(
-    rows: CsvStudentRow[],
-    isWalletAddressValid = isValidAddress,
-): StudentCsvRowValidation[] {
+export function validateStudentRows(rows: CsvStudentRow[]): StudentCsvRowValidation[] {
     const validations = rows.map((row) => ({
         row,
-        errors: validateStudentRow(row, isWalletAddressValid),
+        errors: validateStudentRow(row),
     }));
 
     // Duplicates inside one file would otherwise fail one-by-one at insert
@@ -146,11 +125,6 @@ export function validateStudentRows(
         validations,
         (row) => row.studentRef?.toLowerCase(),
         (value) => `Duplicate student ID "${value}" appears more than once in this file.`,
-    );
-    flagDuplicates(
-        validations,
-        (row) => row.walletAddress,
-        (value) => `Duplicate wallet address "${value}" appears more than once in this file.`,
     );
 
     return validations;
@@ -183,7 +157,6 @@ export function buildStudentCsvTemplateString(): string {
         'Jane Doe',
         'jane@example.edu',
         'ENR-2026-0142',
-        'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU',
     ]
         .map((value) => `"${value.replace(/"/g, '""')}"`)
         .join(',');

@@ -80,7 +80,7 @@ export default function PrivacyPolicyPage() {
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-3 font-medium text-foreground">Wallet</td>
-                                        <td className="px-4 py-3">Stellar public key (wallet address)</td>
+                                        <td className="px-4 py-3">Stellar public key (wallet address). Optional for students, who link it themselves</td>
                                         <td className="px-4 py-3">Contract</td>
                                         <td className="px-4 py-3">Supabase DB + Stellar blockchain</td>
                                     </tr>
@@ -104,7 +104,7 @@ export default function PrivacyPolicyPage() {
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-3 font-medium text-foreground">On-chain record</td>
-                                        <td className="px-4 py-3">SHA-256 hash of the credential, holder and issuer wallet addresses, issue time and optional expiry time</td>
+                                        <td className="px-4 py-3">SHA-256 hash of the credential, issuer wallet address, the holder&apos;s wallet address if they linked one, issue time and optional expiry time</td>
                                         <td className="px-4 py-3">Public interest / legal obligation (Art. 6(1)(e), 17(3)(b))</td>
                                         <td className="px-4 py-3">Stellar blockchain — immutable (see §7)</td>
                                     </tr>

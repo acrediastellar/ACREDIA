@@ -130,7 +130,10 @@ pub enum DataKey {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Credential {
     pub token_id: u64,
-    pub student: Address,
+    /// The holder's wallet, or `None` if the holder had not linked one when
+    /// the credential was issued. Fixed at issuance. The hashed metadata names
+    /// the holder either way.
+    pub student: Option<Address>,
     pub issuer: Address,
     pub credential_hash: BytesN<32>,
     pub issued_at: u64,
@@ -158,7 +161,7 @@ pub enum CredentialStatus {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BatchCredentialInput {
-    pub student: Address,
+    pub student: Option<Address>,
     pub credential_hash: BytesN<32>,
     pub expires_at: Option<u64>,
 }
@@ -277,7 +280,7 @@ pub struct IssuerProfileUpdated {
 pub struct CredentialIssued {
     #[topic]
     pub token_id: u64,
-    pub student: Address,
+    pub student: Option<Address>,
     pub issuer: Address,
     pub credential_hash: BytesN<32>,
     pub expires_at: Option<u64>,
@@ -664,12 +667,14 @@ impl AcrediaCredential {
         Some(profile)
     }
 
-    /// Issue a credential to `student`, anchoring only `credential_hash`.
+    /// Issue a credential, anchoring only `credential_hash`. `student` is the
+    /// holder's wallet and is optional: most holders have none, and the hash
+    /// already commits to who the credential is about.
     /// `expires_at` (ledger Unix seconds) is optional and fixed at issuance;
     /// it must be in the future.
     pub fn issue_credential(
         env: Env,
-        student: Address,
+        student: Option<Address>,
         issuer: Address,
         credential_hash: BytesN<32>,
         expires_at: Option<u64>,
@@ -1261,13 +1266,13 @@ mod tests {
     // `Event` brings `to_xdr`, used to compare emitted events in full.
     use soroban_sdk::{Event, IntoVal};
 
-    fn setup() -> (Env, Address, Address, Address, Address) {
+    fn setup() -> (Env, Address, Address, Address, Option<Address>) {
         let env = Env::default();
         env.mock_all_auths();
         let owner = Address::generate(&env);
         let contract = env.register(AcrediaCredential, (owner.clone(),));
         let issuer = Address::generate(&env);
-        let student = Address::generate(&env);
+        let student = Some(Address::generate(&env));
         // The owner is set by the constructor at registration, exactly as it
         // is at deploy time; there is no separate initialize step.
         env.as_contract(&contract, || {
@@ -1280,7 +1285,7 @@ mod tests {
         BytesN::from_array(env, &[seed; 32])
     }
 
-    fn dummy_batch_input(env: &Env, seed: u8, student: &Address) -> BatchCredentialInput {
+    fn dummy_batch_input(env: &Env, seed: u8, student: &Option<Address>) -> BatchCredentialInput {
         BatchCredentialInput {
             student: student.clone(),
             credential_hash: dummy_hash(env, seed),
@@ -1319,6 +1324,61 @@ mod tests {
             assert_eq!(cred.token_id, 1);
             assert_eq!(cred.student, student);
         });
+    }
+
+    #[test]
+    fn test_issue_without_a_student_wallet() {
+        let (env, contract, _, issuer, _) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        let hash = dummy_hash(&env, 1);
+
+        let token_id = client.issue_credential(&None, &issuer, &hash, &None);
+
+        assert_eq!(
+            last_event(&env),
+            CredentialIssued {
+                token_id,
+                student: None,
+                issuer: issuer.clone(),
+                credential_hash: hash.clone(),
+                expires_at: None,
+            }
+            .to_xdr(&env, &contract)
+        );
+        let credential = client.get_credential(&token_id);
+        assert_eq!(credential.student, None);
+        assert_eq!(credential.issuer, issuer);
+        assert_eq!(client.verify_credential(&hash), Some(credential));
+
+        // The hash stays unique whether or not a wallet is given.
+        let someone = Some(Address::generate(&env));
+        assert_eq!(
+            client.try_issue_credential(&someone, &issuer, &hash, &None),
+            Err(Ok(ContractError::CredentialAlreadyExists))
+        );
+
+        client.revoke_credential(&token_id, &issuer);
+        assert_eq!(
+            client.credential_status(&token_id),
+            CredentialStatus::Revoked
+        );
+    }
+
+    #[test]
+    fn test_batch_mixes_students_with_and_without_a_wallet() {
+        let (env, contract, _, issuer, student) = setup();
+        let client = AcrediaCredentialClient::new(&env, &contract);
+        let items = soroban_sdk::vec![
+            &env,
+            dummy_batch_input(&env, 1, &student),
+            dummy_batch_input(&env, 2, &None),
+        ];
+
+        let results = client.batch_issue_credential(&issuer, &items);
+
+        assert!(results.iter().all(|row| row.success));
+        assert_eq!(client.get_credential(&1).student, student);
+        assert_eq!(client.get_credential(&2).student, None);
     }
 
     #[test]
@@ -2454,7 +2514,7 @@ mod tests {
 
             let client = AcrediaCredentialClient::new(&env, &contract);
             let issuer = Address::generate(&env);
-            let student = Address::generate(&env);
+            let student = Some(Address::generate(&env));
             client.authorize_issuer(&issuer);
             let id = client.issue_credential(&student, &issuer, &dummy_hash(&env, 1), &None);
             client.bump_credential(&id);
@@ -2506,7 +2566,7 @@ mod tests {
             let issuer = Address::generate(&env);
             client.authorize_issuer(&issuer);
             let hash = dummy_hash(&env, 1);
-            let id = client.issue_credential(&Address::generate(&env), &issuer, &hash, &None);
+            let id = client.issue_credential(&Some(Address::generate(&env)), &issuer, &hash, &None);
             let assert_ttl = |expected: u32| {
                 env.as_contract(&contract, || {
                     for key in [DataKey::Credential(id), DataKey::HashIndex(hash.clone())] {
@@ -2535,7 +2595,7 @@ mod tests {
         let issuer = Address::generate(&env);
         client.authorize_issuer(&issuer);
         let hash = dummy_hash(&env, 1);
-        let id = client.issue_credential(&Address::generate(&env), &issuer, &hash, &None);
+        let id = client.issue_credential(&Some(Address::generate(&env)), &issuer, &hash, &None);
         env.ledger()
             .set_sequence_number(MAINNET_MIN_PERSISTENT_TTL - 100);
         assert!(client.verify_credential(&hash).is_some());
@@ -3325,7 +3385,7 @@ mod tests {
 
     const NOW: u64 = 1_000_000;
 
-    fn setup_at_now() -> (Env, Address, Address, Address, Address) {
+    fn setup_at_now() -> (Env, Address, Address, Address, Option<Address>) {
         use soroban_sdk::testutils::Ledger;
         let fixture = setup();
         fixture.0.ledger().set_timestamp(NOW);
@@ -3422,7 +3482,7 @@ mod tests {
         env: &Env,
         contract: &Address,
         issuer: &Address,
-        student: &Address,
+        student: &Option<Address>,
         seed: u8,
         expires_at: Option<u64>,
     ) -> u64 {
@@ -3553,7 +3613,12 @@ mod proptest_invariants {
             // A 4th, never-authorized address used by `Revoke { by_idx: 3, .. }`
             // to exercise the "not the recorded issuer" rejection path.
             let rogue = Address::generate(&env);
-            let students: std::vec::Vec<Address> = (0..3).map(|_| Address::generate(&env)).collect();
+            // The last one has no wallet.
+            let students: std::vec::Vec<Option<Address>> = std::vec![
+                Some(Address::generate(&env)),
+                Some(Address::generate(&env)),
+                None,
+            ];
 
             for issuer in issuers.iter() {
                 env.as_contract(&contract, || {

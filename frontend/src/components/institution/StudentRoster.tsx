@@ -91,7 +91,7 @@ function StatusBadge({ student }: { student: Student }) {
     );
 }
 
-const EMPTY_FORM = { name: '', email: '', studentRef: '', walletAddress: '' };
+const EMPTY_FORM = { name: '', email: '', studentRef: '' };
 
 export function StudentRoster() {
     const [students, setStudents] = useState<Student[]>([]);
@@ -116,7 +116,7 @@ export function StudentRoster() {
     } | null>(null);
 
     const [editing, setEditing] = useState<Student | null>(null);
-    const [editForm, setEditForm] = useState({ name: '', studentRef: '', walletAddress: '' });
+    const [editForm, setEditForm] = useState({ name: '', studentRef: '' });
 
     const [notInvited, setNotInvited] = useState(0);
     const [invitingId, setInvitingId] = useState<string | null>(null);
@@ -184,7 +184,6 @@ export function StudentRoster() {
                             name: form.name.trim(),
                             email: form.email.trim(),
                             studentRef: form.studentRef.trim() || undefined,
-                            walletAddress: form.walletAddress.trim() || undefined,
                         },
                     ],
                 }),
@@ -234,7 +233,6 @@ export function StudentRoster() {
                         name: row.name,
                         email: row.email,
                         studentRef: row.studentRef,
-                        walletAddress: row.walletAddress,
                     })),
                 }),
             });
@@ -262,7 +260,6 @@ export function StudentRoster() {
                 body: JSON.stringify({
                     name: editForm.name.trim(),
                     studentRef: editForm.studentRef.trim() || null,
-                    walletAddress: editForm.walletAddress.trim() || null,
                 }),
             });
 
@@ -355,7 +352,7 @@ export function StudentRoster() {
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
-                        placeholder="Search by name, email, student ID, or wallet"
+                        placeholder="Search by name, email or student ID"
                         className="pl-9"
                         aria-label="Search students"
                     />
@@ -454,7 +451,7 @@ export function StudentRoster() {
                     </h3>
                     <p className="mt-1 text-sm text-muted-foreground">
                         {query
-                            ? 'Try a different name, email, student ID or wallet address.'
+                            ? 'Try a different name, email or student ID.'
                             : 'Add students one at a time, or import a whole cohort from CSV.'}
                     </p>
                 </Card>
@@ -466,7 +463,6 @@ export function StudentRoster() {
                                 <tr className="text-xs uppercase tracking-wide text-muted-foreground">
                                     <th className="px-5 py-3 font-semibold">Student</th>
                                     <th className="px-5 py-3 font-semibold">Student ID</th>
-                                    <th className="px-5 py-3 font-semibold">Wallet</th>
                                     <th className="px-5 py-3 font-semibold">Status</th>
                                     <th className="px-5 py-3" />
                                 </tr>
@@ -481,11 +477,6 @@ export function StudentRoster() {
                                         <td className="px-5 py-4 text-muted-foreground">
                                             {student.studentRef || '—'}
                                         </td>
-                                        <td className="px-5 py-4 font-mono text-xs text-muted-foreground">
-                                            {student.walletAddress
-                                                ? `${student.walletAddress.slice(0, 6)}…${student.walletAddress.slice(-4)}`
-                                                : '—'}
-                                        </td>
                                         <td className="px-5 py-4">
                                             <StatusBadge student={student} />
                                         </td>
@@ -499,7 +490,6 @@ export function StudentRoster() {
                                                         setEditForm({
                                                             name: student.name,
                                                             studentRef: student.studentRef ?? '',
-                                                            walletAddress: student.walletAddress ?? '',
                                                         });
                                                     }}
                                                     aria-label={`Edit ${student.name}`}
@@ -561,8 +551,8 @@ export function StudentRoster() {
                     <DialogHeader>
                         <DialogTitle>Add student</DialogTitle>
                         <DialogDescription>
-                            We email them a private link to choose their own password. You can add their
-                            wallet later, but you need it to issue them a credential.
+                            We email them a private link to choose their own password. You can issue them
+                            credentials straight away.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -595,18 +585,6 @@ export function StudentRoster() {
                                     setForm({ ...form, studentRef: event.target.value })
                                 }
                                 placeholder="ENR-2026-0142"
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="student-wallet">Wallet address (optional)</Label>
-                            <Input
-                                id="student-wallet"
-                                value={form.walletAddress}
-                                onChange={(event) =>
-                                    setForm({ ...form, walletAddress: event.target.value })
-                                }
-                                placeholder="G…"
-                                className="font-mono text-xs"
                             />
                         </div>
 
@@ -792,18 +770,6 @@ export function StudentRoster() {
                                 onChange={(event) =>
                                     setEditForm({ ...editForm, studentRef: event.target.value })
                                 }
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="edit-wallet">Wallet address</Label>
-                            <Input
-                                id="edit-wallet"
-                                value={editForm.walletAddress}
-                                onChange={(event) =>
-                                    setEditForm({ ...editForm, walletAddress: event.target.value })
-                                }
-                                placeholder="G…"
-                                className="font-mono text-xs"
                             />
                         </div>
 

@@ -345,3 +345,45 @@ describe('students: final policy and privilege state', () => {
         expect(rows[0].granted).toBe(true);
     });
 });
+
+describe('student_wallets: proven by the server, read by the owner', () => {
+    const WALLET = `G${'A'.repeat(55)}`;
+
+    beforeAll(async () => {
+        await db.query('INSERT INTO public.student_wallets (auth_user_id, wallet_address) VALUES ($1, $2)', [
+            ALICE_USER,
+            WALLET,
+        ]);
+    });
+
+    it('shows a student only their own wallet', async () => {
+        const read = (user: string) =>
+            asRole(db, 'authenticated', user, (c) => c.query('SELECT wallet_address FROM public.student_wallets'));
+        expect((await read(ALICE_USER)).rows).toEqual([{ wallet_address: WALLET }]);
+        expect((await read(CAROL_USER)).rows).toEqual([]);
+        expect((await read(STAFF_USER)).rows).toEqual([]);
+    });
+
+    it.each([
+        ['INSERT', `INSERT INTO public.student_wallets VALUES ('${CAROL_USER}', 'G${'B'.repeat(55)}')`],
+        ['UPDATE', `UPDATE public.student_wallets SET wallet_address = 'G${'B'.repeat(55)}'`],
+        ['DELETE', 'DELETE FROM public.student_wallets'],
+    ])('rejects %s without proof', async (_name, statement) => {
+        await expectPermissionDenied(asRole(db, 'authenticated', ALICE_USER, (c) => c.query(statement)));
+    });
+
+    it('hides wallets from signed-out visitors', async () => {
+        await expectPermissionDenied(
+            asRole(db, 'anon', null, (c) => c.query('SELECT * FROM public.student_wallets')),
+        );
+    });
+
+    it('allows one account per wallet', async () => {
+        await expect(
+            db.query('INSERT INTO public.student_wallets (auth_user_id, wallet_address) VALUES ($1, $2)', [
+                CAROL_USER,
+                WALLET,
+            ]),
+        ).rejects.toMatchObject({ code: '23505' });
+    });
+});

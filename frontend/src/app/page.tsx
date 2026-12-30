@@ -47,7 +47,7 @@ const steps = [
         step: '02',
         title: 'Students own',
         description:
-            'Each credential is issued to the graduate’s own wallet. They see it in their dashboard and choose who to share it with.',
+            'Each credential appears in the graduate’s own account. They choose who to share it with, and need no wallet or app.',
     },
     {
         icon: QrCode,
@@ -75,7 +75,7 @@ const features = [
         icon: Award,
         title: 'Owned by students',
         description:
-            'A credential is issued to the graduate’s wallet. The record stays on the blockchain even if the institution closes.',
+            'The record stays on the blockchain, so a credential can still be checked even if the institution closes.',
     },
     {
         icon: Fingerprint,

@@ -31,7 +31,7 @@ export interface E2eIssuedCredential {
     issued_at: string;
     revoked: boolean;
     issuer_wallet_address: string;
-    student_wallet_address: string;
+    student_wallet_address: string | null;
     /** Fake on-chain `credential_hash`; defaults to `blockchain_hash`. */
     credential_hash?: string;
     /** ISO time from which the credential is expired; absent or null if it never expires. */

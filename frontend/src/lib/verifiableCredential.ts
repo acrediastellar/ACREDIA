@@ -37,7 +37,8 @@ export interface VerifiableCredentialSubject {
 
 export interface BuildVerifiableCredentialInput {
     studentName: string;
-    studentWallet: string;
+    /** Absent when the student had no linked wallet at issuance. */
+    studentWallet?: string;
     degree: string;
     major?: string;
     gpa?: string;
@@ -96,7 +97,8 @@ export interface AcrediaVerifiableCredential {
     /** Legacy NFT-style fields, kept so existing dashboards/search continue to work unmodified. Not a VC/OBv3 standard property. */
     credentialData: {
         studentName: string;
-        studentWallet: string;
+        /** Absent when the student had no linked wallet at issuance. */
+        studentWallet?: string;
         degree: string;
         major?: string;
         gpa?: string;
@@ -217,7 +219,11 @@ export function buildAcrediaVerifiableCredential(
         },
         issuanceDate: toIsoDateTime(data.issueDate),
         credentialSubject: {
-            id: accountUrl(explorerBaseUrl, data.studentWallet),
+            // The holder's wallet if there is one, else an identifier that means
+            // nothing outside this credential. The name identifies the holder.
+            id: data.studentWallet
+                ? accountUrl(explorerBaseUrl, data.studentWallet)
+                : `urn:uuid:${mintUuid()}`,
             type: ['AchievementSubject'],
             name: data.studentName,
             achievement: {
@@ -236,7 +242,7 @@ export function buildAcrediaVerifiableCredential(
         evidence: evidenceItems,
         credentialData: {
             studentName: data.studentName,
-            studentWallet: data.studentWallet,
+            ...(data.studentWallet && { studentWallet: data.studentWallet }),
             degree: data.degree,
             major: data.major,
             gpa: data.gpa,

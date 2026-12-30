@@ -7,8 +7,7 @@ import {
 } from '../src/lib/credentialValidation';
 
 const validDraft: CredentialValidationInput = {
-    studentName: 'John Doe',
-    studentWallet: 'GAMHNZ6QDGUP5ONSGJOP5BLYLZFISEA4JZWUGXNHPHIAPEYNZBKTTLV',
+    student: { id: 'stu-1' },
     credentialType: 'diploma',
     degree: 'Bachelor of Science',
     gpa: '3.8',
@@ -32,17 +31,15 @@ describe('credential validation', () => {
         expect(validateCredentialDraft(validDraft)).toEqual([]);
     });
 
-    it('reports required fields and invalid wallet addresses', () => {
+    it('reports required fields', () => {
         const errors = validateCredentialDraft({
             ...validDraft,
-            studentName: '',
-            studentWallet: 'bad-wallet',
+            student: null,
             degree: '',
             file: null,
         });
 
-        expect(errors).toContain('Enter the student’s name');
-        expect(errors).toContain('Enter a valid student wallet address. It starts with G and has 56 characters.');
+        expect(errors).toContain('Choose a student');
         expect(errors).toContain('Enter the degree or award name');
         expect(errors).toContain('Choose the credential document to upload');
     });

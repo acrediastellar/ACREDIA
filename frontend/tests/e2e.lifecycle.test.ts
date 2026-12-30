@@ -140,9 +140,12 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
     });
 
     const mockCredentialData: CredentialData = {
-        studentName: 'Alice Smith',
-        studentWallet: 'GSTUDENTADDRESS123456789012345678901234567890123456789',
-        studentEmail: 'alice@example.com',
+        student: {
+            id: 'stu-1',
+            name: 'Alice Smith',
+            email: 'alice@example.com',
+            walletAddress: 'GSTUDENTADDRESS123456789012345678901234567890123456789',
+        },
         credentialType: 'diploma',
         degree: 'Bachelor of Computer Science',
         major: 'Software Engineering',
@@ -174,9 +177,10 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
         expect(mockConfirmIssuedCredentials).toHaveBeenCalledWith('mocked-transaction-hash', [
             {
                 tokenId: '123',
+                studentId: 'stu-1',
                 metadata: expect.objectContaining({
                     credentialData: expect.objectContaining({
-                        studentWallet: mockCredentialData.studentWallet,
+                        studentWallet: mockCredentialData.student.walletAddress,
                     }),
                 }),
                 documentPath: 'inst-999/diploma.pdf',
@@ -196,7 +200,7 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
         await issueCredential({ ...mockCredentialData, expiresAt: '2099-12-31' }, issuerSigner);
 
         expect(mockIssueCredentialOnStellar).toHaveBeenCalledWith(
-            mockCredentialData.studentWallet,
+            mockCredentialData.student.walletAddress,
             expect.any(String),
             Date.UTC(2100, 0, 1) / 1000,
             issuerSigner,

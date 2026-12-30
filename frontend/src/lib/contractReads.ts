@@ -149,7 +149,8 @@ export class CredentialNotFoundError extends Error {
 
 export interface OnChainCredential {
     tokenId: string;
-    student: string;
+    /** The holder's wallet, or null if the credential was issued without one. */
+    student: string | null;
     issuer: string;
     /** Lowercase hex of the on-chain `credential_hash`. */
     hash: string;
@@ -303,7 +304,7 @@ export function normalizeOnChainCredential(result: unknown): OnChainCredential |
 
     return {
         tokenId: String(record.token_id ?? ''),
-        student: String(record.student ?? ''),
+        student: record.student ? String(record.student) : null,
         issuer: String(record.issuer ?? ''),
         hash: credentialHashBytesToHex(record.credential_hash),
         issuedAt: toSeconds(record.issued_at) ?? 0,

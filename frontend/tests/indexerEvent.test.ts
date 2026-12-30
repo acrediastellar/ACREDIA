@@ -2,6 +2,7 @@ import { Address, Keypair, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk'
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { processEvent } from '../src/lib/indexerEvent';
+import { createFakeSupabase } from './helpers/fakeSupabase';
 
 /**
  * The indexer reads the contract's typed events (review §3.11c). Events here
@@ -37,11 +38,11 @@ function contractEvent(topic: xdr.ScVal[], value: xdr.ScVal) {
     } as unknown as rpc.Api.EventResponse;
 }
 
-function credentialIssued(expiresAt: bigint | null) {
+function credentialIssued(expiresAt: bigint | null, student: string | null = STUDENT) {
     return contractEvent(
         [symbol('credential_issued'), nativeToScVal(BigInt(42), { type: 'u64' })],
         dataMap({
-            student: new Address(STUDENT).toScVal(),
+            student: student ? new Address(student).toScVal() : xdr.ScVal.scvVoid(),
             issuer: new Address(ISSUER).toScVal(),
             credential_hash: xdr.ScVal.scvBytes(Buffer.alloc(32, 1)),
             expires_at: expiresAt === null ? xdr.ScVal.scvVoid() : nativeToScVal(expiresAt, { type: 'u64' }),
@@ -60,33 +61,18 @@ function issuerEvent(name: string) {
     return contractEvent([symbol(name), new Address(ISSUER).toScVal()], dataMap({}));
 }
 
-/** A Supabase stand-in that records every write. */
-function database(options: { updateCount?: number; error?: Error | null; listedBy?: string } = {}) {
+/** A Supabase stand-in that records every write. `linked`: the student linked the wallet in the event. */
+function database(options: { updateCount?: number; error?: Error | null; listedBy?: string; linked?: boolean } = {}) {
     const upsert = vi.fn(async (_row: unknown, _options?: unknown) => ({ error: options.error ?? null }));
     const updateEq = vi.fn(async () => ({ count: options.updateCount ?? 1, error: options.error ?? null }));
     const update = vi.fn(() => ({ eq: updateEq }));
-    const lookups: Array<[string, string, unknown]> = [];
-    const from = vi.fn((table: string) => ({
-        select: () => ({
-            eq: (column: string, value: unknown) => {
-                lookups.push([table, column, value]);
-                return {
-                    in: async (inColumn: string, values: string[]) => {
-                        lookups.push([table, inColumn, values]);
-                        const listed = value === (options.listedBy ?? 'inst-1');
-                        return { data: listed ? [{ id: 'student-1', wallet_address: STUDENT }] : [], error: null };
-                    },
-                    maybeSingle: async () => ({
-                        data: { id: table === 'institutions' ? 'inst-1' : 'student-1' },
-                        error: null,
-                    }),
-                };
-            },
-        }),
-        upsert,
-        update,
-    }));
-    return { client: { from } as unknown as SupabaseClient, from, upsert, update, updateEq, lookups };
+    const read = createFakeSupabase({
+        institutions: [{ id: 'inst-1', wallet_address: ISSUER }],
+        student_wallets: options.linked === false ? [] : [{ auth_user_id: 'account-1', wallet_address: STUDENT }],
+        students: [{ id: 'student-1', auth_user_id: 'account-1', institution_id: options.listedBy ?? 'inst-1' }],
+    }).client;
+    const from = vi.fn((table: string) => ({ select: () => read.from(table), upsert, update }));
+    return { client: { from } as unknown as SupabaseClient, from, upsert, update, updateEq };
 }
 
 describe('indexer: credential_issued', () => {
@@ -94,11 +80,6 @@ describe('indexer: credential_issued', () => {
         const db = database();
         await processEvent(credentialIssued(BigInt(Date.UTC(2100, 0, 1) / 1000)), db.client);
 
-        expect(db.lookups).toEqual([
-            ['institutions', 'wallet_address', ISSUER],
-            ['students', 'institution_id', 'inst-1'],
-            ['students', 'wallet_address', [STUDENT]],
-        ]);
         expect(db.upsert).toHaveBeenCalledWith(
             {
                 token_id: '42',
@@ -117,7 +98,19 @@ describe('indexer: credential_issued', () => {
         );
     });
 
-    it('does not link a student whose wallet only another institution listed', async () => {
+    it('records a credential issued without a wallet', async () => {
+        const db = database();
+        await processEvent(credentialIssued(null, null), db.client);
+        expect(db.upsert.mock.calls[0][0]).toMatchObject({ student_id: null, student_wallet_address: null });
+    });
+
+    it('links nobody when no student has proven the wallet', async () => {
+        const db = database({ linked: false });
+        await processEvent(credentialIssued(null), db.client);
+        expect(db.upsert.mock.calls[0][0]).toMatchObject({ student_id: null, student_wallet_address: STUDENT });
+    });
+
+    it('does not link a student who is only on another institution\'s list', async () => {
         const db = database({ listedBy: 'inst-2' });
         await processEvent(credentialIssued(null), db.client);
         expect(db.upsert.mock.calls[0][0]).toMatchObject({ student_id: null });

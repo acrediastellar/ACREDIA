@@ -7,14 +7,14 @@ import {
     parseCredentialCsv,
     validateCsvRow,
     validateCsvRows,
+    withStudents,
     type CsvCredentialRow,
 } from '../src/lib/batchCredentialImport';
 
 const validRow: CsvCredentialRow = {
     rowNumber: 1,
-    studentName: 'Jane Doe',
-    studentWalletAddress: 'GD4CT6FQBUTCG7A3X3QAYXZSZLLJYPMKJNIBD7UCTLKV7MX4XK66OIHU',
     studentEmail: 'jane@example.edu',
+    student: { id: 'stu-1', name: 'Jane Doe', email: 'jane@example.edu', walletAddress: null },
     credentialType: 'diploma',
     degree: 'Bachelor of Science',
     major: 'Computer Science',
@@ -33,8 +33,8 @@ describe('parseCredentialCsv', () => {
         const text = toCsvText(
             [...CSV_TEMPLATE_COLUMNS],
             [
-                ['Jane Doe', validRow.studentWalletAddress, 'jane@example.edu', 'diploma', 'BSc', 'CS', '3.8', '2025-01-01', '', ''],
-                ['John Roe', validRow.studentWalletAddress, '', 'certificate', 'Cert', '', '', '2025-02-01', '', '2099-12-31'],
+                ['jane@example.edu', '', 'diploma', 'BSc', 'CS', '3.8', '2025-01-01', '', ''],
+                ['', 'ENR-2', 'certificate', 'Cert', '', '', '2025-02-01', '', '2099-12-31'],
             ],
         );
 
@@ -43,19 +43,20 @@ describe('parseCredentialCsv', () => {
         expect(rows).toHaveLength(2);
         expect(rows[0].rowNumber).toBe(1);
         expect(rows[1].rowNumber).toBe(2);
-        expect(rows[0].studentName).toBe('Jane Doe');
+        expect(rows[0].studentEmail).toBe('jane@example.edu');
         expect(rows[1].studentEmail).toBeUndefined();
+        expect(rows[1].studentId).toBe('ENR-2');
         // expiresAt is optional: empty means the credential never expires.
         expect(rows[0].expiresAt).toBeUndefined();
         expect(rows[1].expiresAt).toBe('2099-12-31');
     });
 
     it('validates an optional expiry date: future accepted, past or malformed rejected', () => {
-        expect(validateCsvRow({ ...validRow, expiresAt: '2099-12-31' }, () => true)).toEqual([]);
-        expect(validateCsvRow({ ...validRow, expiresAt: '2000-01-01' }, () => true)).toContain(
+        expect(validateCsvRow({ ...validRow, expiresAt: '2099-12-31' })).toEqual([]);
+        expect(validateCsvRow({ ...validRow, expiresAt: '2000-01-01' })).toContain(
             'Expiry date cannot be in the past',
         );
-        expect(validateCsvRow({ ...validRow, expiresAt: '31/12/2099' }, () => true)).toContain(
+        expect(validateCsvRow({ ...validRow, expiresAt: '31/12/2099' })).toContain(
             'Enter a valid expiry date (YYYY-MM-DD)',
         );
     });
@@ -66,7 +67,7 @@ describe('parseCredentialCsv', () => {
 
         expect(rows).toEqual([]);
         expect(parseErrors.some((e) => e.includes('Missing required column'))).toBe(true);
-        expect(parseErrors.some((e) => e.includes('studentWalletAddress'))).toBe(true);
+        expect(parseErrors.some((e) => e.includes('studentEmail or studentId'))).toBe(true);
     });
 
     it('returns no rows for an empty (header-only) file without erroring', () => {
@@ -79,10 +80,10 @@ describe('parseCredentialCsv', () => {
     it('lowercases credentialType and trims whitespace on every field', () => {
         const text = toCsvText(
             [...CSV_TEMPLATE_COLUMNS],
-            [[' Jane Doe ', ` ${validRow.studentWalletAddress} `, '', ' DIPLOMA ', ' BSc ', '', '', '2025-01-01', '']],
+            [[' jane@example.edu ', '', ' DIPLOMA ', ' BSc ', '', '', '2025-01-01', '']],
         );
         const { rows } = parseCredentialCsv(text);
-        expect(rows[0].studentName).toBe('Jane Doe');
+        expect(rows[0].studentEmail).toBe('jane@example.edu');
         expect(rows[0].credentialType).toBe('diploma');
         expect(rows[0].degree).toBe('BSc');
     });
@@ -93,17 +94,16 @@ describe('validateCsvRow', () => {
         expect(validateCsvRow(validRow)).toEqual([]);
     });
 
-    it('reuses the shared field validation for name/wallet/degree/date', () => {
+    it('reuses the shared field validation, and needs a student from the list', () => {
         const errors = validateCsvRow({
             ...validRow,
-            studentName: '',
-            studentWalletAddress: 'not-a-wallet',
+            student: undefined,
+            studentError: 'No student on your list has the email x@y.z.',
             degree: '',
             issueDate: '2999-01-01',
         });
 
-        expect(errors).toContain('Enter the student’s name');
-        expect(errors).toContain('Enter a valid student wallet address. It starts with G and has 56 characters.');
+        expect(errors[0]).toBe('No student on your list has the email x@y.z.');
         expect(errors).toContain('Enter the degree or award name');
         expect(errors).toContain('Issue date cannot be in the future');
     });
@@ -131,10 +131,10 @@ describe('validateCsvRow', () => {
 
 describe('validateCsvRows', () => {
     it('pairs each row with its own error list', () => {
-        const results = validateCsvRows([validRow, { ...validRow, rowNumber: 2, studentName: '' }]);
+        const results = validateCsvRows([validRow, { ...validRow, rowNumber: 2, degree: '' }]);
         expect(results).toHaveLength(2);
         expect(results[0].errors).toEqual([]);
-        expect(results[1].errors).toContain('Enter the student’s name');
+        expect(results[1].errors).toContain('Enter the degree or award name');
     });
 });
 
@@ -177,6 +177,22 @@ describe('buildCsvTemplateString', () => {
         const { rows, parseErrors } = parseCredentialCsv(buildCsvTemplateString());
         expect(parseErrors).toEqual([]);
         expect(rows).toHaveLength(1);
-        expect(validateCsvRow(rows[0])).toEqual([]);
+        const [found] = withStudents(rows, [{ student: validRow.student! }]);
+        expect(validateCsvRow(found)).toEqual([]);
+    });
+});
+
+describe('withStudents', () => {
+    it('gives each row its own student or the reason there is none', () => {
+        const rows = [validRow, { ...validRow, rowNumber: 2 }, { ...validRow, rowNumber: 3 }].map((row) => ({
+            ...row,
+            student: undefined,
+        }));
+        const [first, second, third] = withStudents(rows, [{ student: validRow.student! }, { error: 'Not listed.' }]);
+
+        expect(validateCsvRow(first)).toEqual([]);
+        expect(validateCsvRow(second)).toEqual(['Not listed.']);
+        // An answer that is missing altogether must never pass as valid.
+        expect(validateCsvRow(third)).toHaveLength(1);
     });
 });

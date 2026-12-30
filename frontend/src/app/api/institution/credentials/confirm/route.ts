@@ -5,7 +5,6 @@ import { getServiceRoleClient, requireInstitutionRequest } from '@/lib/serverAut
 import { canWrite } from '@/lib/institutionMembership';
 import { captureException, structuredLog } from '@/lib/debug';
 import { verifyIssuedCredentialsTransaction } from '@/lib/credentialConfirmation';
-import { findStudentIdsByWallet } from '@/lib/studentWalletLink';
 import { documentEvidenceId } from '@/lib/credentialDocuments';
 import type { AcrediaVerifiableCredential } from '@/lib/verifiableCredential';
 
@@ -25,6 +24,7 @@ const CONFIRM_USER_QUOTA = {
 
 const confirmCredentialItemSchema = z.object({
     tokenId: z.string().trim().min(1, 'tokenId is required'),
+    studentId: z.string().uuid('studentId must be a student on your list'),
     metadata: z.record(z.string(), z.unknown()),
     documentPath: z.string().trim().min(1).max(500).nullable().optional(),
     documentSha256: z
@@ -153,11 +153,26 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        const studentIds = [...new Set(parsed.data.credentials.map((item) => item.studentId))];
+        const { data: ownStudents, error: studentError } = await supabase
+            .from('students')
+            .select('id')
+            .eq('institution_id', authCheck.institutionId)
+            .in('id', studentIds);
+        if (studentError) throw studentError;
+        if (ownStudents?.length !== studentIds.length) {
+            return NextResponse.json(
+                { success: false, error: 'A student in this request is not on your list.' },
+                { status: 403 },
+            );
+        }
+
         const verification = await verifyIssuedCredentialsTransaction({
             transactionHash: parsed.data.transactionHash,
             institutionWallet: institution.wallet_address,
             credentials: parsed.data.credentials.map((item) => ({
                 tokenId: item.tokenId,
+                studentId: item.studentId,
                 metadata: item.metadata as unknown as AcrediaVerifiableCredential,
                 documentPath: item.documentPath ?? null,
                 documentSha256: item.documentSha256?.toLowerCase() ?? null,
@@ -238,20 +253,11 @@ export async function POST(request: NextRequest) {
             });
         }
 
-        const studentWallets = Array.from(
-            new Set(rowsToWrite.map((row) => row.studentWalletAddress)),
-        );
-        const studentIdByWallet = await findStudentIdsByWallet(
-            supabase,
-            studentWallets,
-            authCheck.institutionId,
-        );
-
         // Upsert on token_id so any status-only row the indexer inserted first
         // is completed with the verified content. The DB defaults new rows to
         // active. Leave revocation columns out so a merge preserves chain status.
         const upsertPayloads = rowsToWrite.map((row) => ({
-            student_id: studentIdByWallet.get(row.studentWalletAddress) ?? null,
+            student_id: row.studentId,
             student_wallet_address: row.studentWalletAddress,
             institution_id: authCheck.institutionId,
             issuer_wallet_address: row.issuerWalletAddress,
