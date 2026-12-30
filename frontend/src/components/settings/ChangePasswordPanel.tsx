@@ -83,7 +83,8 @@ export function ChangePasswordPanel() {
                         aria-describedby="new-password-hint"
                     />
                     <p id="new-password-hint" className="text-xs text-muted-foreground">
-                        At least {MIN_PASSWORD_LENGTH} characters. A few unrelated words work well.
+                        At least {MIN_PASSWORD_LENGTH} characters, with an upper-case letter, a
+                        lower-case letter and a number.
                     </p>
                 </div>
 

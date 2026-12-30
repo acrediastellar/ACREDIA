@@ -22,7 +22,7 @@ Never send us a secret key, a recovery phrase or a password. We will never ask f
 |---|---|
 | **Proof** | The contract decides whether a credential is valid. A share page hashes the stored credential again and compares it with the chain, so a changed database row does not verify. |
 | **Personal data** | Only a hash goes on-chain. Documents are in private storage and open through links that expire after 5 minutes. A token ID alone shows no personal data. |
-| **Access** | Sessions are verified on the server for every request. Row level security applies to every table, and a browser session can only read the database, never write to it. Accounts are by invitation only. Administrators and institution staff need a code from an authenticator app as well as their password, and new passwords need at least 15 characters. |
+| **Access** | Sessions are verified on the server for every request. Row level security applies to every table, and a browser session can only read the database, never write to it. Accounts are by invitation only. Administrators and institution staff need a code from an authenticator app as well as their password. |
 | **Browser** | A strict content security policy with a new nonce per request, and same-origin checks on every signed-in API route. |
 | **Abuse** | Rate limits shared by all servers, with extra limits per account for actions that send email. |
 | **Contract** | Two-step ownership transfer, upgrades announced on-chain about 7 days ahead, an emergency pause, and an internal [security review](contracts/SECURITY_AUDIT.md). |

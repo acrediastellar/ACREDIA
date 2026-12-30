@@ -231,8 +231,7 @@ independent one in `SOROBAN_RPC_FALLBACK_URLS`.
   they must arrive. That needs custom SMTP and a domain with SPF, DKIM and DMARC
   ([email configuration](./ops/email-configuration.md)).
 - **Sign-in settings.** The mainnet Supabase project needs authenticator apps (TOTP)
-  turned on and a 15-character minimum password, the same as
-  `frontend/supabase/config.toml`. Without TOTP, no admin or institution can sign in.
+  turned on and the same password rules as `frontend/supabase/config.toml`. Without TOTP, no admin or institution can sign in.
 - **Hosting.** Mainnet needs a paid hosting plan, its own domain and its own
   Supabase project.
 

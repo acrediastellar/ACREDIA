@@ -21,27 +21,40 @@ export function isValidEmail(email: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(email));
 }
 
-/**
- * Length only: long passphrases are stronger than short ones with forced
- * symbols. Supabase enforces the same minimum (supabase/config.toml and the
- * hosted project). Existing shorter passwords keep working until changed.
- */
-export const MIN_PASSWORD_LENGTH = 15;
+/** Supabase enforces the same rules (supabase/config.toml and the hosted project). */
+export const MIN_PASSWORD_LENGTH = 8;
 
 export function getPasswordRequirements(password: string): PasswordRequirement[] {
     return [
         {
             id: 'length',
-            label: `At least ${MIN_PASSWORD_LENGTH} characters. A few unrelated words work well.`,
+            label: `At least ${MIN_PASSWORD_LENGTH} characters`,
             isMet: password.length >= MIN_PASSWORD_LENGTH,
+        },
+        {
+            id: 'uppercase',
+            label: 'One uppercase letter',
+            isMet: /[A-Z]/.test(password),
+        },
+        {
+            id: 'lowercase',
+            label: 'One lowercase letter',
+            isMet: /[a-z]/.test(password),
+        },
+        {
+            id: 'number',
+            label: 'One number',
+            isMet: /\d/.test(password),
         },
     ];
 }
 
 export function getPasswordValidationError(password: string) {
-    return password.length >= MIN_PASSWORD_LENGTH
-        ? ''
-        : `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+    const missingRequirement = getPasswordRequirements(password).find(
+        (requirement) => !requirement.isMet
+    );
+
+    return missingRequirement ? `Password must include ${missingRequirement.label.toLowerCase()}.` : '';
 }
 
 export function isEmailConfirmationError(message: string) {

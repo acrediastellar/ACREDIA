@@ -25,9 +25,9 @@ email and credentials. One stolen or reused password was enough to read them.
   console opens.
 - Each person can have two authenticators, main and backup. The last one cannot
   be removed in the app.
-- New passwords need at least 15 characters, with no required symbols. This
-  follows NIST SP 800-63B: length helps, forced symbols do not. Passwords set
-  earlier keep working until they are changed.
+- The password rule stays at 8 characters or more, with an upper-case letter, a
+  lower-case letter and a number. A 15-character minimum was considered and
+  rejected as too hard on users, now that staff also need a code.
 
 SMS codes were rejected: they cost money per message and can be taken over by
 moving a phone number to another SIM. Passkeys resist phishing better, but were
@@ -50,4 +50,5 @@ password is still needed, and a new authenticator is set up at the next sign-in.
   who has its password. Staff should set theirs up soon after this ships.
 - After a reset, API routes refuse the old session at once. Direct database reads
   can continue until its token expires, at most one hour.
+- Students have a password only, so for them that rule is the only protection.
 - A code can still be phished by a convincing fake site. Passkeys would fix that.
