@@ -17,6 +17,7 @@ type ApiKey = {
 
 export function ApiKeysManager() {
     const [keys, setKeys] = useState<ApiKey[]>([]);
+    const [canManage, setCanManage] = useState(false);
     const [loading, setLoading] = useState(true);
     const [creating, setCreating] = useState(false);
     const [newKeyName, setNewKeyName] = useState('');
@@ -30,10 +31,11 @@ export function ApiKeysManager() {
     const fetchKeys = async () => {
         setLoading(true);
         try {
-            const body = await api.get<{ success: true; apiKeys: ApiKey[] }>(
+            const body = await api.get<{ success: true; apiKeys: ApiKey[]; canManage: boolean }>(
                 '/api/institution/apikeys',
             );
             setKeys(body.apiKeys);
+            setCanManage(body.canManage);
         } catch (err) {
             if (err instanceof ApiAuthError && !err.payload) {
                 return;
@@ -137,26 +139,28 @@ export function ApiKeysManager() {
                 </div>
             )}
 
-            <form onSubmit={handleCreateKey} className="mt-6 flex items-end gap-3">
-                <div className="flex-1">
-                    <label htmlFor="key-name" className="block text-sm font-medium text-foreground mb-1">
-                        Name for the new key
-                    </label>
-                    <input
-                        id="key-name"
-                        type="text"
-                        value={newKeyName}
-                        onChange={(e) => setNewKeyName(e.target.value)}
-                        placeholder="Admissions system"
-                        className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                        required
-                    />
-                </div>
-                <Button type="submit" disabled={creating || !newKeyName.trim()}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Create key
-                </Button>
-            </form>
+            {canManage && (
+                <form onSubmit={handleCreateKey} className="mt-6 flex items-end gap-3">
+                    <div className="flex-1">
+                        <label htmlFor="key-name" className="block text-sm font-medium text-foreground mb-1">
+                            Name for the new key
+                        </label>
+                        <input
+                            id="key-name"
+                            type="text"
+                            value={newKeyName}
+                            onChange={(e) => setNewKeyName(e.target.value)}
+                            placeholder="Admissions system"
+                            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                            required
+                        />
+                    </div>
+                    <Button type="submit" disabled={creating || !newKeyName.trim()}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Create key
+                    </Button>
+                </form>
+            )}
 
             <div className="mt-8">
                 <h3 className="text-sm font-medium text-foreground mb-4">Your keys</h3>
@@ -181,7 +185,7 @@ export function ApiKeysManager() {
                                         <span>Created {new Date(apiKey.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                                     </div>
                                 </div>
-                                {!apiKey.revoked && (
+                                {canManage && !apiKey.revoked && (
                                     <Button
                                         variant="ghost"
                                         size="sm"

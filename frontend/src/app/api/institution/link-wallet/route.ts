@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
 
         const { data: institution, error: findError } = await supabase
             .from('institutions')
-            .select('id, wallet_address')
+            .select('id, wallet_address, status')
             .eq('id', membership.institutionId)
             .maybeSingle();
 
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        if (institution.wallet_address?.toLowerCase() === normalizedWallet.toLowerCase()) {
+        if (institution.wallet_address === normalizedWallet) {
             return NextResponse.json({
                 success: true,
                 walletAddress: institution.wallet_address,
@@ -154,7 +154,8 @@ export async function POST(request: NextRequest) {
             .update({
                 wallet_address: normalizedWallet,
                 verified: false,
-                status: 'pending',
+                // Only an admin lifts a suspension; a new wallet must not hide it.
+                status: institution.status === 'suspended' ? 'suspended' : 'pending',
                 authorization_tx_hash: null,
             })
             .eq('id', institution.id)

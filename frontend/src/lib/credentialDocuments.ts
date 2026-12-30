@@ -33,6 +33,22 @@ export function validateCredentialDocument(file: { type: string; size: number })
     return null;
 }
 
+/** Whether the file's own bytes are of the type it claims: a browser can claim any. */
+export function documentMatchesType(bytes: Uint8Array, mediaType: string): boolean {
+    const startsWith = (signature: number[]) => signature.every((byte, i) => bytes[i] === byte);
+    switch (mediaType) {
+        case 'application/pdf':
+            // PDF readers accept the header anywhere in the first 1024 bytes.
+            return new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF');
+        case 'image/jpeg':
+            return startsWith([0xff, 0xd8, 0xff]);
+        case 'image/png':
+            return startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        default:
+            return false;
+    }
+}
+
 /** Lowercase hex SHA-256, as stored in credentials.document_sha256. */
 export async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string> {
     const digest = await globalThis.crypto.subtle.digest('SHA-256', data as BufferSource);

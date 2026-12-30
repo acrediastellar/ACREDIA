@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { captureException } from './debug';
+import { getRedis } from './redis';
 import { runtimeConfig } from './runtimeConfig';
 
 /**
@@ -25,8 +26,8 @@ interface IssuerRow {
     created_at: string;
 }
 
-/** How long the /issuers page reuses a fetched list, matching the API's max-age. */
-export const ISSUER_REGISTRY_REVALIDATE_SECONDS = 300;
+/** The longest the /issuers page may keep showing an institution after it is suspended. */
+export const ISSUER_REGISTRY_MAX_AGE_SECONDS = 60;
 
 /**
  * Verified institutions, newest first. Throws on a database error.
@@ -63,26 +64,48 @@ export function createRegistryClient(fetchImpl?: typeof fetch): SupabaseClient |
     });
 }
 
+/** The list saved for this database, or null when there is none or Redis fails. */
+async function readSavedIssuers(key: string): Promise<PublicIssuer[] | null> {
+    try {
+        const saved = await getRedis()?.get<string>(key);
+        return saved ? (JSON.parse(saved) as PublicIssuer[]) : null;
+    } catch (error) {
+        captureException(error, { context: 'issuers page: reading the saved registry' });
+        return null;
+    }
+}
+
+async function saveIssuers(key: string, issuers: PublicIssuer[]): Promise<void> {
+    try {
+        await getRedis()?.set(key, JSON.stringify(issuers), { ex: ISSUER_REGISTRY_MAX_AGE_SECONDS });
+    } catch (error) {
+        captureException(error, { context: 'issuers page: saving the registry' });
+    }
+}
+
 /**
  * The registry for server-rendering /issuers, or null if it cannot be read
  * right now; the page then loads it in the browser from /api/issuers.
  *
- * Cached for ISSUER_REGISTRY_REVALIDATE_SECONDS, so page views do not each
- * query the database, and bounded by a timeout, so a slow database delays the
- * page by seconds at most.
+ * Saved in Redis so page views do not each query the database. Redis deletes
+ * the list when its time is up. Next's own cache would instead serve an expired
+ * list once more, however old, and show a suspended institution as verified.
  */
 export async function loadVerifiedIssuersForPage(): Promise<PublicIssuer[] | null> {
     const client = createRegistryClient((input, init) =>
-        fetch(input, {
-            ...init,
-            signal: AbortSignal.timeout(3_000),
-            next: { revalidate: ISSUER_REGISTRY_REVALIDATE_SECONDS },
-        }),
+        // Bounded, so a slow database delays the page by seconds at most.
+        fetch(input, { ...init, cache: 'no-store', signal: AbortSignal.timeout(3_000) }),
     );
     if (!client) return null;
 
+    const key = `issuers:${runtimeConfig.supabase.url}`;
+    const saved = await readSavedIssuers(key);
+    if (saved) return saved;
+
     try {
-        return await fetchVerifiedIssuers(client);
+        const issuers = await fetchVerifiedIssuers(client);
+        await saveIssuers(key, issuers);
+        return issuers;
     } catch (error) {
         captureException(error, { context: 'issuers page: server-rendered registry' });
         return null;

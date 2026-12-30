@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
+import { containsPattern } from '@/lib/searchFilters';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { structuredLog, captureException } from '@/lib/debug';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
@@ -123,14 +124,8 @@ export async function GET(request: NextRequest) {
         }
 
         if (search) {
-            // Escape PostgREST's `or` delimiters so a search term can never
-            // break out of the filter expression it is embedded in.
-            const safe = search.replace(/[,()\\]/g, ' ').trim();
-            if (safe) {
-                query = query.or(
-                    `name.ilike.%${safe}%,email.ilike.%${safe}%,student_ref.ilike.%${safe}%`,
-                );
-            }
+            const term = containsPattern(search);
+            query = query.or(`name.ilike.${term},email.ilike.${term},student_ref.ilike.${term}`);
         }
 
         const { data, error, count } = await query

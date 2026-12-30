@@ -10,6 +10,7 @@ vi.mock('@/lib/serverAuth', () => ({
         ok: true,
         userId: 'user-inst-test',
         institutionId: 'inst-1',
+        memberRole: 'owner',
     }),
     requireAuthenticatedRequest: vi.fn().mockResolvedValue({
         ok: true,

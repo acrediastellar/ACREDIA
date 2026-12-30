@@ -4,6 +4,7 @@ import {
     hasServiceRoleEnv,
     requireAuthenticatedRequest,
 } from '@/lib/serverAuth';
+import { containsPattern, dateParam } from '@/lib/searchFilters';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { captureException } from '@/lib/debug';
 import { resolveInstitutionForUser } from '@/lib/institutionMembership';
@@ -70,8 +71,8 @@ export async function GET(request: NextRequest) {
         const pageSize = Math.min(100, Math.max(1, isNaN(rawPageSize) ? 20 : rawPageSize));
         const search   = searchParams.get('search')   ?? '';
         const status   = searchParams.get('status')   ?? 'all';
-        const dateFrom = searchParams.get('dateFrom') ?? '';
-        const dateTo   = searchParams.get('dateTo')   ?? '';
+        const dateFrom = dateParam(searchParams.get('dateFrom'));
+        const dateTo   = dateParam(searchParams.get('dateTo'));
         const offset   = (page - 1) * pageSize;
 
         // ── Build paginated query ──────────────────────────────────────────────
@@ -87,12 +88,12 @@ export async function GET(request: NextRequest) {
         if (dateFrom) query = query.gte('issued_at', dateFrom);
         if (dateTo)   query = query.lte('issued_at', dateTo + 'T23:59:59Z');
         if (search.trim()) {
-            const term = search.trim();
+            const term = containsPattern(search.trim());
             query = query.or(
-                `token_id.ilike.%${term}%,` +
-                `metadata->credentialData->>studentName.ilike.%${term}%,` +
-                `metadata->credentialData->>degree.ilike.%${term}%,` +
-                `metadata->credentialData->>credentialType.ilike.%${term}%`
+                `token_id.ilike.${term},` +
+                `metadata->credentialData->>studentName.ilike.${term},` +
+                `metadata->credentialData->>degree.ilike.${term},` +
+                `metadata->credentialData->>credentialType.ilike.${term}`
             );
         }
 

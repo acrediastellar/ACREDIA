@@ -305,6 +305,7 @@ describe('functions created after this migration', () => {
                 await c.query(
                     'CREATE TABLE public.__rls_probe_t (id serial PRIMARY KEY, stamp text)',
                 );
+                await c.query('GRANT INSERT ON public.__rls_probe_t TO authenticated');
                 await c.query(`CREATE FUNCTION public.__rls_probe_stamp() RETURNS trigger
                                LANGUAGE plpgsql AS $$ BEGIN NEW.stamp := 'fired'; RETURN NEW; END $$`);
                 await c.query(`CREATE TRIGGER __rls_probe_trg BEFORE INSERT ON public.__rls_probe_t

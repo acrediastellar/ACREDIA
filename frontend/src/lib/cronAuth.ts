@@ -6,15 +6,14 @@ export type CronAuthResult =
     | { ok: true }
     | { ok: false; status: number; error: string };
 
-function constantTimeEquals(a: string, b: string): boolean {
-    const left = Buffer.from(a, 'utf8');
-    const right = Buffer.from(b, 'utf8');
-    // timingSafeEqual throws on length mismatch, which would itself leak the
-    // secret's length, so compare a fixed-size digest of the inputs instead.
-    if (left.length !== right.length) {
-        return false;
-    }
-    return timingSafeEqual(left, right);
+function matchesSecret(offered: string, secret: string): boolean {
+    const expected = Buffer.from(secret, 'utf8');
+    const given = Buffer.from(offered, 'utf8');
+    // timingSafeEqual needs equal lengths, and refusing early would leak the
+    // secret's length, so the offer is fitted to it and the lengths checked last.
+    const fitted = Buffer.alloc(expected.length);
+    given.copy(fitted);
+    return timingSafeEqual(fitted, expected) && given.length === expected.length;
 }
 
 /**
@@ -42,7 +41,7 @@ export function authorizeCronRequest(
     const header = request.headers.get('authorization') ?? '';
     const match = /^Bearer\s+(.+)$/i.exec(header.trim());
 
-    if (!match || !constantTimeEquals(match[1], secret)) {
+    if (!match || !matchesSecret(match[1], secret)) {
         return { ok: false, status: 401, error: 'Unauthorized' };
     }
 

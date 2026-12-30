@@ -25,7 +25,7 @@ export async function sendEmail({ to, subject, html }: SendEmailOptions): Promis
     const resendApiKey = process.env.RESEND_API_KEY;
 
     if (!resendApiKey) {
-        structuredLog('WARN', 'RESEND_API_KEY is not set. Email not sent.', 'system', { to, subject });
+        structuredLog('WARN', 'RESEND_API_KEY is not set. Email not sent.', 'system', { subject });
         return false;
     }
 
@@ -48,11 +48,11 @@ export async function sendEmail({ to, subject, html }: SendEmailOptions): Promis
 
         if (!response.ok) {
             const errorData = await response.text();
-            structuredLog('ERROR', 'Failed to send email via Resend', 'system', { status: response.status, errorData, to });
+            structuredLog('ERROR', 'Failed to send email via Resend', 'system', { status: response.status, errorData });
             return false;
         }
 
-        structuredLog('INFO', 'Email sent successfully', 'system', { to, subject });
+        structuredLog('INFO', 'Email sent successfully', 'system', { subject });
         return true;
     } catch (error) {
         structuredLog('ERROR', 'Exception while sending email', 'system', { error: error instanceof Error ? error.message : String(error) });

@@ -246,4 +246,16 @@ describe('institution link wallet route', () => {
         });
         expect(mockUpdate).not.toHaveBeenCalled();
     });
+
+    it('keeps a suspended institution suspended when it links a new wallet', async () => {
+        mockMaybeSingle.mockResolvedValue({
+            data: { id: 'institution-1', wallet_address: null, status: 'suspended' },
+            error: null,
+        });
+
+        const response = await POST(request({ walletAddress, ...proof }));
+
+        expect(response.status).toBe(200);
+        expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'suspended', verified: false }));
+    });
 });

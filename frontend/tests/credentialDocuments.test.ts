@@ -77,6 +77,14 @@ describe('POST /api/institution/documents', () => {
         });
     });
 
+    it('refuses a file whose contents are not what it claims to be', async () => {
+        const res = await POST(
+            request(new File(['<script>alert(1)</script>'], 'Diploma.pdf', { type: 'application/pdf' })),
+        );
+        expect(res.status).toBe(400);
+        expect(upload).not.toHaveBeenCalled();
+    });
+
     it('refuses callers who are not signed in as an institution', async () => {
         mockRequireInstitutionRequest.mockResolvedValue({
             ok: false,

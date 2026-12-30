@@ -1,8 +1,11 @@
 import { NextResponse, NextRequest } from 'next/server';
+import { z } from 'zod';
 import { getServiceRoleClient, requireInstitutionRequest } from '@/lib/serverAuth';
 import { hashApiKey } from '@/lib/apiKey';
+import { canWrite } from '@/lib/institutionMembership';
 import { captureException } from '@/lib/debug';
 import { enforceRateLimit } from '@/lib/rateLimit';
+import { validationMessage } from '@/lib/validationMessage';
 import { randomBytes } from 'crypto';
 
 // Coarse per-IP guard against anonymous floods before auth runs.
@@ -21,22 +24,39 @@ const INSTITUTION_APIKEYS_CREATE_QUOTA = {
     prefix: 'institution-apikeys-user',
 } as const;
 
+const createSchema = z.object({
+    name: z.string().trim().min(1, 'Name is required').max(100, 'Name must be 100 characters or fewer'),
+});
+const revokeSchema = z.object({ id: z.string().uuid() });
+
+/** The caller's institution, or the refusal to send back. Viewers may look but not change keys. */
+async function authorize(request: NextRequest, { write }: { write: boolean }) {
+    const fail = (error: string, status: number) => ({
+        ok: false as const,
+        response: NextResponse.json({ success: false, error }, { status }),
+    });
+
+    const limited = await enforceRateLimit(request, INSTITUTION_APIKEYS_IP_LIMIT);
+    if (limited) return { ok: false as const, response: limited };
+
+    const auth = await requireInstitutionRequest(request);
+    if (!auth.ok) return fail(auth.error, auth.status);
+    if (!auth.institutionId) return fail('Institution not found', 404);
+
+    const canManage = auth.memberRole !== null && canWrite(auth.memberRole);
+    if (write && !canManage) return fail('Your role does not permit managing API keys', 403);
+
+    return { ok: true as const, institutionId: auth.institutionId, canManage };
+}
+
 function generateRandomKey() {
     return 'sk_acredia_' + randomBytes(24).toString('base64url');
 }
 
 export async function GET(request: NextRequest) {
     try {
-        const auth = await requireInstitutionRequest(request);
-        if (!auth.ok) {
-            return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
-        }
-        if (!auth.institutionId) {
-            return NextResponse.json(
-                { success: false, error: 'Institution not found' },
-                { status: 404 },
-            );
-        }
+        const auth = await authorize(request, { write: false });
+        if (!auth.ok) return auth.response;
 
         const supabase = getServiceRoleClient();
         const { data: apiKeys, error } = await supabase
@@ -49,7 +69,7 @@ export async function GET(request: NextRequest) {
             throw error;
         }
 
-        return NextResponse.json({ success: true, apiKeys });
+        return NextResponse.json({ success: true, apiKeys, canManage: auth.canManage });
     } catch (err) {
         captureException(err, { context: 'GET /api/institution/apikeys' });
         return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
@@ -58,19 +78,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
     try {
-        const ipRateLimitResponse = await enforceRateLimit(request, INSTITUTION_APIKEYS_IP_LIMIT);
-        if (ipRateLimitResponse) return ipRateLimitResponse;
-
-        const auth = await requireInstitutionRequest(request);
-        if (!auth.ok) {
-            return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
-        }
-        if (!auth.institutionId) {
-            return NextResponse.json(
-                { success: false, error: 'Institution not found' },
-                { status: 404 },
-            );
-        }
+        const auth = await authorize(request, { write: true });
+        if (!auth.ok) return auth.response;
 
         const quotaRateLimitResponse = await enforceRateLimit(request, {
             ...INSTITUTION_APIKEYS_CREATE_QUOTA,
@@ -78,11 +87,14 @@ export async function POST(request: NextRequest) {
         });
         if (quotaRateLimitResponse) return quotaRateLimitResponse;
 
-        const body = await request.json().catch(() => ({}));
-        const name = body.name?.trim();
-        if (!name) {
-            return NextResponse.json({ success: false, error: 'Name is required' }, { status: 400 });
+        const parsed = createSchema.safeParse(await request.json().catch(() => null));
+        if (!parsed.success) {
+            return NextResponse.json(
+                { success: false, error: validationMessage(parsed.error) },
+                { status: 400 },
+            );
         }
+        const { name } = parsed.data;
 
         const supabase = getServiceRoleClient();
         const cleartextKey = generateRandomKey();
@@ -117,28 +129,19 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
     try {
-        const auth = await requireInstitutionRequest(request);
-        if (!auth.ok) {
-            return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
-        }
-        if (!auth.institutionId) {
-            return NextResponse.json(
-                { success: false, error: 'Institution not found' },
-                { status: 404 },
-            );
-        }
+        const auth = await authorize(request, { write: true });
+        if (!auth.ok) return auth.response;
 
-        const body = await request.json().catch(() => ({}));
-        const id = body.id;
-        if (!id) {
-            return NextResponse.json({ success: false, error: 'ID is required' }, { status: 400 });
+        const parsed = revokeSchema.safeParse(await request.json().catch(() => null));
+        if (!parsed.success) {
+            return NextResponse.json({ success: false, error: 'Invalid API key id' }, { status: 400 });
         }
 
         const supabase = getServiceRoleClient();
         const { error } = await supabase
             .from('api_keys')
             .update({ revoked: true })
-            .eq('id', id)
+            .eq('id', parsed.data.id)
             .eq('institution_id', auth.institutionId);
 
         if (error) {

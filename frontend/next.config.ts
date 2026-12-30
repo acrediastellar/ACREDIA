@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 import { buildSecurityHeaders } from './src/lib/securityHeaders';
 
 const nextConfig: NextConfig = {
+    poweredByHeader: false,
     allowedDevOrigins: ['127.0.0.1'],
 
     // ── Security headers ────────────────────────────────────────────────────

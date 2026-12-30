@@ -100,7 +100,7 @@ function createVerifyRequest(token: string, index = 0) {
 }
 
 function createDocumentRequest(index = 0) {
-    const file = new File([new Uint8Array(64)], 'credential.pdf', { type: 'application/pdf' });
+    const file = new File(['%PDF-1.7', new Uint8Array(56)], 'credential.pdf', { type: 'application/pdf' });
     const formData = new FormData();
     formData.append('file', file, file.name);
 

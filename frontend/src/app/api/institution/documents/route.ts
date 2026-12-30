@@ -6,6 +6,7 @@ import { captureException } from '@/lib/debug';
 import {
     CREDENTIAL_DOCUMENTS_BUCKET,
     credentialDocumentExtension,
+    documentMatchesType,
     sha256Hex,
     validateCredentialDocument,
 } from '@/lib/credentialDocuments';
@@ -90,6 +91,12 @@ export async function POST(request: NextRequest) {
         }
 
         const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!documentMatchesType(bytes, file.type)) {
+            return NextResponse.json(
+                { success: false, error: 'This file is not a valid PDF, JPG or PNG.' },
+                { status: 400 },
+            );
+        }
         const sha256 = await sha256Hex(bytes);
         // Random name inside the institution's folder: the path reveals
         // nothing about the student and cannot be guessed.
