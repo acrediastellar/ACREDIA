@@ -109,10 +109,9 @@ sources in order and stops at the first match:
 > `institutions` row does not re-grant issuer access to a user whose
 > profile says `student` (`tests/serverAuth.institution.test.ts`).
 
-Wrappers: `resolveUserRoleClient(client, user)` for `AuthProvider`, and
-`resolveUserRoleServer(client, userId)` for routes, which fetches the user via
-`auth.admin.getUserById()` first. Both sides share one resolver, so a role
-check can never drift between browser and server.
+The route guards call `resolveUserRole` directly; `AuthProvider` calls it through
+`resolveUserRoleClient(client, user)`, which adds the test session. Both sides
+share one resolver, so a role check cannot drift between browser and server.
 
 ---
 
@@ -288,6 +287,6 @@ Both the profile role **and** the allowlist must match for
 | Admin only, in a route                 | `requireAdminRequest(request)`                        |
 | Issuer only, in a route                | `requireInstitutionRequest(request)`                  |
 | Verified session in a server component | `getServerSession()` from `@/lib/supabaseServer`      |
-| Role from a user id, on the server     | `resolveUserRoleServer(serviceClient, userId)`        |
+| Role of a verified user, on the server | `resolveUserRole(serviceClient, user)`                |
 | Safe `next=` redirect                  | `sanitizeAuthRedirect(next)` from `@/lib/authFlow`    |
 | Signed-in server in Playwright         | `acredia-e2e-session` cookie, `tests/playwright/e2e-support.ts` |

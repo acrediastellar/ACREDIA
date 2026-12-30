@@ -13,13 +13,6 @@ export type PasswordRequirement = {
     isMet: boolean;
 };
 
-export type RegisterValidationInput = {
-    name: string;
-    email: string;
-    password: string;
-    confirmPassword: string;
-};
-
 export function normalizeEmail(email: string) {
     return email.trim().toLowerCase();
 }
@@ -59,27 +52,6 @@ export function getPasswordValidationError(password: string) {
     );
 
     return missingRequirement ? `Password must include ${missingRequirement.label.toLowerCase()}.` : '';
-}
-
-export function validateRegistrationInput(input: RegisterValidationInput) {
-    if (!input.name.trim()) {
-        return 'Please enter your name.';
-    }
-
-    if (!isValidEmail(input.email)) {
-        return 'Please enter a valid email address.';
-    }
-
-    const passwordError = getPasswordValidationError(input.password);
-    if (passwordError) {
-        return passwordError;
-    }
-
-    if (input.password !== input.confirmPassword) {
-        return 'Passwords do not match.';
-    }
-
-    return '';
 }
 
 export function isEmailConfirmationError(message: string) {

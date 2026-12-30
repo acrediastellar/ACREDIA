@@ -70,8 +70,3 @@ export function capabilitiesFor(walletId: string): WalletCapabilities {
         signMessage: !NO_MESSAGE_SIGNING.has(walletId),
     };
 }
-
-/** True when this wallet can sign the message that links it. */
-export function supportsMessageSigning(walletId: string): boolean {
-    return capabilitiesFor(walletId).signMessage;
-}
