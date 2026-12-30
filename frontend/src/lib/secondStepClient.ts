@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import { MAX_AUTHENTICATORS } from './secondStep';
 import { supabase } from './supabase';
 
@@ -66,6 +65,8 @@ export async function startAuthenticatorSetup(): Promise<AuthenticatorSetup> {
     });
     if (error) throw new Error(friendlyMessage(error));
 
+    // Loaded here because only a setup needs it, not every sign-in.
+    const { default: QRCode } = await import('qrcode');
     return {
         id: data.id,
         qrCode: await QRCode.toDataURL(data.totp.uri, { width: 208, margin: 2 }),
