@@ -14,8 +14,10 @@ import {
     setLastKnownVerification,
     type LastKnownVerification,
 } from '../src/lib/verificationCache';
+import { runtimeConfig } from '../src/lib/runtimeConfig';
 
 const REDIS = 'https://redis.test';
+const key = (kind: string, id: string) => `verify:${runtimeConfig.contracts.CREDENTIAL_NFT}:${kind}:${id}`;
 
 function record(overrides: Partial<LastKnownVerification> = {}): LastKnownVerification {
     return {
@@ -86,7 +88,7 @@ describe('last known verification', () => {
         await setLastKnownVerification('7', record());
 
         await expect(getLastKnownVerification('7')).resolves.toEqual(record());
-        expect(ttls.get('verify:last-known:7')).toBe(LAST_KNOWN_TTL_SECONDS);
+        expect(ttls.get(key('last-known', '7'))).toBe(LAST_KNOWN_TTL_SECONDS);
     });
 
     it('is null when nothing was recorded', async () => {
@@ -101,14 +103,14 @@ describe('last known verification', () => {
         await setLastKnownVerification('7', record({ revoked: true, checkedAt: 2 }));
         await setLastKnownVerification('7', record({ revoked: false, checkedAt: 1 }));
 
-        expect(JSON.parse(store.get('verify:last-known:7') as string).revoked).toBe(false);
+        expect(JSON.parse(store.get(key('last-known', '7')) as string).revoked).toBe(false);
         await expect(getLastKnownVerification('7')).resolves.toMatchObject({ revoked: true });
     });
 
     it('never sets the revoked-seen flag for an unrevoked credential', async () => {
         const { store } = stubRedis();
         await setLastKnownVerification('7', record());
-        expect(store.has('verify:revoked-seen:7')).toBe(false);
+        expect(store.has(key('revoked-seen', '7'))).toBe(false);
     });
 
     it.each([
@@ -119,7 +121,7 @@ describe('last known verification', () => {
         ['a missing on-chain hash', JSON.stringify({ ...record(), onChain: { ...record().onChain, hash: '' } })],
         ['no on-chain record', JSON.stringify({ ...record(), onChain: null })],
     ])('ignores a record with %s rather than serve it', async (_name, raw) => {
-        stubRedis({ 'verify:last-known:7': raw });
+        stubRedis({ [key('last-known', '7')]: raw });
         await expect(getLastKnownVerification('7')).resolves.toBeNull();
     });
 
@@ -144,11 +146,11 @@ describe('short-lived flags', () => {
         await setCachedRevocationStatus('7', flag);
         await setCachedIssuerAuthorization('GISSUER', flag);
 
-        expect(store.get('verify:revoked:7')).toBe(flag ? '1' : '0');
+        expect(store.get(key('revoked', '7'))).toBe(flag ? '1' : '0');
         await expect(getCachedRevocationStatus('7')).resolves.toBe(flag);
         await expect(getCachedIssuerAuthorization('GISSUER')).resolves.toBe(flag);
-        expect(ttls.get('verify:revoked:7')).toBe(REVOCATION_TTL_SECONDS);
-        expect(ttls.get('verify:issuer:GISSUER')).toBe(REVOCATION_TTL_SECONDS);
+        expect(ttls.get(key('revoked', '7'))).toBe(REVOCATION_TTL_SECONDS);
+        expect(ttls.get(key('issuer', 'GISSUER'))).toBe(REVOCATION_TTL_SECONDS);
     });
 
     it('is a miss, not an error, when Redis refuses the request or the URL is invalid', async () => {
@@ -171,5 +173,42 @@ describe('short-lived flags', () => {
 
         expect(logged.join()).toContain('ERR max requests limit');
         expect(logged.join()).not.toContain('GSTUDENT');
+    });
+});
+
+describe('a credential issued without a wallet', () => {
+    it('keeps its last known answer for an outage', async () => {
+        stubRedis();
+        const saved = record({ onChain: { ...record().onChain, student: null } });
+        await setLastKnownVerification('7', saved);
+        await expect(getLastKnownVerification('7')).resolves.toEqual(saved);
+    });
+});
+
+describe('a contract switch', () => {
+    const OLD = 'CAOCOUFTSF7G2YTHT2W6SD6YDHJY4ZD72U2BVFM3JQ7L4XTENZHGLUKS';
+    const NEW = 'CCHPRXMXPLESINFFWNEE2NJLCS5CZXDCBQ46AURMCKWTN4CJOXN6JKGO';
+
+    async function cacheFor(contractId: string) {
+        vi.resetModules();
+        vi.stubEnv('NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT', contractId);
+        return import('../src/lib/verificationCache');
+    }
+
+    it('never answers for the new contract with what the old one said', async () => {
+        // Token IDs start again at 1 on every contract, so both have a token 7.
+        stubRedis();
+        const old = await cacheFor(OLD);
+        await old.setCachedImmutableData('7', { onChain: record().onChain });
+        await old.setCachedRevocationStatus('7', true);
+        await old.setCachedIssuerAuthorization('GISSUER', true);
+        await old.setLastKnownVerification('7', record({ revoked: true }));
+        await expect(old.getCachedImmutableData('7')).resolves.not.toBeNull();
+
+        const current = await cacheFor(NEW);
+        await expect(current.getCachedImmutableData('7')).resolves.toBeNull();
+        await expect(current.getCachedRevocationStatus('7')).resolves.toBeNull();
+        await expect(current.getCachedIssuerAuthorization('GISSUER')).resolves.toBeNull();
+        await expect(current.getLastKnownVerification('7')).resolves.toBeNull();
     });
 });
