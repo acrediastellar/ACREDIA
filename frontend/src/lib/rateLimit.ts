@@ -29,6 +29,15 @@ export function getRateLimiterMode(): RateLimiterMode {
     return currentMode;
 }
 
+/**
+ * True when a shared limiter is set up, whether or not it has been used yet.
+ * Decide with this, not with the mode, whether to serve a request: the mode
+ * stays 'in-memory-unconfigured' until the first request has been counted.
+ */
+export function isRateLimiterConfigured(): boolean {
+    return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+}
+
 type RateLimitOptions = {
     windowSeconds: number;
     maxRequests: number;
