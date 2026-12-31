@@ -50,7 +50,7 @@ export const metadata: Metadata = {
         ...twitterAccount(),
     },
     // Favicon/icons are provided by the file-based conventions in this directory
-    // (src/app/favicon.ico and src/app/icon.png), so the browser's default
+    // (favicon.ico, icon.svg and apple-icon.png in src/app), so the browser's default
     // `/favicon.ico` request resolves on every route — including error pages.
     other: {
         // Identifies this server as Acredia to the Playwright global setup, so

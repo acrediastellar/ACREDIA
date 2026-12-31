@@ -48,7 +48,7 @@ export function SiteFooter() {
                     <div className="col-span-2 max-w-xs lg:col-span-1">
                         <SiteLink href="/" className="flex items-center gap-2.5" aria-label="Acredia home">
                             <Image
-                                src="/logo.png"
+                                src="/logo.svg"
                                 alt=""
                                 width={44}
                                 height={44}

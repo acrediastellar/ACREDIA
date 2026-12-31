@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="44 130 1170 1170"><defs>
+<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="181" y1="1000" x2="1077" y2="500"><stop offset="0" stop-color="#bf9350"/><stop offset=".55" stop-color="#f4dfa6"/><stop offset="1" stop-color="#dcb671"/></linearGradient>
+<linearGradient id="navy" gradientUnits="userSpaceOnUse" x1="900" y1="300" x2="350" y2="1100"><stop offset="0" stop-color="#1f4a73"/><stop offset="1" stop-color="#0a2540"/></linearGradient>
+<linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="282" y1="76" x2="912" y2="215"><stop offset="0" stop-color="#cfd7e1"/><stop offset="1" stop-color="#eef1f5"/></linearGradient>
+</defs><path fill="url(#gold)" d="M629 150L1099 262V730C1099 930 990 1050 860 1140C790 1188 706 1236 629 1280C552 1236 468 1188 398 1140C268 1050 159 930 159 730V262Z"/><path fill="#0a2540" d="M629 250L1002 339V730C1002 890 912 988 806 1062C748 1102 690 1136 629 1170C568 1136 510 1102 452 1062C346 988 256 890 256 730V339Z"/><path fill="url(#gold)" d="M545 505L611 632L402 1063L318 960ZM585 420H705L940 960L856 1064L767 872H560L607 774H722Z"/></svg>

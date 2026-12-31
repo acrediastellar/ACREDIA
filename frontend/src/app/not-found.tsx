@@ -10,7 +10,7 @@ export default function NotFound() {
             <div aria-hidden="true" className="hero-rosette" />
             <div className="container-shell py-8">
                 <Link href="/" className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight">
-                    <span aria-hidden="true" className="h-11 w-11 bg-[url(/logo.png)] bg-contain bg-center bg-no-repeat" />
+                    <span aria-hidden="true" className="h-11 w-11 bg-[url(/logo.svg)] bg-contain bg-center bg-no-repeat" />
                     Acredia
                 </Link>
             </div>

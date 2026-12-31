@@ -68,7 +68,7 @@ export async function brandCard({ eyebrow, title, description }: BrandCardText):
             >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                     {/* eslint-disable-next-line @next/next/no-img-element -- next/og renders plain <img> */}
-                    <img src={logoSrc} width={64} height={67} alt="" />
+                    <img src={logoSrc} width={72} height={72} alt="" />
                     <span style={{ fontSize: 40, fontWeight: 600 }}>Acredia</span>
                 </div>
 
