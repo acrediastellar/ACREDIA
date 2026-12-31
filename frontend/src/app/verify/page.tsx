@@ -2,9 +2,9 @@
 
 import { Suspense, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { RouteStateScreen } from '@/components/route-state/RouteStateScreen';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VerificationLoading } from '@/components/verify/VerificationLoading';
 import { VerificationPageShell } from '@/components/verify/VerificationPageShell';
 import { VerificationReport } from '@/components/verify/VerificationReport';
 import { VerificationVerdict } from '@/components/verify/VerificationVerdict';
@@ -123,15 +123,7 @@ function VerifyContent() {
 
 export default function VerifyPage() {
     return (
-        <Suspense
-            fallback={
-                <RouteStateScreen
-                    title="Loading verification"
-                    description="Preparing the credential verification experience..."
-                    variant="loading"
-                />
-            }
-        >
+        <Suspense fallback={<VerificationLoading />}>
             <VerifyContent />
         </Suspense>
     );

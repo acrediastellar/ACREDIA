@@ -3,23 +3,55 @@ import {
     Download,
     Fingerprint,
     Globe2,
-    GraduationCap,
+    Link2,
     Infinity as InfinityIcon,
     Share2,
     ShieldCheck,
     Smartphone,
     Zap,
 } from 'lucide-react';
+import { QrMark } from '@/components/marketing/QrMark';
 import { SolutionPage } from '@/components/marketing/SolutionPage';
+import { getSiteUrl } from '@/lib/siteUrl';
+
+/** A credential being shared by link and QR code. Sample data; the QR code opens the verification page. */
+function ShareVisual() {
+    return (
+        <div className="mx-auto w-full max-w-md rounded-2xl bg-white p-6 text-foreground shadow-xl sm:p-8 lg:mr-0">
+            <p className="text-sm text-muted-foreground">Sample credential</p>
+            <p className="mt-1 text-xl font-semibold">Bachelor of Science</p>
+            <p className="mt-1 text-sm text-muted-foreground">Example University, 2026</p>
+            <div className="mt-6 flex items-center gap-5">
+                <QrMark
+                    value={`${getSiteUrl()}/verify`}
+                    label="QR code that opens the Acredia verification page"
+                    className="h-28 w-28 shrink-0 rounded-lg border border-border"
+                />
+                <p className="text-sm leading-6 text-muted-foreground">
+                    Show the code in person, or send the link by email or message.
+                </p>
+            </div>
+            <p className="row-in mt-6 flex items-center gap-3 rounded-xl bg-secondary px-4 py-3 text-sm" style={{ animationDelay: '700ms' }}>
+                <Link2 className="h-4 w-4 shrink-0 text-gold" />
+                Link sent to an employer
+            </p>
+            <p className="row-in mt-3 flex items-center gap-3 rounded-xl bg-success px-4 py-3 text-sm font-medium text-white" style={{ animationDelay: '1700ms' }}>
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                The employer sees: credential verified
+            </p>
+        </div>
+    );
+}
 
 export default function StudentsSolutionPage() {
     return (
         <SolutionPage
-            eyebrow="For students"
-            eyebrowIcon={GraduationCap}
-            title="Own your academic"
-            titleHighlight="achievements."
-            description="See the credentials your institution has issued to you, and share them with a link that any employer can check in seconds."
+            title="What you earned, ready to show anyone"
+            description="Keep the credentials your institution issues to you in one place, and share them with a link that any employer or university can check in seconds."
+            visual={<ShareVisual />}
+            featuresTitle="Yours to keep, yours to share"
+            stepsTitle="How you get your credentials"
+            benefitsTitle="Why it helps you"
             primaryCta={{ label: 'Sign in', href: '/auth/login' }}
             features={[
                 {

@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL } from '@/lib/contact';
+import { OnThisPage } from '@/components/marketing/OnThisPage';
+import { Scrollable } from '@/components/marketing/Scrollable';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -13,14 +15,27 @@ export const metadata: Metadata = pageMetadata({
 
 const LAST_UPDATED = '23 December 2026';
 
+const SECTIONS = [
+    { id: 'definitions', title: 'Definitions' },
+    { id: 'scope', title: 'Subject matter & scope' },
+    { id: 'processor-obligations', title: 'Processor obligations' },
+    { id: 'controller-obligations', title: 'Controller obligations' },
+    { id: 'on-chain-immutability', title: 'On-chain data & erasure' },
+    { id: 'security', title: 'Security measures (Art. 32)' },
+    { id: 'breach', title: 'Personal data breach notification' },
+    { id: 'transfers', title: 'International transfers' },
+    { id: 'duration', title: 'Duration & termination' },
+    { id: 'sub-processors', title: 'Schedule A — Data categories' },
+    { id: 'schedule-b', title: 'Schedule B — Sub-processors' },
+];
+
 export default function DpaPage() {
     return (
-        <div className="container-shell py-16 sm:py-24">
-            <div className="mx-auto max-w-3xl">
+        <div className="container-shell grid gap-16 py-14 sm:py-20 lg:grid-cols-[minmax(0,48rem)_16rem] lg:justify-between">
+            <div className="min-w-0">
                 {/* Header */}
                 <div className="mb-12">
-                    <p className="text-sm font-medium text-muted-foreground">Legal</p>
-                    <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">
+                    <h1 className="text-4xl font-bold sm:text-5xl tracking-tight text-foreground">
                         Data Processing Agreement
                     </h1>
                     <p className="mt-3 text-muted-foreground leading-7">
@@ -50,7 +65,7 @@ export default function DpaPage() {
 
                     {/* Service-stage notice */}
                     <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                        <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                        <p className="text-sm font-semibold text-amber-800">
                             Service stage: Stellar test network
                         </p>
                         <p className="mt-2 text-sm leading-7 text-muted-foreground">
@@ -108,7 +123,7 @@ export default function DpaPage() {
                     <section aria-labelledby="on-chain-immutability">
                         <h2 id="on-chain-immutability" className="text-2xl font-semibold">5. On-chain data &amp; erasure</h2>
                         <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                            <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                            <p className="text-sm font-semibold text-amber-800">
                                 Blockchain immutability notice
                             </p>
                             <p className="mt-2 text-sm leading-7 text-muted-foreground">
@@ -195,7 +210,7 @@ export default function DpaPage() {
 
                     <section aria-labelledby="sub-processors">
                         <h2 id="sub-processors" className="text-2xl font-semibold">Schedule A — Data categories</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Data categories, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -222,12 +237,12 @@ export default function DpaPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     <section aria-labelledby="schedule-b">
                         <h2 id="schedule-b" className="text-2xl font-semibold">Schedule B — Sub-processors</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Sub-processors, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -258,7 +273,7 @@ export default function DpaPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     {/* Related links */}
@@ -272,6 +287,7 @@ export default function DpaPage() {
                     </div>
                 </div>
             </div>
+            <OnThisPage sections={SECTIONS} />
         </div>
     );
 }

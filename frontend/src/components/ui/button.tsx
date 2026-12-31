@@ -13,8 +13,10 @@ const buttonVariants = cva(
                 default:
                     'bg-primary text-primary-foreground shadow-sm hover:bg-[color-mix(in_srgb,var(--primary)_90%,white)] hover:shadow-md',
                 brand: 'bg-primary text-primary-foreground shadow-sm hover:bg-[color-mix(in_srgb,var(--primary)_90%,white)] hover:shadow-md',
-                // Gold accent — high-emphasis, sparing use
-                gold: 'bg-gold text-gold-foreground shadow-sm hover:bg-[color-mix(in_srgb,var(--gold)_90%,black)] hover:shadow-md',
+                // Gold accent — the main action on a navy surface
+                gold: 'bg-[var(--gold-400)] text-[var(--navy-900)] shadow-sm hover:bg-[color-mix(in_srgb,var(--gold-400)_82%,white)] hover:shadow-md',
+                // Second action on a navy surface
+                onNavy: 'border border-white/30 text-white hover:border-white/50 hover:bg-white/10',
                 // Neutral surface button
                 surface:
                     'border border-border bg-card text-card-foreground shadow-xs hover:bg-secondary hover:shadow-sm',

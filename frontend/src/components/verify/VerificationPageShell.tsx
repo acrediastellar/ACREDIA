@@ -1,10 +1,10 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 
 /**
- * The one layout every `/verify` state shares.
+ * The one layout every `/verify` state shares, inside the navbar and footer
+ * that app/verify/layout.tsx adds.
  *
  * The page used to branch into eight full-page returns, each with its own
  * container, spacing, and `<h1>`. Screen readers heard a different page title
@@ -20,23 +20,17 @@ export function VerificationPageShell({
     children: ReactNode;
 }) {
     return (
-        <div className="min-h-dvh bg-secondary/30 print:bg-white">
-            <div className="print:hidden">
-                <SiteNavbar />
-            </div>
-
-            <main className="container-shell py-6 sm:py-8 print:py-0">
+            <main id="main" className="container-shell flex-1 py-10 sm:py-14 print:py-0">
                 <div className="mx-auto w-full max-w-3xl">
-                    <header className="mb-5">
-                        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                    <header className="mb-7">
+                        <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
                             Credential Verification
                         </h1>
-                        {lede && <p className="mt-1 text-sm text-muted-foreground">{lede}</p>}
+                        {lede && <p className="mt-2 text-muted-foreground">{lede}</p>}
                     </header>
 
                     {children}
                 </div>
             </main>
-        </div>
     );
 }

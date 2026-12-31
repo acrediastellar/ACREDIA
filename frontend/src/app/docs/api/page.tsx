@@ -1,4 +1,7 @@
 import { SiteFooter } from '@/components/marketing/SiteFooter';
+import { OnThisPage } from '@/components/marketing/OnThisPage';
+import { PageTransition } from '@/components/marketing/PageTransition';
+import { Scrollable } from '@/components/marketing/Scrollable';
 import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 import { Card } from '@/components/ui/card';
 import { Metadata } from 'next';
@@ -28,6 +31,12 @@ export const metadata: Metadata = pageMetadata({
     card: 'own',
 });
 
+const SECTIONS = [
+    { id: 'verification-api', title: 'Public Verification API' },
+    { id: 'upgrade-policy', title: 'Contract upgrade policy' },
+    { id: 'embeddable-widget', title: 'Embeddable widget' },
+];
+
 export default function ApiDocsPage() {
     // Derived, never hardcoded: the embed snippet previously pointed at
     // `acredia-stellar.vercel.app`, which 404s — the live deployment is on a
@@ -36,14 +45,15 @@ export default function ApiDocsPage() {
     const siteUrl = getSiteUrl();
 
     return (
+        <PageTransition>
         <div className="flex min-h-dvh flex-col bg-background">
         <SiteNavbar />
-        <main id="main" className="container mx-auto max-w-4xl flex-1 px-4 py-12">
-            <div className="space-y-6">
+        <main id="main" className="container-shell grid flex-1 gap-16 py-14 sm:py-20 lg:grid-cols-[minmax(0,54rem)_14rem] lg:justify-between">
+            <div className="min-w-0 space-y-6">
                 <div>
-                    <h1 className="text-3xl font-bold text-foreground">API Documentation</h1>
+                    <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">API Documentation</h1>
                     <p className="mt-2 text-lg text-muted-foreground">
-                        Integrate Acredia programmatic verification into your applications and websites.
+                        Check credentials from your own software, or add a verify button to your website.
                     </p>
                 </div>
 
@@ -83,7 +93,7 @@ export default function ApiDocsPage() {
 
                                 <div>
                                     <h4 className="font-semibold text-foreground mb-1">Response (Success 200 OK)</h4>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-4 rounded-md overflow-x-auto text-xs font-mono border mt-2">
+                                    <Scrollable as="pre" label="Example response, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-4 rounded-md text-xs font-mono border mt-2">
 {`{
   "success": true,
   "credential": {
@@ -113,7 +123,7 @@ export default function ApiDocsPage() {
     "issuerStatusMayBeOutdated": false
   }
 }`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
 
                                 <div>
@@ -182,17 +192,17 @@ export default function ApiDocsPage() {
                             <div className="space-y-6">
                                 <div>
                                     <p className="text-sm text-foreground font-semibold mb-2">1. Add the widget script to your page</p>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md overflow-x-auto text-xs font-mono border">
+                                    <Scrollable as="pre" label="Widget script, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md text-xs font-mono border">
 {`<script src="${siteUrl}${WIDGET_SCRIPT_PATHS[0]}" async></script>`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
                                 
                                 <div>
                                     <p className="text-sm text-foreground font-semibold mb-2">2. Place the button container</p>
                                     <p className="text-xs text-muted-foreground mb-2">Add this div wherever you want the button to appear. Optional: Provide a token to pre-fill the verification.</p>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md overflow-x-auto text-xs font-mono border">
+                                    <Scrollable as="pre" label="Widget button, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md text-xs font-mono border">
 {`<div id="acredia-verify-widget" data-token="OPTIONAL_TOKEN_ID"></div>`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
 
                                 <div>
@@ -200,11 +210,11 @@ export default function ApiDocsPage() {
                                     <p className="text-xs text-muted-foreground mb-2">
                                         The button renders in its own shadow root, so your page&apos;s CSS cannot break it. Theme it with these custom properties instead; any you leave unset keep Acredia&apos;s defaults.
                                     </p>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md overflow-x-auto text-xs font-mono border">
+                                    <Scrollable as="pre" label="Widget colors, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md text-xs font-mono border">
 {`#acredia-verify-widget {
 ${WIDGET_THEME_PROPERTIES.map((property) => `  ${property}: ${THEME_PROPERTY_EXAMPLES[property]};`).join('\n')}
 }`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
 
                                 <p className="text-xs text-muted-foreground">
@@ -229,8 +239,10 @@ ${WIDGET_THEME_PROPERTIES.map((property) => `  ${property}: ${THEME_PROPERTY_EXA
                     </section>
                 </div>
             </div>
+            <OnThisPage sections={SECTIONS} />
         </main>
         <SiteFooter />
         </div>
+        </PageTransition>
     );
 }

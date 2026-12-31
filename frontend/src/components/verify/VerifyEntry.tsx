@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Camera, CheckCircle2, RotateCcw, ScanLine, Shield } from 'lucide-react';
+import { AlertCircle, Camera, CheckCircle2, Clock, RotateCcw, ScanLine, SearchX, Shield, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,14 @@ import { cn } from '@/lib/utils';
 import type { ScanState } from '@/hooks/useCredentialVerification';
 
 export const QR_READER_ID = 'credential-qr-reader';
+
+/** The answers a check can give, explained before the visitor runs one. */
+const ANSWERS = [
+    { icon: CheckCircle2, tone: 'text-success', title: 'Verified', meaning: 'It is genuine and still valid.' },
+    { icon: XCircle, tone: 'text-destructive', title: 'Revoked', meaning: 'It was genuine, but was withdrawn. Do not rely on it.' },
+    { icon: Clock, tone: 'text-warning', title: 'Expired', meaning: 'It was genuine, and its end date has passed.' },
+    { icon: SearchX, tone: 'text-muted-foreground', title: 'Not found', meaning: 'No credential has this token ID. Check the number again.' },
+];
 
 const FAILED_SCAN_STATES: ScanState[] = [
     'permission-denied',
@@ -47,7 +55,7 @@ export function VerifyEntry({
     return (
         <div className="space-y-4">
             <Card className="p-5 sm:p-6">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                <h2 className="text-lg font-semibold text-foreground">
                     Check a credential
                 </h2>
 
@@ -168,6 +176,27 @@ export function VerifyEntry({
                     </div>
                 )}
             </Card>
+
+            <section aria-labelledby="answers-heading" className="pt-8">
+                <h2 id="answers-heading" className="text-lg font-semibold text-foreground">
+                    What the answer means
+                </h2>
+                <ul className="mt-4 grid gap-x-10 gap-y-5 sm:grid-cols-2">
+                    {ANSWERS.map((answer) => (
+                        <li key={answer.title} className="flex gap-3">
+                            <answer.icon className={cn('mt-0.5 h-5 w-5 shrink-0', answer.tone)} aria-hidden="true" />
+                            <div>
+                                <h3 className="font-medium text-foreground">{answer.title}</h3>
+                                <p className="mt-0.5 text-sm leading-6 text-muted-foreground">{answer.meaning}</p>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+                <p className="mt-6 text-sm leading-6 text-muted-foreground">
+                    A token ID shows only the issuer, dates and status. To see the name and what was awarded, ask
+                    the graduate for their share link.
+                </p>
+            </section>
         </div>
     );
 }

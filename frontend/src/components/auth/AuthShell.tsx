@@ -3,14 +3,9 @@
 import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { CertificateScene } from '@/components/marketing/CertificateScene';
 import { NetworkBadge } from '@/components/marketing/NetworkBadge';
-
-const highlights = [
-    'Issue tamper-proof credentials in minutes',
-    'Students share them with a link or QR code',
-    'Anyone can check them in seconds',
-];
 
 interface AuthShellProps {
     title: ReactNode;
@@ -25,8 +20,8 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
     return (
         <div className="grid min-h-dvh lg:grid-cols-2">
             {/* Brand panel */}
-            <div className="relative hidden flex-col overflow-hidden bg-brand-mesh px-10 py-10 lg:flex xl:px-14">
-                {/* Top: brand + value points (above the illustration) */}
+            <div className="relative isolate hidden flex-col overflow-hidden bg-brand-mesh px-10 py-10 lg:flex xl:px-14">
+                {/* Top: brand */}
                 <div className="relative z-10">
                     <Link href="/" className="flex items-center gap-2.5">
                         <Image
@@ -44,36 +39,23 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
                             ? 'Administrator access.'
                             : 'Credentials the world can trust.'}
                     </h2>
-                    {variant === 'default' && <ul className="mt-6 space-y-3">
-                        {highlights.map((item) => (
-                            <li key={item} className="flex items-start gap-3">
-                                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[var(--gold-400)]" />
-                                <span className="text-sm text-white/85">{item}</span>
-                            </li>
-                        ))}
-                    </ul>}
                 </div>
 
-                {/* Illustration fills the rest of the panel */}
-                <div className="relative mt-6 flex-1">
-                    <Image
-                        src="/auth-illustration.png"
-                        alt="Students holding verified academic credentials secured on the Stellar blockchain"
-                        fill
-                        sizes="(min-width: 1024px) 45vw, 0px"
-                        className="object-contain object-bottom"
-                        priority
-                    />
-                </div>
+                <div aria-hidden="true" className="hero-rosette" />
+                {variant === 'default' && (
+                    <div className="relative my-10 flex flex-1 items-center">
+                        <CertificateScene />
+                    </div>
+                )}
 
                 {/* Bottom: network status */}
-                <NetworkBadge className="relative z-10 mt-4" tone="inverted" />
+                <NetworkBadge className="relative z-10 mt-auto" tone="inverted" />
             </div>
 
             {/* Form panel */}
-            <div className="flex min-h-dvh flex-col justify-center bg-background px-5 py-10 sm:px-6 lg:min-h-0 lg:px-12">
+            <main id="main" className="flex min-h-dvh flex-col justify-center bg-background px-5 py-10 sm:px-6 lg:min-h-0 lg:px-12">
                 <div className="mx-auto w-full max-w-md">
-                    {/* Mobile brand + illustration (desktop shows these in the left panel) */}
+                    {/* Mobile brand (desktop shows it in the left panel) */}
                     <div className="mb-7 flex flex-col items-center lg:hidden">
                         <Link
                             href="/"
@@ -91,14 +73,6 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
                                 Acredia
                             </span>
                         </Link>
-                        <Image
-                            src="/auth-illustration.png"
-                            alt="Students holding verified academic credentials secured on the Stellar blockchain"
-                            width={480}
-                            height={565}
-                            priority
-                            className="mt-5 w-full max-w-[220px] sm:max-w-[240px]"
-                        />
                     </div>
 
                     <div className="mb-8 text-center lg:text-left">
@@ -124,7 +98,7 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
                         </Link>
                     </div>
                 </div>
-            </div>
+            </main>
         </div>
     );
 }

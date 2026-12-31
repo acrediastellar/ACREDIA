@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL } from '@/lib/contact';
+import { OnThisPage } from '@/components/marketing/OnThisPage';
+import { Scrollable } from '@/components/marketing/Scrollable';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -13,14 +15,30 @@ export const metadata: Metadata = pageMetadata({
 
 const LAST_UPDATED = '23 December 2026';
 
+const SECTIONS = [
+    { id: 'who-we-are', title: 'Who we are' },
+    { id: 'data-collected', title: 'Personal data we collect' },
+    { id: 'how-used', title: 'How we use your data' },
+    { id: 'data-sharing', title: 'Data sharing & sub-processors' },
+    { id: 'transfers', title: 'International data transfers' },
+    { id: 'retention', title: 'Data retention' },
+    { id: 'on-chain', title: 'On-chain data & immutability' },
+    { id: 'your-rights', title: 'Your rights' },
+    { id: 'cookies', title: 'Cookies & analytics' },
+    { id: 'security', title: 'Security' },
+    { id: 'children', title: 'Children’s data' },
+    { id: 'automated', title: 'Automated decision-making' },
+    { id: 'changes', title: 'Changes to this policy' },
+    { id: 'contact', title: 'Contact & complaints' },
+];
+
 export default function PrivacyPolicyPage() {
     return (
-        <div className="container-shell py-16 sm:py-24">
-            <div className="mx-auto max-w-3xl">
+        <div className="container-shell grid gap-16 py-14 sm:py-20 lg:grid-cols-[minmax(0,48rem)_16rem] lg:justify-between">
+            <div className="min-w-0">
                 {/* Header */}
                 <div className="mb-12">
-                    <p className="text-sm font-medium text-muted-foreground">Legal</p>
-                    <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">
+                    <h1 className="text-4xl font-bold sm:text-5xl tracking-tight text-foreground">
                         Privacy Policy
                     </h1>
                     <p className="mt-3 text-sm text-muted-foreground">
@@ -32,7 +50,7 @@ export default function PrivacyPolicyPage() {
 
                     {/* Service-stage notice */}
                     <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                        <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                        <p className="text-sm font-semibold text-amber-800">
                             Service stage: Stellar test network
                         </p>
                         <p className="mt-2 text-sm leading-7 text-muted-foreground">
@@ -61,7 +79,7 @@ export default function PrivacyPolicyPage() {
                     {/* 2 - Data we collect */}
                     <section aria-labelledby="data-collected">
                         <h2 id="data-collected" className="text-2xl font-semibold">2. Personal data we collect</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Personal data we collect, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -110,7 +128,7 @@ export default function PrivacyPolicyPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     {/* 3 - How we use data */}
@@ -191,7 +209,7 @@ export default function PrivacyPolicyPage() {
                     {/* 5 - Retention */}
                     <section aria-labelledby="retention">
                         <h2 id="retention" className="text-2xl font-semibold">6. Data retention</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Data retention, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -234,14 +252,14 @@ export default function PrivacyPolicyPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     {/* 6 - On-chain immutability */}
                     <section aria-labelledby="on-chain">
                         <h2 id="on-chain" className="text-2xl font-semibold">7. On-chain data &amp; immutability</h2>
                         <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                            <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                            <p className="text-sm font-semibold text-amber-800">
                                 Important notice about blockchain data
                             </p>
                             <p className="mt-2 text-sm leading-7 text-muted-foreground">
@@ -396,6 +414,7 @@ export default function PrivacyPolicyPage() {
                     </div>
                 </div>
             </div>
+            <OnThisPage sections={SECTIONS} />
         </div>
     );
 }
