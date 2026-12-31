@@ -1,35 +1,25 @@
-# Brand masters
+# Logo
 
-Source images for the logo. Not served: the app uses files derived from them.
+The logo is two vector drawings. Everything else is made from them.
 
-| File | Use |
+| Master | Use |
 |---|---|
-| `logo-transparent.png` | 401×420, transparent background. Source of `public/logo.png`. |
-| `logo-on-white.png` | 401×420, on white. Source of the PWA icons (`scripts/generate-pwa-icons.sh`): the white crest is drawn for a white tile. |
+| `public/logo.svg` | The full emblem (eagle and shield). Navbar, footer, sign-in, dashboards and the 404 page. |
+| `src/app/icon.svg` | The plain shield, for places too small for the emblem. Next.js serves it as the browser tab icon. |
 
-There is no vector (SVG) master yet. If one becomes available, add it here
-and derive the files below from it.
-
-## `public/logo.png`
-
-The one served logo: the navbar, footer, auth and console shells, the social
-cards (`src/lib/og/brandCard.tsx`), the WalletConnect app icon and the README.
-`next/image` resizes it for the page (a 36 px logo arrives as a 1.5–3 KB WebP),
-so this file's size matters where it is fetched whole: social cards, wallets,
-the README.
-
-It is 320 px wide (the largest use is the README at 150 px, so 300 px on
-high-density screens), with its colours reduced to 256 and its alpha channel
-kept whole, so the edges stay smooth. 76 KB, against 171 KB for the master:
+After changing either one, run:
 
 ```bash
 cd frontend
-magick assets/brand/logo-transparent.png -strip -resize 320x \
-  \( +clone -alpha extract \) \( -clone 0 -alpha off -dither None -colors 256 \) \
-  -delete 0 +swap -compose CopyOpacity -composite \
-  -define png:color-type=6 -define png:compression-level=9 -define png:compression-filter=5 \
-  public/logo.png
+bash scripts/generate-pwa-icons.sh
 ```
 
-A plain 256-colour palette PNG (about 28 KB) was rejected: it makes the
-outline jagged and bands the gold gradient.
+It writes `public/logo.png` (social cards, the wallet prompt, the repository
+README), `src/app/favicon.ico`, `src/app/apple-icon.png` and the three app icons
+in `public/icons/`. Use the emblem at 28 px or larger and the shield below that.
+
+## Earlier artwork
+
+`logo-transparent.png` and `logo-on-white.png` (401×420) are the original bitmap
+logo that the vector emblem was redrawn from. They are kept for reference; no
+page or script uses them.

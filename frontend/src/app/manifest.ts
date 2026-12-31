@@ -7,12 +7,12 @@ export default function manifest(): MetadataRoute.Manifest {
         description: 'Secure, tamper-proof academic credentials powered by blockchain',
         start_url: '/',
         display: 'standalone',
-        background_color: '#030712',
-        theme_color: '#3b82f6',
+        background_color: '#0a2540',
+        theme_color: '#0a2540',
         // Every `sizes` value here must be the file's real pixel size:
         // Chrome needs a genuine >=512px icon to offer install and to draw a
         // crisp splash screen. tests/seo-assets.test.ts reads each file's
-        // header and fails on any mismatch. Regenerate the PNGs with
+        // header and fails on any mismatch. Regenerate them with
         // scripts/generate-pwa-icons.sh (ACREDIA-STELLAR#303).
         icons: [
             {

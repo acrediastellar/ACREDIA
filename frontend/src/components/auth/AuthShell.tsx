@@ -25,7 +25,7 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
                 <div className="relative z-10">
                     <Link href="/" className="flex items-center gap-2.5">
                         <Image
-                            src="/logo.png"
+                            src="/logo.svg"
                             alt=""
                             width={40}
                             height={40}
@@ -63,7 +63,7 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
                             aria-label="Acredia home"
                         >
                             <Image
-                                src="/logo.png"
+                                src="/logo.svg"
                                 alt=""
                                 width={34}
                                 height={34}

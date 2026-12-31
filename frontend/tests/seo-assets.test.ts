@@ -137,3 +137,21 @@ describe('manifest icons (ACREDIA-STELLAR#303)', () => {
         expect(new Set(sources).size).toBe(sources.length);
     });
 });
+
+describe('logo files made by scripts/generate-pwa-icons.sh', () => {
+    it.each([
+        ['public/logo.png', '512x512'],
+        ['src/app/apple-icon.png', '180x180'],
+    ])('%s is %s', (file, size) => {
+        expect(readImageSizes(path.join(FRONTEND_ROOT, file)).sizes).toEqual([size]);
+    });
+
+    it.each(['public/logo.svg', 'src/app/icon.svg'])('%s is square and loads nothing from elsewhere', (file) => {
+        const svg = readFileSync(path.join(FRONTEND_ROOT, file), 'utf8');
+        const [, , width, height] = (svg.match(/viewBox="([^"]+)"/)?.[1] ?? '').split(' ').map(Number);
+
+        expect(width).toBeGreaterThan(0);
+        expect(height).toBe(width);
+        expect(svg).not.toMatch(/<script|<image|href=/);
+    });
+});

@@ -83,7 +83,7 @@ export function SiteNavbar() {
                 {/* Brand */}
                 <SiteLink href="/" className="flex items-center gap-2.5" aria-label="Acredia home">
                     <Image
-                        src="/logo.png"
+                        src="/logo.svg"
                         alt=""
                         width={44}
                         height={44}

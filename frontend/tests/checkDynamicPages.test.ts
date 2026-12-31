@@ -19,7 +19,7 @@ describe('findStaticPages', () => {
                 routes: {
                     '/_global-error': {},
                     '/favicon.ico': file('image/x-icon'),
-                    '/icon.png': file('image/png'),
+                    '/icon.svg': file('image/svg+xml'),
                     '/manifest.webmanifest': file('application/manifest+json'),
                     '/robots.txt': file('text/plain'),
                     '/sitemap.xml': file('application/xml'),

@@ -64,7 +64,7 @@ function SidebarContent({
                     onClick={onNavigate}
                 >
                     <Image
-                        src="/logo.png"
+                        src="/logo.svg"
                         alt=""
                         width={34}
                         height={34}
@@ -290,7 +290,7 @@ export function ConsoleShell({
                         {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
                     </Button>
                     <Image
-                        src="/logo.png"
+                        src="/logo.svg"
                         alt=""
                         width={30}
                         height={30}
