@@ -44,11 +44,15 @@ enable_signup = true
 double_confirm_changes = true
 enable_confirmations = true
 
-# Hosted project: paste the same file into Authentication > Emails > Invite user
+# Hosted project: paste the same files into Authentication > Emails
 # (docs/ops/email-configuration.md).
 [auth.email.template.invite]
 subject = "Set up your Acredia account"
 content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Acredia password"
+content_path = "./supabase/templates/recovery.html"
 
 [studio]
 port = 54323

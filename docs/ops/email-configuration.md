@@ -33,6 +33,12 @@ To ensure deliverability and eliminate lockout risks, Acredia employs:
 
 Before onboarding production institutions, custom SMTP **must** be configured in the Supabase Dashboard.
 
+### With an own domain: Resend
+Verify the domain in Resend first. Then, in the SMTP settings: host `smtp.resend.com`,
+port `465`, user `resend`, password a Resend API key made only for this, and a sender on
+the verified domain. The free plan sends 100 emails a day, counted together with the
+app's own notices.
+
 ### Zero-Cost Configuration: Gmail SMTP
 For testnet, staging, and early production, Gmail SMTP with a Google App Password provides zero-cost deliverability up to **500 emails/day**.
 
@@ -58,13 +64,19 @@ For testnet, staging, and early production, Gmail SMTP with a Google App Passwor
    starts custom SMTP at 30 per hour, so a larger student list stops part-way.
    The institution sees how many were sent and can continue later.
 
-### Invitation email template
-Open **Authentication → Emails → Invite user** and paste the contents of
-`frontend/supabase/templates/invite.html`, with the subject from
-`frontend/supabase/config.toml`. Without it, Supabase's default email signs the
-person in on first open, so a university mail scanner can use the link up before
-the student sees it. `https://<your-host>/auth/accept-invite` must be allowed
-under **Authentication → URL Configuration**.
+### Invitation and password reset emails
+Under **Authentication → Emails**, paste these files with the subjects from
+`frontend/supabase/config.toml`:
+
+| Supabase template | File |
+|---|---|
+| Invite user | `frontend/supabase/templates/invite.html` |
+| Reset password | `frontend/supabase/templates/recovery.html` |
+
+Supabase's default invitation signs the person in on first open, so a university mail
+scanner can use the link up before the student sees it. `https://<your-host>/auth/accept-invite`
+and `https://<your-host>/auth/reset-password` must be allowed under
+**Authentication → URL Configuration**.
 
 ---
 
