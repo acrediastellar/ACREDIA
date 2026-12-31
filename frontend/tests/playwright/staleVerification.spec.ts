@@ -84,7 +84,7 @@ test.describe('verify page', () => {
         await page.goto('/verify?token=1');
 
         await expect(page.getByRole('heading', { name: 'Verification Unavailable' })).toBeVisible();
-        await expect(page.getByText(/Verified/)).toHaveCount(0);
+        await expect(page.getByRole('main').getByText(/Verified/)).toHaveCount(0);
     });
 
     test('a total outage reads as unavailable, never as invalid', async ({ page }) => {

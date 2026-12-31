@@ -95,7 +95,7 @@ A degree takes years to earn. A copy of it takes seconds to change.
 <details>
 <summary>Home page</summary>
 
-<img src="docs/media/home.webp" alt="The Acredia home page: Tamper-proof credentials, verifiable by anyone" width="100%">
+<img src="docs/media/home.webp" alt="The Acredia home page: Credentials anyone can check, anywhere" width="100%">
 
 </details>
 

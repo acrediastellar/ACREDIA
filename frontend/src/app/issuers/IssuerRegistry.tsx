@@ -132,19 +132,19 @@ export function IssuerRegistry({ initialIssuers }: { initialIssuers: PublicIssue
     return (
         <>
             {/* Search bar */}
-            <div className="mx-auto mb-8 max-w-lg">
+            <div className="mb-10 max-w-xl">
                 <label htmlFor="issuer-search" className="sr-only">
                     Search verified issuers
                 </label>
                 <div className="relative">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-muted-foreground" />
                     <input
                         id="issuer-search"
                         type="search"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder="Search by name or wallet address…"
-                        className="w-full rounded-lg border border-border bg-card py-2.5 pl-9 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full h-12 rounded-xl border border-input bg-card pl-11 pr-4 text-base shadow-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                 </div>
             </div>
@@ -175,9 +175,14 @@ export function IssuerRegistry({ initialIssuers }: { initialIssuers: PublicIssue
             )}
 
             {!loading && !error && filtered.length === 0 && (
-                <p className="py-16 text-center text-muted-foreground">
-                    {query ? `No verified issuers matching "${query}".` : 'No verified issuers yet.'}
-                </p>
+                <div className="rounded-2xl border border-dashed border-input px-6 py-14 text-center text-muted-foreground">
+                    <p className="font-medium text-foreground">
+                        {query ? `No verified issuers matching "${query}".` : 'No verified issuers yet.'}
+                    </p>
+                    {!query && (
+                        <p className="mx-auto mt-2 max-w-md">Institutions appear here once Acredia has checked and authorized them.</p>
+                    )}
+                </div>
             )}
 
             {!loading && !error && filtered.length > 0 && (

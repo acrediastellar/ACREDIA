@@ -19,8 +19,8 @@ export interface BrandCardText {
  */
 export const SITE_CARD: BrandCardText = {
     eyebrow: 'Academic credentials',
-    title: 'Tamper-proof credentials, verifiable by anyone.',
-    description: 'Institutions issue on Stellar, students own them for life, and anyone can verify in seconds.',
+    title: 'Credentials anyone can check, anywhere.',
+    description: 'Institutions issue them, graduates share a link, and employers in any country confirm them in seconds.',
 };
 
 /** The alt text of a card, as each route's opengraph-image exports it. */

@@ -1,11 +1,5 @@
-import { RouteStateScreen } from '@/components/route-state/RouteStateScreen';
+import { VerificationLoading } from '@/components/verify/VerificationLoading';
 
 export default function VerifyLoading() {
-    return (
-        <RouteStateScreen
-            title="Loading verification"
-            description="Preparing the credential verification experience..."
-            variant="loading"
-        />
-    );
+    return <VerificationLoading />;
 }

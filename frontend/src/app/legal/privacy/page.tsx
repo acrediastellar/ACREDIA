@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL } from '@/lib/contact';
+import { OnThisPage } from '@/components/marketing/OnThisPage';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -13,14 +14,30 @@ export const metadata: Metadata = pageMetadata({
 
 const LAST_UPDATED = '23 December 2026';
 
+const SECTIONS = [
+    { id: 'who-we-are', title: 'Who we are' },
+    { id: 'data-collected', title: 'Personal data we collect' },
+    { id: 'how-used', title: 'How we use your data' },
+    { id: 'data-sharing', title: 'Data sharing & sub-processors' },
+    { id: 'transfers', title: 'International data transfers' },
+    { id: 'retention', title: 'Data retention' },
+    { id: 'on-chain', title: 'On-chain data & immutability' },
+    { id: 'your-rights', title: 'Your rights' },
+    { id: 'cookies', title: 'Cookies & analytics' },
+    { id: 'security', title: 'Security' },
+    { id: 'children', title: 'Children’s data' },
+    { id: 'automated', title: 'Automated decision-making' },
+    { id: 'changes', title: 'Changes to this policy' },
+    { id: 'contact', title: 'Contact & complaints' },
+];
+
 export default function PrivacyPolicyPage() {
     return (
-        <div className="container-shell py-16 sm:py-24">
-            <div className="mx-auto max-w-3xl">
+        <div className="container-shell grid gap-16 py-14 sm:py-20 lg:grid-cols-[minmax(0,48rem)_16rem] lg:justify-between">
+            <div className="min-w-0">
                 {/* Header */}
                 <div className="mb-12">
-                    <p className="text-sm font-medium text-muted-foreground">Legal</p>
-                    <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">
+                    <h1 className="text-4xl font-bold sm:text-5xl tracking-tight text-foreground">
                         Privacy Policy
                     </h1>
                     <p className="mt-3 text-sm text-muted-foreground">
@@ -396,6 +413,7 @@ export default function PrivacyPolicyPage() {
                     </div>
                 </div>
             </div>
+            <OnThisPage sections={SECTIONS} />
         </div>
     );
 }

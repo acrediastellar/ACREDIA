@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Building2, ChevronDown, GraduationCap, Menu, ShieldCheck, X } from 'lucide-react';
+import { RouteProgress } from '@/components/marketing/RouteProgress';
+import { SiteLink } from '@/components/marketing/SiteLink';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { activeNetwork } from '@/lib/stellar';
@@ -12,14 +13,14 @@ import { activeNetwork } from '@/lib/stellar';
 const solutions = [
     {
         href: '/solutions/institutions',
-        title: 'For Institutions',
-        description: 'Issue and manage tamper-proof credentials',
+        title: 'For institutions',
+        description: 'Issue credentials and manage them',
         icon: Building2,
     },
     {
         href: '/solutions/students',
-        title: 'For Students',
-        description: 'Hold, verify and share your achievements',
+        title: 'For students',
+        description: 'Keep and share what you have earned',
         icon: GraduationCap,
     },
 ];
@@ -45,6 +46,18 @@ export function SiteNavbar() {
         setSolutionsOpen(false);
     }, [pathname]);
 
+    // Escape closes whichever menu is open
+    useEffect(() => {
+        if (!mobileOpen && !solutionsOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            setMobileOpen(false);
+            setSolutionsOpen(false);
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [mobileOpen, solutionsOpen]);
+
     // Lock body scroll while the mobile sheet is open
     useEffect(() => {
         document.body.style.overflow = mobileOpen ? 'hidden' : '';
@@ -65,16 +78,16 @@ export function SiteNavbar() {
     const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
     return (
-        <header className="sticky top-0 z-50 border-b border-border/70 bg-background/80 backdrop-blur-xl">
+        <header className="site-header sticky top-0 z-50 border-b border-border/70 bg-background/90 backdrop-blur-xl">
             <nav className="container-shell flex h-16 items-center justify-between gap-4" aria-label="Primary">
                 {/* Brand */}
-                <Link href="/" className="flex items-center gap-2.5" aria-label="Acredia home">
+                <SiteLink href="/" className="flex items-center gap-2.5" aria-label="Acredia home">
                     <Image
                         src="/logo.png"
                         alt=""
-                        width={36}
-                        height={36}
-                        className="h-9 w-9 object-contain"
+                        width={44}
+                        height={44}
+                        className="h-11 w-11 object-contain"
                         priority
                     />
                     <div className="flex flex-col">
@@ -87,7 +100,7 @@ export function SiteNavbar() {
                             </span>
                         )}
                     </div>
-                </Link>
+                </SiteLink>
 
                 {/* Desktop nav */}
                 <div className="hidden items-center gap-1 md:flex">
@@ -121,9 +134,9 @@ export function SiteNavbar() {
                                 onMouseEnter={openSolutions}
                                 onMouseLeave={scheduleCloseSolutions}
                             >
-                                <div className="overflow-hidden rounded-2xl border border-border bg-popover p-2 shadow-lg">
+                                <div className="animate-in fade-in-0 slide-in-from-top-1 overflow-hidden rounded-2xl border border-border bg-popover p-2 shadow-lg duration-150">
                                     {solutions.map((item) => (
-                                        <Link
+                                        <SiteLink
                                             key={item.href}
                                             href={item.href}
                                             className="flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-secondary"
@@ -139,7 +152,7 @@ export function SiteNavbar() {
                                                     {item.description}
                                                 </span>
                                             </span>
-                                        </Link>
+                                        </SiteLink>
                                     ))}
                                 </div>
                             </div>
@@ -147,26 +160,29 @@ export function SiteNavbar() {
                     </div>
 
                     {navLinks.map((link) => (
-                        <Link
+                        <SiteLink
                             key={link.href}
                             href={link.href}
                             className={cn(
-                                'rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary hover:text-foreground',
-                                isActive(link.href) ? 'text-foreground' : 'text-muted-foreground',
+                                'relative rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary hover:text-foreground',
+                                isActive(link.href)
+                                    ? 'text-foreground after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--gold-500)]'
+                                    : 'text-muted-foreground',
                             )}
+                            aria-current={isActive(link.href) ? 'page' : undefined}
                         >
                             {link.label}
-                        </Link>
+                        </SiteLink>
                     ))}
                 </div>
 
                 {/* Desktop actions */}
                 <div className="hidden items-center gap-2 md:flex">
                     <Button asChild variant="ghost" size="sm">
-                        <Link href="/auth/login">Sign in</Link>
+                        <SiteLink href="/auth/login">Sign in</SiteLink>
                     </Button>
                     <Button asChild size="sm">
-                        <Link href="/contact">Request access</Link>
+                        <SiteLink href="/contact">Request access</SiteLink>
                     </Button>
                 </div>
 
@@ -181,10 +197,11 @@ export function SiteNavbar() {
                     {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
                 </button>
             </nav>
+            <RouteProgress />
 
             {/* Mobile sheet */}
             {mobileOpen && (
-                <div className="border-t border-border bg-background md:hidden">
+                <div className="animate-in fade-in-0 slide-in-from-top-2 max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background duration-200 md:hidden">
                     <div className="container-shell space-y-1 py-4">
                         <button
                             type="button"
@@ -203,35 +220,35 @@ export function SiteNavbar() {
                         {mobileSolutionsOpen && (
                             <div className="space-y-1 pl-2">
                                 {solutions.map((item) => (
-                                    <Link
+                                    <SiteLink
                                         key={item.href}
                                         href={item.href}
                                         className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-secondary"
                                     >
                                         <item.icon className="h-4 w-4 text-primary" />
                                         <span className="text-sm text-foreground">{item.title}</span>
-                                    </Link>
+                                    </SiteLink>
                                 ))}
                             </div>
                         )}
 
                         {navLinks.map((link) => (
-                            <Link
+                            <SiteLink
                                 key={link.href}
                                 href={link.href}
                                 className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary"
                             >
                                 {link.href === '/verify' && <ShieldCheck className="h-4 w-4 text-primary" />}
                                 {link.label}
-                            </Link>
+                            </SiteLink>
                         ))}
 
                         <div className="grid grid-cols-2 gap-2 pt-3">
                             <Button asChild variant="outline">
-                                <Link href="/auth/login">Sign in</Link>
+                                <SiteLink href="/auth/login">Sign in</SiteLink>
                             </Button>
                             <Button asChild>
-                                <Link href="/contact">Request access</Link>
+                                <SiteLink href="/contact">Request access</SiteLink>
                             </Button>
                         </div>
                     </div>

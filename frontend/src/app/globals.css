@@ -168,6 +168,8 @@
 
     html {
         scroll-behavior: smooth;
+        /* Keeps a section's heading clear of the sticky navbar. */
+        scroll-padding-top: 5.5rem;
         -webkit-text-size-adjust: 100%;
 
         /* Firefox + any engine supporting the standard properties. */
@@ -330,28 +332,6 @@
             radial-gradient(50% 45% at 0% 10%, rgb(193 154 46 / 0.05) 0%, transparent 55%);
     }
 
-    .text-gradient-gold {
-        background-image: linear-gradient(90deg, var(--gold-400), var(--gold-600));
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-    }
-
-    .badge-gold {
-        @apply inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold;
-        border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-        background-color: color-mix(in srgb, var(--gold) 12%, transparent);
-        color: var(--gold-600);
-    }
-
-    /* Thin gold hairline used as a premium divider accent */
-    .rule-gold {
-        height: 2px;
-        width: 3rem;
-        border-radius: 9999px;
-        background-image: linear-gradient(90deg, var(--gold-500), transparent);
-    }
-
     /* Focusable, accessible skip link */
     .skip-link {
         @apply sr-only rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground;
@@ -385,6 +365,9 @@
    The reduced-motion guard is needed here: the global rule above shortens
    time-based animations, but a scroll-driven one has no duration to shorten.
 
+   Inside a clipped section use `overflow-clip`, never `overflow-hidden`:
+   `hidden` makes the section its own scroller, and the fade follows that one.
+
    `--reveal-delay` (a length) staggers items that enter together, e.g. a row
    of cards: each starts fading that much further into its entry. A
    scroll-driven animation ignores `animation-delay`.
@@ -407,6 +390,275 @@
     to {
         opacity: 1;
         transform: none;
+    }
+}
+
+/* A line that draws itself across a row of steps as the row scrolls in. */
+@supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+        .draw-line {
+            transform-origin: left;
+            animation: draw-line linear both;
+            animation-timeline: view();
+            animation-range: entry 100% cover 45%;
+        }
+    }
+}
+
+@keyframes draw-line {
+    from {
+        transform: scaleX(0);
+    }
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Public pages: engraved rosette
+
+   The fine interlaced line pattern printed on diplomas and banknotes. It
+   turns very slowly behind navy bands, and sits still on the certificate.
+   ────────────────────────────────────────────────────────────────────────── */
+.hero-rosette,
+.cta-rosette {
+    position: absolute;
+    z-index: -1;
+    aspect-ratio: 1;
+    background: url('/brand/rosette.svg') center / contain no-repeat;
+    opacity: 0.16;
+    pointer-events: none;
+}
+
+.hero-rosette {
+    top: 50%;
+    right: -14rem;
+    width: 58rem;
+    margin-top: -29rem;
+}
+
+.cta-rosette {
+    top: 50%;
+    left: -16rem;
+    width: 40rem;
+    margin-top: -20rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .hero-rosette {
+        animation: rosette-turn 240s linear infinite;
+    }
+}
+
+@keyframes rosette-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Certificate scene (components/marketing/CertificateScene.tsx)
+
+   A beam reads the certificate once, then the result arrives. Every element
+   rests in its finished state, so no motion means a complete picture.
+   ────────────────────────────────────────────────────────────────────────── */
+.certificate-paper::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url('/brand/rosette.svg') center / 105% no-repeat;
+    opacity: 0.2;
+}
+
+.certificate-paper > * {
+    position: relative;
+}
+
+.certificate-beam {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 28%;
+    transform: translateY(-100%);
+    background: linear-gradient(to top, rgb(193 154 46 / 0.35), transparent);
+    border-bottom: 2px solid var(--gold-400);
+    visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .certificate {
+        animation: certificate-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .certificate-beam {
+        animation: certificate-beam 1500ms cubic-bezier(0.45, 0, 0.55, 1) 700ms both;
+    }
+    .certificate-result {
+        animation: rise-in 700ms cubic-bezier(0.16, 1, 0.3, 1) 1900ms both;
+    }
+    .certificate-seal {
+        animation: seal-in 500ms cubic-bezier(0.34, 1.56, 0.64, 1) 2300ms both;
+    }
+    .certificate-check {
+        animation: rise-in 450ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        animation-delay: 2450ms;
+    }
+    .certificate-check:nth-child(2) {
+        animation-delay: 2600ms;
+    }
+    .certificate-check:nth-child(3) {
+        animation-delay: 2750ms;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .row-in {
+        animation: rise-in 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+}
+
+@keyframes certificate-in {
+    from {
+        transform: translateY(28px) rotate(-1.5deg);
+    }
+}
+
+@keyframes certificate-beam {
+    from {
+        visibility: visible;
+        transform: translateY(-100%);
+    }
+    to {
+        visibility: visible;
+        transform: translateY(360%);
+    }
+}
+
+@keyframes rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}
+
+@keyframes seal-in {
+    from {
+        transform: scale(0);
+    }
+}
+
+/* Records travelling between places on the globe. */
+.globe-route {
+    stroke-dasharray: 100;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .globe-route {
+        animation: globe-route 6s ease-in-out infinite both;
+    }
+}
+
+@keyframes globe-route {
+    0% {
+        stroke-dashoffset: 100;
+    }
+    40%,
+    60% {
+        stroke-dashoffset: 0;
+    }
+    100% {
+        stroke-dashoffset: -100;
+    }
+}
+
+/* Questions that open and close smoothly, where the browser can. */
+.faq-item {
+    interpolate-size: allow-keywords;
+}
+
+.faq-item::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+        block-size 260ms ease,
+        content-visibility 260ms allow-discrete;
+}
+
+.faq-item[open]::details-content {
+    block-size: auto;
+}
+
+.faq-item summary::-webkit-details-marker {
+    display: none;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Page transitions (components/marketing/{PageTransition,RouteProgress}.tsx)
+
+   The old page fades out quickly and the new one rises in; the navbar stays
+   put, so the visitor sees the content change and not the whole site.
+   ────────────────────────────────────────────────────────────────────────── */
+.site-header {
+    view-transition-name: site-header;
+}
+
+::view-transition {
+    pointer-events: none;
+}
+
+::view-transition-group(site-header) {
+    animation: none;
+    z-index: 100;
+}
+
+::view-transition-old(site-header) {
+    display: none;
+}
+
+::view-transition-new(site-header) {
+    animation: none;
+}
+
+::view-transition-old(.page-exit) {
+    animation: page-fade 120ms ease-in reverse both;
+}
+
+::view-transition-new(.page-enter) {
+    animation:
+        page-fade 220ms ease-out 80ms both,
+        page-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
+
+@keyframes page-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes page-rise {
+    from {
+        transform: translateY(12px);
+    }
+}
+
+.route-progress {
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    transform-origin: left;
+    background: var(--gold-500);
+    animation: route-progress 8s cubic-bezier(0.1, 0.8, 0.2, 1) 120ms both;
+}
+
+@keyframes route-progress {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(0.95);
     }
 }
 

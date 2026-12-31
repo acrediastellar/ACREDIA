@@ -1,6 +1,6 @@
 import {
     Award,
-    Building2,
+    CheckCircle2,
     Database,
     FileCheck2,
     KeyRound,
@@ -12,14 +12,57 @@ import {
 } from 'lucide-react';
 import { SolutionPage } from '@/components/marketing/SolutionPage';
 
+const sampleClass = [
+    { name: 'Sample Graduate A', award: 'Bachelor of Science' },
+    { name: 'Sample Graduate B', award: 'Bachelor of Science' },
+    { name: 'Sample Graduate C', award: 'Master of Education' },
+    { name: 'Sample Graduate D', award: 'Diploma in Nursing' },
+];
+
+/** A class being issued, row by row. Sample data. */
+function IssueVisual() {
+    return (
+        <div className="mx-auto w-full max-w-lg rounded-2xl bg-white p-5 text-foreground shadow-xl sm:p-7 lg:mr-0">
+            <div className="flex items-baseline justify-between gap-4">
+                <p className="font-semibold">Class of 2026</p>
+                <p className="text-sm text-muted-foreground">Sample data</p>
+            </div>
+            <ul className="mt-4 divide-y divide-border">
+                {sampleClass.map((row, i) => (
+                    <li key={row.name} className="flex items-center justify-between gap-4 py-3.5">
+                        <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">{row.name}</p>
+                            <p className="truncate text-sm text-muted-foreground">{row.award}</p>
+                        </div>
+                        <span
+                            className="row-in inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-success"
+                            style={{ animationDelay: `${600 + i * 350}ms` }}
+                        >
+                            <CheckCircle2 className="h-4 w-4" />
+                            Issued
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            <p
+                className="row-in mt-4 rounded-xl bg-secondary px-4 py-3 text-sm text-foreground"
+                style={{ animationDelay: '2100ms' }}
+            >
+                4 credentials approved with one signature
+            </p>
+        </div>
+    );
+}
+
 export default function InstitutionsSolutionPage() {
     return (
         <SolutionPage
-            eyebrow="For institutions"
-            eyebrowIcon={Building2}
-            title="Streamline credential"
-            titleHighlight="issuance and management."
-            description="Issue credentials that employers can check for themselves. Fewer verification requests for your staff, and no way to pass off an edited copy as genuine."
+            title="Issue credentials that prove themselves"
+            description="Your graduates share a link, and employers check it without calling you. Fewer requests for your staff, and an edited copy never passes as genuine."
+            visual={<IssueVisual />}
+            featuresTitle="From one certificate to a whole graduating class"
+            stepsTitle="Start issuing in three steps"
+            benefitsTitle="What changes for your institution"
             primaryCta={{ label: 'Request access', href: '/contact?role=institution' }}
             features={[
                 {

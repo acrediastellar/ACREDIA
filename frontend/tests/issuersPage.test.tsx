@@ -30,6 +30,12 @@ beforeEach(() => {
     loadVerifiedIssuersForPage.mockReset();
 });
 
+// Next.js bundles a React that has <ViewTransition>; the one installed for
+// these tests does not yet.
+vi.mock('@/components/marketing/PageTransition', () => ({
+    PageTransition: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 describe('/issuers page', () => {
     it('renders the verified issuers into the HTML', async () => {
         loadVerifiedIssuersForPage.mockResolvedValue([issuer('inst-1', 'Acredia Academy'), issuer('inst-2', 'Northbridge University')]);

@@ -1,4 +1,6 @@
 import { SiteFooter } from '@/components/marketing/SiteFooter';
+import { OnThisPage } from '@/components/marketing/OnThisPage';
+import { PageTransition } from '@/components/marketing/PageTransition';
 import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 import { Card } from '@/components/ui/card';
 import { Metadata } from 'next';
@@ -28,6 +30,12 @@ export const metadata: Metadata = pageMetadata({
     card: 'own',
 });
 
+const SECTIONS = [
+    { id: 'verification-api', title: 'Public Verification API' },
+    { id: 'upgrade-policy', title: 'Contract upgrade policy' },
+    { id: 'embeddable-widget', title: 'Embeddable widget' },
+];
+
 export default function ApiDocsPage() {
     // Derived, never hardcoded: the embed snippet previously pointed at
     // `acredia-stellar.vercel.app`, which 404s — the live deployment is on a
@@ -36,14 +44,15 @@ export default function ApiDocsPage() {
     const siteUrl = getSiteUrl();
 
     return (
+        <PageTransition>
         <div className="flex min-h-dvh flex-col bg-background">
         <SiteNavbar />
-        <main id="main" className="container mx-auto max-w-4xl flex-1 px-4 py-12">
-            <div className="space-y-6">
+        <main id="main" className="container-shell grid flex-1 gap-16 py-14 sm:py-20 lg:grid-cols-[minmax(0,54rem)_14rem] lg:justify-between">
+            <div className="min-w-0 space-y-6">
                 <div>
-                    <h1 className="text-3xl font-bold text-foreground">API Documentation</h1>
+                    <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">API Documentation</h1>
                     <p className="mt-2 text-lg text-muted-foreground">
-                        Integrate Acredia programmatic verification into your applications and websites.
+                        Check credentials from your own software, or add a verify button to your website.
                     </p>
                 </div>
 
@@ -229,8 +238,10 @@ ${WIDGET_THEME_PROPERTIES.map((property) => `  ${property}: ${THEME_PROPERTY_EXA
                     </section>
                 </div>
             </div>
+            <OnThisPage sections={SECTIONS} />
         </main>
         <SiteFooter />
         </div>
+        </PageTransition>
     );
 }

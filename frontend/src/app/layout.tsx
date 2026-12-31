@@ -81,7 +81,10 @@ export default async function RootLayout({
     await headers();
 
     return (
-        <html lang="en" className={inter.variable} suppressHydrationWarning>
+        // data-scroll-behavior: links within a page scroll smoothly
+        // (globals.css), but a new page opens at its top at once. Without it,
+        // Next.js 16 glides up through the new page on every navigation.
+        <html lang="en" className={inter.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
             <body className="font-sans antialiased" suppressHydrationWarning>
                 {/* No app-wide providers: the session and wallet are mounted by
                     app/(console)/layout.tsx only, so

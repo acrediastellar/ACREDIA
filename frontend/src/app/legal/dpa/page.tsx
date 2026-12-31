@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL } from '@/lib/contact';
+import { OnThisPage } from '@/components/marketing/OnThisPage';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -13,14 +14,27 @@ export const metadata: Metadata = pageMetadata({
 
 const LAST_UPDATED = '23 December 2026';
 
+const SECTIONS = [
+    { id: 'definitions', title: 'Definitions' },
+    { id: 'scope', title: 'Subject matter & scope' },
+    { id: 'processor-obligations', title: 'Processor obligations' },
+    { id: 'controller-obligations', title: 'Controller obligations' },
+    { id: 'on-chain-immutability', title: 'On-chain data & erasure' },
+    { id: 'security', title: 'Security measures (Art. 32)' },
+    { id: 'breach', title: 'Personal data breach notification' },
+    { id: 'transfers', title: 'International transfers' },
+    { id: 'duration', title: 'Duration & termination' },
+    { id: 'sub-processors', title: 'Schedule A — Data categories' },
+    { id: 'schedule-b', title: 'Schedule B — Sub-processors' },
+];
+
 export default function DpaPage() {
     return (
-        <div className="container-shell py-16 sm:py-24">
-            <div className="mx-auto max-w-3xl">
+        <div className="container-shell grid gap-16 py-14 sm:py-20 lg:grid-cols-[minmax(0,48rem)_16rem] lg:justify-between">
+            <div className="min-w-0">
                 {/* Header */}
                 <div className="mb-12">
-                    <p className="text-sm font-medium text-muted-foreground">Legal</p>
-                    <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">
+                    <h1 className="text-4xl font-bold sm:text-5xl tracking-tight text-foreground">
                         Data Processing Agreement
                     </h1>
                     <p className="mt-3 text-muted-foreground leading-7">
@@ -272,6 +286,7 @@ export default function DpaPage() {
                     </div>
                 </div>
             </div>
+            <OnThisPage sections={SECTIONS} />
         </div>
     );
 }

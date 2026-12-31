@@ -1,14 +1,13 @@
 import Image from 'next/image';
-import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
+import { SiteLink } from '@/components/marketing/SiteLink';
 import { NetworkBadge } from '@/components/marketing/NetworkBadge';
 
 const footerNav: { heading: string; links: { label: string; href: string; external?: boolean }[] }[] = [
     {
         heading: 'Product',
         links: [
-            { label: 'Verified Issuers', href: '/issuers' },
             { label: 'Verify a credential', href: '/verify' },
+            { label: 'Verified issuers', href: '/issuers' },
             { label: 'For institutions', href: '/solutions/institutions' },
             { label: 'For students', href: '/solutions/students' },
             { label: 'About', href: '/about' },
@@ -24,8 +23,8 @@ const footerNav: { heading: string; links: { label: string; href: string; extern
     {
         heading: 'Resources',
         links: [
-            { label: 'Stellar Network', href: 'https://stellar.org', external: true },
-            { label: 'Stellar Explorer', href: 'https://stellar.expert', external: true },
+            { label: 'Stellar network', href: 'https://stellar.org', external: true },
+            { label: 'Stellar explorer', href: 'https://stellar.expert', external: true },
             { label: 'API documentation', href: '/docs/api' },
             { label: 'System status', href: '/status' },
             { label: 'Contact us', href: '/contact' },
@@ -45,30 +44,30 @@ export function SiteFooter() {
     return (
         <footer className="border-t border-border bg-secondary/40">
             <div className="container-shell py-14">
-                <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
-                    <div className="max-w-xs">
-                        <Link href="/" className="flex items-center gap-2.5" aria-label="Acredia home">
+                <div className="grid grid-cols-2 gap-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
+                    <div className="col-span-2 max-w-xs lg:col-span-1">
+                        <SiteLink href="/" className="flex items-center gap-2.5" aria-label="Acredia home">
                             <Image
                                 src="/logo.png"
                                 alt=""
-                                width={36}
-                                height={36}
-                                className="h-9 w-9 object-contain"
+                                width={44}
+                                height={44}
+                                className="h-11 w-11 object-contain"
                             />
                             <span className="text-lg font-bold tracking-tight text-foreground">
                                 Acredia
                             </span>
-                        </Link>
+                        </SiteLink>
                         <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                            Tamper-proof academic credentials on the Stellar network — issued by
-                            institutions, shared by students, checked by anyone in seconds.
+                            Academic credentials that institutions issue, graduates share, and
+                            anyone can check, from any country.
                         </p>
                         <NetworkBadge className="mt-5" />
                     </div>
 
                     {footerNav.map((column) => (
                         <div key={column.heading}>
-                            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-foreground">
+                            <h3 className="text-sm font-semibold text-foreground">
                                 {column.heading}
                             </h3>
                             <ul className="mt-4 space-y-3">
@@ -84,12 +83,12 @@ export function SiteFooter() {
                                                 {link.label}
                                             </a>
                                         ) : (
-                                            <Link
+                                            <SiteLink
                                                 href={link.href}
                                                 className="text-sm text-muted-foreground transition-colors hover:text-foreground"
                                             >
                                                 {link.label}
-                                            </Link>
+                                            </SiteLink>
                                         )}
                                     </li>
                                 ))}
@@ -98,16 +97,10 @@ export function SiteFooter() {
                     ))}
                 </div>
 
-                <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 sm:flex-row">
+                <div className="mt-12 border-t border-border pt-6">
                     <p className="text-sm text-muted-foreground">
                         © {new Date().getFullYear()} Acredia. All rights reserved.
                     </p>
-                    <div className="flex items-center gap-5">
-                        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                            <ShieldCheck className="h-4 w-4 text-success" />
-                            Secured on Stellar
-                        </span>
-                    </div>
                 </div>
             </div>
         </footer>

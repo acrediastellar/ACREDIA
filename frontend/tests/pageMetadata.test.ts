@@ -65,7 +65,7 @@ describe('pageMetadata', () => {
                 url: '/opengraph-image',
                 width: 1200,
                 height: 630,
-                alt: 'Acredia: Tamper-proof credentials, verifiable by anyone.',
+                alt: 'Acredia: Credentials anyone can check, anywhere.',
             },
         ]);
     });

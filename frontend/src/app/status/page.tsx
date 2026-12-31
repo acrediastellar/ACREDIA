@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
+import { PageTransition } from '@/components/marketing/PageTransition';
 import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 import { SiteFooter } from '@/components/marketing/SiteFooter';
 import { formatUtcDateTime } from '@/lib/credentialStatus';
@@ -89,14 +90,14 @@ export default async function StatusPage() {
     const HeadlineIcon = tone.icon;
 
     return (
+        <PageTransition>
         <div className="flex min-h-dvh flex-col">
             <SiteNavbar />
 
-            <main className="flex-1">
+            <main id="main" className="flex-1">
                 <div className="container-shell py-14 sm:py-20">
                     <div className="mx-auto max-w-2xl">
-                        <p className="text-sm font-medium text-muted-foreground">Status</p>
-                        <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                        <h1 className="text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
                             System status
                         </h1>
 
@@ -163,5 +164,6 @@ export default async function StatusPage() {
 
             <SiteFooter />
         </div>
+        </PageTransition>
     );
 }

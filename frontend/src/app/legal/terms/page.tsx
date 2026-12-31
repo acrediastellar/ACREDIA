@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL } from '@/lib/contact';
+import { OnThisPage } from '@/components/marketing/OnThisPage';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -13,14 +14,30 @@ export const metadata: Metadata = pageMetadata({
 
 const LAST_UPDATED = '23 December 2026';
 
+const SECTIONS = [
+    { id: 'acceptance', title: 'Acceptance of terms' },
+    { id: 'description', title: 'Service description' },
+    { id: 'eligibility', title: 'Eligibility' },
+    { id: 'user-obligations', title: 'User obligations' },
+    { id: 'on-chain', title: 'On-chain data & immutability' },
+    { id: 'ip', title: 'Intellectual property' },
+    { id: 'disclaimer', title: 'Disclaimer of warranties' },
+    { id: 'limitation', title: 'Limitation of liability' },
+    { id: 'fees', title: 'Fees' },
+    { id: 'indemnity', title: 'Indemnification' },
+    { id: 'termination', title: 'Termination' },
+    { id: 'governing-law', title: 'Governing law' },
+    { id: 'changes', title: 'Changes to these Terms' },
+    { id: 'contact', title: 'Contact' },
+];
+
 export default function TermsOfServicePage() {
     return (
-        <div className="container-shell py-16 sm:py-24">
-            <div className="mx-auto max-w-3xl">
+        <div className="container-shell grid gap-16 py-14 sm:py-20 lg:grid-cols-[minmax(0,48rem)_16rem] lg:justify-between">
+            <div className="min-w-0">
                 {/* Header */}
                 <div className="mb-12">
-                    <p className="text-sm font-medium text-muted-foreground">Legal</p>
-                    <h1 className="mt-2 text-4xl font-bold tracking-tight text-foreground">
+                    <h1 className="text-4xl font-bold sm:text-5xl tracking-tight text-foreground">
                         Terms of Service
                     </h1>
                     <p className="mt-3 text-sm text-muted-foreground">
@@ -211,6 +228,7 @@ export default function TermsOfServicePage() {
                     </div>
                 </div>
             </div>
+            <OnThisPage sections={SECTIONS} />
         </div>
     );
 }

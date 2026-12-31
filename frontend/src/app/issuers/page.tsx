@@ -1,5 +1,6 @@
-import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
+import { PageHero } from '@/components/marketing/PageHero';
+import { PageTransition } from '@/components/marketing/PageTransition';
+import { SiteLink } from '@/components/marketing/SiteLink';
 import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 import { SiteFooter } from '@/components/marketing/SiteFooter';
 import { loadVerifiedIssuersForPage } from '@/lib/issuerRegistry';
@@ -11,46 +12,33 @@ export default async function IssuersPage() {
     const issuers = await loadVerifiedIssuersForPage();
 
     return (
+        <PageTransition>
         <div className="flex min-h-dvh flex-col">
             <SiteNavbar />
 
-            <main className="flex-1">
-                {/* Hero */}
-                <section className="border-b border-border bg-secondary/30 py-14 sm:py-20">
-                    <div className="container-shell">
-                        <div className="mx-auto max-w-2xl text-center">
-                            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                                <ShieldCheck className="h-7 w-7" />
-                            </div>
-                            <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                                Verified Issuer Registry
-                            </h1>
-                            <p className="mt-4 text-lg text-muted-foreground">
-                                Every institution listed here has been vetted by Acredia and
-                                authorized on the Stellar blockchain. Check that a credential
-                                really comes from the institution it names.
-                            </p>
-                        </div>
-                    </div>
-                </section>
+            <main id="main" className="flex-1">
+                <PageHero
+                    title="Verified Issuer Registry"
+                    description="Acredia has checked every institution listed here, and each one is authorized on the Stellar blockchain. Use it to confirm that a credential comes from the institution it names."
+                />
 
                 {/* Search + list */}
-                <section className="container-shell py-10">
+                <section className="container-shell py-12 sm:py-16">
                     <IssuerRegistry initialIssuers={issuers} />
 
                     {/* How to verify note */}
-                    <div className="mx-auto mt-12 max-w-2xl rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-                        <p className="font-semibold text-foreground">How to check an issuer yourself</p>
-                        <ol className="mt-2 list-decimal space-y-1 pl-5 leading-6">
+                    <div className="mt-16 max-w-3xl border-t border-border pt-10 text-muted-foreground">
+                        <h2 className="text-xl font-semibold text-foreground">How to check an issuer yourself</h2>
+                        <ol className="mt-4 list-decimal space-y-2 pl-5 leading-7">
                             <li>Open the wallet address to see the institution’s account on Stellar Expert, a public blockchain explorer.</li>
                             <li>Open the on-chain authorization to see the transaction that gave it the right to issue.</li>
                             <li>Compare the wallet address here with the issuer wallet shown when you verify a credential.</li>
                         </ol>
-                        <p className="mt-3">
+                        <p className="mt-5">
                             To verify a specific credential, visit the{' '}
-                            <Link href="/verify" className="text-primary underline">
+                            <SiteLink href="/verify" className="text-primary underline">
                                 verification page
-                            </Link>
+                            </SiteLink>
                             .
                         </p>
                     </div>
@@ -59,5 +47,6 @@ export default async function IssuersPage() {
 
             <SiteFooter />
         </div>
+        </PageTransition>
     );
 }
