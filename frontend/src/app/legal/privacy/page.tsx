@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import { OnThisPage } from '@/components/marketing/OnThisPage';
+import { Scrollable } from '@/components/marketing/Scrollable';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -49,7 +50,7 @@ export default function PrivacyPolicyPage() {
 
                     {/* Service-stage notice */}
                     <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                        <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                        <p className="text-sm font-semibold text-amber-800">
                             Service stage: Stellar test network
                         </p>
                         <p className="mt-2 text-sm leading-7 text-muted-foreground">
@@ -78,7 +79,7 @@ export default function PrivacyPolicyPage() {
                     {/* 2 - Data we collect */}
                     <section aria-labelledby="data-collected">
                         <h2 id="data-collected" className="text-2xl font-semibold">2. Personal data we collect</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Personal data we collect, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -127,7 +128,7 @@ export default function PrivacyPolicyPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     {/* 3 - How we use data */}
@@ -208,7 +209,7 @@ export default function PrivacyPolicyPage() {
                     {/* 5 - Retention */}
                     <section aria-labelledby="retention">
                         <h2 id="retention" className="text-2xl font-semibold">6. Data retention</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Data retention, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -251,14 +252,14 @@ export default function PrivacyPolicyPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     {/* 6 - On-chain immutability */}
                     <section aria-labelledby="on-chain">
                         <h2 id="on-chain" className="text-2xl font-semibold">7. On-chain data &amp; immutability</h2>
                         <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                            <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                            <p className="text-sm font-semibold text-amber-800">
                                 Important notice about blockchain data
                             </p>
                             <p className="mt-2 text-sm leading-7 text-muted-foreground">

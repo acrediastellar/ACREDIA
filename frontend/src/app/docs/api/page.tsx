@@ -1,6 +1,7 @@
 import { SiteFooter } from '@/components/marketing/SiteFooter';
 import { OnThisPage } from '@/components/marketing/OnThisPage';
 import { PageTransition } from '@/components/marketing/PageTransition';
+import { Scrollable } from '@/components/marketing/Scrollable';
 import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 import { Card } from '@/components/ui/card';
 import { Metadata } from 'next';
@@ -92,7 +93,7 @@ export default function ApiDocsPage() {
 
                                 <div>
                                     <h4 className="font-semibold text-foreground mb-1">Response (Success 200 OK)</h4>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-4 rounded-md overflow-x-auto text-xs font-mono border mt-2">
+                                    <Scrollable as="pre" label="Example response, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-4 rounded-md text-xs font-mono border mt-2">
 {`{
   "success": true,
   "credential": {
@@ -122,7 +123,7 @@ export default function ApiDocsPage() {
     "issuerStatusMayBeOutdated": false
   }
 }`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
 
                                 <div>
@@ -191,17 +192,17 @@ export default function ApiDocsPage() {
                             <div className="space-y-6">
                                 <div>
                                     <p className="text-sm text-foreground font-semibold mb-2">1. Add the widget script to your page</p>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md overflow-x-auto text-xs font-mono border">
+                                    <Scrollable as="pre" label="Widget script, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md text-xs font-mono border">
 {`<script src="${siteUrl}${WIDGET_SCRIPT_PATHS[0]}" async></script>`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
                                 
                                 <div>
                                     <p className="text-sm text-foreground font-semibold mb-2">2. Place the button container</p>
                                     <p className="text-xs text-muted-foreground mb-2">Add this div wherever you want the button to appear. Optional: Provide a token to pre-fill the verification.</p>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md overflow-x-auto text-xs font-mono border">
+                                    <Scrollable as="pre" label="Widget button, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md text-xs font-mono border">
 {`<div id="acredia-verify-widget" data-token="OPTIONAL_TOKEN_ID"></div>`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
 
                                 <div>
@@ -209,11 +210,11 @@ export default function ApiDocsPage() {
                                     <p className="text-xs text-muted-foreground mb-2">
                                         The button renders in its own shadow root, so your page&apos;s CSS cannot break it. Theme it with these custom properties instead; any you leave unset keep Acredia&apos;s defaults.
                                     </p>
-                                    <pre className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md overflow-x-auto text-xs font-mono border">
+                                    <Scrollable as="pre" label="Widget colors, code sample" className="bg-[#1e1e1e] text-[#d4d4d4] p-3 rounded-md text-xs font-mono border">
 {`#acredia-verify-widget {
 ${WIDGET_THEME_PROPERTIES.map((property) => `  ${property}: ${THEME_PROPERTY_EXAMPLES[property]};`).join('\n')}
 }`}
-                                    </pre>
+                                    </Scrollable>
                                 </div>
 
                                 <p className="text-xs text-muted-foreground">

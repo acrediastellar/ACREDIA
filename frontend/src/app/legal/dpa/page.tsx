@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import { OnThisPage } from '@/components/marketing/OnThisPage';
+import { Scrollable } from '@/components/marketing/Scrollable';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -64,7 +65,7 @@ export default function DpaPage() {
 
                     {/* Service-stage notice */}
                     <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                        <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                        <p className="text-sm font-semibold text-amber-800">
                             Service stage: Stellar test network
                         </p>
                         <p className="mt-2 text-sm leading-7 text-muted-foreground">
@@ -122,7 +123,7 @@ export default function DpaPage() {
                     <section aria-labelledby="on-chain-immutability">
                         <h2 id="on-chain-immutability" className="text-2xl font-semibold">5. On-chain data &amp; erasure</h2>
                         <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                            <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                            <p className="text-sm font-semibold text-amber-800">
                                 Blockchain immutability notice
                             </p>
                             <p className="mt-2 text-sm leading-7 text-muted-foreground">
@@ -209,7 +210,7 @@ export default function DpaPage() {
 
                     <section aria-labelledby="sub-processors">
                         <h2 id="sub-processors" className="text-2xl font-semibold">Schedule A — Data categories</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Data categories, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -236,12 +237,12 @@ export default function DpaPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     <section aria-labelledby="schedule-b">
                         <h2 id="schedule-b" className="text-2xl font-semibold">Schedule B — Sub-processors</h2>
-                        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                        <Scrollable label="Sub-processors, table" className="mt-4 rounded-lg border border-border">
                             <table className="w-full text-sm">
                                 <thead className="bg-secondary/50">
                                     <tr>
@@ -272,7 +273,7 @@ export default function DpaPage() {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </Scrollable>
                     </section>
 
                     {/* Related links */}

@@ -101,6 +101,15 @@ test.describe('WCAG 2.1 AA accessibility audit', () => {
         await expectNoViolations(page, '/contact');
     });
 
+    test('public pages that people read or check credentials on', async ({ page }) => {
+        // A phone width: wide tables and code samples scroll there, and must
+        // be reachable by keyboard.
+        await page.setViewportSize({ width: 412, height: 823 });
+        for (const path of ['/verify', '/status', '/docs/api', '/solutions/institutions', '/solutions/students', '/legal/privacy', '/legal/terms', '/legal/dpa']) {
+            await expectNoViolations(page, path);
+        }
+    });
+
     test('institution console', async ({ page }) => {
         await seedE2eState(page, institutionState());
         await installE2eRoutes(page);

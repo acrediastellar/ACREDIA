@@ -49,7 +49,7 @@ export default function TermsOfServicePage() {
 
                     {/* Service-stage notice */}
                     <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-5">
-                        <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                        <p className="text-sm font-semibold text-amber-800">
                             Service stage: Stellar test network (beta)
                         </p>
                         <p className="mt-2 text-sm leading-7 text-muted-foreground">

@@ -181,17 +181,17 @@ export function VerifyEntry({
                 <h2 id="answers-heading" className="text-lg font-semibold text-foreground">
                     What the answer means
                 </h2>
-                <dl className="mt-4 grid gap-x-10 gap-y-5 sm:grid-cols-2">
+                <ul className="mt-4 grid gap-x-10 gap-y-5 sm:grid-cols-2">
                     {ANSWERS.map((answer) => (
-                        <div key={answer.title} className="flex gap-3">
+                        <li key={answer.title} className="flex gap-3">
                             <answer.icon className={cn('mt-0.5 h-5 w-5 shrink-0', answer.tone)} aria-hidden="true" />
                             <div>
-                                <dt className="font-medium text-foreground">{answer.title}</dt>
-                                <dd className="mt-0.5 text-sm leading-6 text-muted-foreground">{answer.meaning}</dd>
+                                <h3 className="font-medium text-foreground">{answer.title}</h3>
+                                <p className="mt-0.5 text-sm leading-6 text-muted-foreground">{answer.meaning}</p>
                             </div>
-                        </div>
+                        </li>
                     ))}
-                </dl>
+                </ul>
                 <p className="mt-6 text-sm leading-6 text-muted-foreground">
                     A token ID shows only the issuer, dates and status. To see the name and what was awarded, ask
                     the graduate for their share link.

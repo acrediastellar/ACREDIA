@@ -35,7 +35,7 @@ function IssuerCard({ issuer }: { issuer: PublicIssuer }) {
                 </span>
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate font-semibold text-foreground">{issuer.name}</h3>
+                        <h2 className="truncate font-semibold text-foreground">{issuer.name}</h2>
                         <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                             <ShieldCheck className="h-3 w-3" />
                             Verified

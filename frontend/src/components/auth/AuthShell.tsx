@@ -53,7 +53,7 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
             </div>
 
             {/* Form panel */}
-            <div className="flex min-h-dvh flex-col justify-center bg-background px-5 py-10 sm:px-6 lg:min-h-0 lg:px-12">
+            <main id="main" className="flex min-h-dvh flex-col justify-center bg-background px-5 py-10 sm:px-6 lg:min-h-0 lg:px-12">
                 <div className="mx-auto w-full max-w-md">
                     {/* Mobile brand (desktop shows it in the left panel) */}
                     <div className="mb-7 flex flex-col items-center lg:hidden">
@@ -98,7 +98,7 @@ export function AuthShell({ title, subtitle, children, footer, variant = 'defaul
                         </Link>
                     </div>
                 </div>
-            </div>
+            </main>
         </div>
     );
 }
