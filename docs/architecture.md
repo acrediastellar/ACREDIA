@@ -176,6 +176,7 @@ sequenceDiagram
 - **Ownership and upgrades:** the owner is set when the contract is deployed (`__constructor`). Ownership moves in two steps (`transfer_owner`, `accept_owner`, or `cancel_owner_transfer`). An upgrade must be announced on-chain about 7 days before it can run (`propose_upgrade`, `upgrade`, `cancel_upgrade`).
 - **Emergency stop:** the owner can `pause` and `unpause`. A separate guardian key can only pause ([ADR 0010](decisions/0010-emergency-controls.md)).
 - **Issuers:** `authorize_issuer`, `revoke_issuer`, `is_authorized_issuer`, and a public name and link with `set_issuer_profile`.
+- **Staff wallets:** `add_operator`, `remove_operator`, `get_operators`, and `operator_issue`, `operator_batch_issue`, `operator_revoke` for staff who sign with their own wallet ([ADR 0015](decisions/0015-staff-wallets.md)). The contract now on testnet is older and does not have them, and the app does not use them yet.
 - **Credentials:** `issue_credential`, `batch_issue_credential`, `revoke_credential`, `admin_revoke_credential`, `get_credential`, `verify_credential` (by hash), `is_revoked`, `credential_status`, `total_credentials`.
 - **Storage life:** data on Stellar expires unless someone extends it. Anyone can call `bump_credential`; the daily keeper does it for all credentials ([§9](#9-background-jobs)).
 

@@ -43,6 +43,10 @@ scope document presented to the auditor.
   `check_and_extend_authorization`.
 - Whether the two-step `transfer_owner` / `accept_owner` pattern is sound and
   covers all handover edge cases.
+- Staff wallets (`add_operator`, `remove_operator`, `operator_issue`,
+  `operator_batch_issue`, `operator_revoke`): can a staff wallet do anything
+  beyond issuing for its own issuer and revoking what it issued, or keep any
+  right after it, or its issuer, is removed?
 
 ### 2.2 TTL and archival
 

@@ -76,10 +76,10 @@ section is the operational go-live gate for it.
 
 ## 5. Event coverage
 
-- [ ] Every state-changing entrypoint emits a typed `#[contractevent]` event. As of 2026-12-30:
+- [ ] Every state-changing entrypoint emits a typed `#[contractevent]` event. As of 2026-12-31:
       `initialized`, `owner_transfer_proposed`, `owner_transfer_accepted`,
       `owner_transfer_cancelled`, `guardian_changed`, `issuer_authorized`,
-      `issuer_revoked`, `issuer_profile_updated`, `credential_issued`, `batch_issued`,
+      `issuer_revoked`, `operator_added`, `operator_removed`, `issuer_profile_updated`, `credential_issued`, `batch_issued`,
       `credential_revoked`, `credential_revoked_by_owner`, `paused`, `unpaused`,
       `upgrade_proposed`, `upgrade_cancelled`, `upgraded`, `migrated` (see the Events table in
       README.md). Re-verify this list against `src/lib.rs` if entrypoints change.
@@ -100,7 +100,7 @@ section is the operational go-live gate for it.
 
 ## 7. Test coverage
 
-- [ ] `cargo test --lib` passes (102 tests on 2026-12-30: functional, event, TTL/archival,
+- [ ] `cargo test --lib` passes (124 tests on 2026-12-31: functional, staff-wallet, event, TTL/archival,
       pause/circuit-breaker, owner-only-gating, and property/fuzz invariant tests — see
       SECURITY_AUDIT.md "Test additions from this review").
 - [ ] Every privileged entrypoint has an explicit test proving it rejects calls without the

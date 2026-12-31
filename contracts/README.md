@@ -28,6 +28,9 @@ One contract in one file, [`src/lib.rs`](src/lib.rs). It stores a hash of each c
 - `issue_credential(student, issuer, hash, expires_at)` - Issue a credential; only the hash is stored on-chain, `student` is the holder's wallet and optional, `expires_at` is an optional Unix timestamp fixed at issuance
 - `batch_issue_credential(issuer, ...)` - Issue up to 20 credentials in one transaction; each row succeeds or fails on its own
 - `revoke_credential(token_id, issuer)` - Revoke issued credential (by its issuer, while authorized)
+- `add_operator(issuer, operator)`, `remove_operator(issuer, operator)`, `get_operators(issuer)` - An institution's staff wallets, up to 20 (changing them is for the issuer's own wallet)
+- `operator_issue(operator, student, issuer, hash, expires_at)`, `operator_batch_issue(operator, issuer, ...)` - Issue in the institution's name, signed by a staff wallet
+- `operator_revoke(operator, token_id, issuer)` - Revoke a credential that this staff wallet issued
 - `admin_revoke_credential(token_id)` - Owner override to revoke any credential for compromised-issuer incident response (Owner only)
 - `get_credential(token_id)` - Get credential by ID
 - `verify_credential(hash)` - Verify credential by hash
@@ -311,9 +314,36 @@ stellar contract invoke \
   --issuer <INSTITUTION_ADDRESS>
 ```
 
+### Staff Wallets
+
+An institution can let its staff sign with their own wallets instead of sharing one key
+([ADR 0015](../docs/decisions/0015-staff-wallets.md)). The institution's own wallet adds them:
+
+```bash
+stellar contract invoke \
+  --id <CONTRACT_ID> \
+  --source <INSTITUTION_ADDRESS> \
+  --network testnet \
+  -- \
+  add_operator \
+  --issuer <INSTITUTION_ADDRESS> \
+  --operator <STAFF_ADDRESS>
+```
+
+The staff member then signs `operator_issue`, `operator_batch_issue` or `operator_revoke`
+with `--operator <STAFF_ADDRESS> --issuer <INSTITUTION_ADDRESS>`. The credential records the
+institution as `issuer` and the staff wallet as `issued_by`.
+
+- `remove_operator` takes effect at once, also while the contract is paused. Credentials the
+  wallet issued stay valid.
+- A staff wallet can revoke only what it issued. The institution's own wallet can revoke all of it.
+- `revoke_issuer` removes the institution's staff wallets as well.
+
+The contract now on testnet was deployed before this and does not have these functions.
+
 ### Platform (Owner) Revocation Override
 
-By default only the institution that issued a credential can revoke it. `admin_revoke_credential`
+By default only the institution that issued a credential, or the staff wallet that signed it, can revoke it. `admin_revoke_credential`
 adds a narrow owner-gated override for one scenario the issuer-only path cannot handle: an issuer's
 signing key is compromised or lost, so a specific bad credential can no longer be revoked by the
 address that issued it.
@@ -402,6 +432,10 @@ exposes** `propose_upgrade` and `get_pending_upgrade`. Inspect it first:
 stellar contract info interface --network testnet --contract-id <CONTRACT_ID>
 ```
 
+**Do not upgrade a contract deployed before staff wallets (2026-12-31) to this code.**
+`Credential` gained the field `issued_by`, so credentials stored earlier could no longer be
+read, and `migrate` does not convert them. Deploy a new contract instead.
+
 If those functions are absent, the deployed contract is an older version. Its
 old `upgrade` entrypoint controls the transition to this timelocked version;
 the new timelock cannot govern code that has not been installed yet. Review
@@ -467,7 +501,7 @@ Soroban persistent storage entries have a finite TTL (Time-To-Live) measured in 
 | Entry | Who keeps it alive |
 |---|---|
 | `Credential`, `HashIndex` | The keeper, through `bump_credential`, to the network maximum (~180 days). Any other use guarantees at least ~30 days. New entries start with ~120 days on mainnet, ~30 on testnet. |
-| `Authorized`, `IssuerProfile`, `TotalCredentials` | Extended to the maximum each time they are used |
+| `Authorized`, `Operators`, `IssuerProfile`, `TotalCredentials` | Extended to the maximum each time they are used |
 | Instance (`Owner`, `NextTokenId`, …) and the contract's code | The keeper, with `ExtendFootprintTTL`. The contract itself only extends them in their last ~3 days, to ~7 |
 
 Rent for the code is by far the largest cost, which is why ordinary calls do not
@@ -524,11 +558,13 @@ event payload.
 | `owner_transfer_cancelled` (+ `owner`) | `cancel_owner_transfer` | `new_owner` |
 | `guardian_changed` | `set_guardian` | `guardian` (none when removed) |
 | `issuer_authorized` (+ `issuer`) | `authorize_issuer` (only when it changes state) | none |
-| `issuer_revoked` (+ `issuer`) | `revoke_issuer` (only when it changes state) | none |
+| `issuer_revoked` (+ `issuer`) | `revoke_issuer` (only when it changes state). The issuer's staff wallets are removed with it, without events of their own | none |
+| `operator_added` (+ `issuer`, `operator`) | `add_operator` (only when it changes state) | none |
+| `operator_removed` (+ `issuer`, `operator`) | `remove_operator` (only when it changes state) | none |
 | `issuer_profile_updated` (+ `issuer`) | `set_issuer_profile` | `name`, `profile_uri`, `updated_at` |
-| `credential_issued` (+ `token_id`) | `issue_credential`, each row of `batch_issue_credential` | `student`, `issuer`, `credential_hash`, `expires_at` |
-| `batch_issued` (+ `issuer`) | `batch_issue_credential` | `requested`, `issued` |
-| `credential_revoked` (+ `token_id`) | `revoke_credential` | `issuer` |
+| `credential_issued` (+ `token_id`) | `issue_credential`, `operator_issue`, each row of a batch | `student`, `issuer`, `issued_by`, `credential_hash`, `expires_at` |
+| `batch_issued` (+ `issuer`) | `batch_issue_credential`, `operator_batch_issue` | `issued_by`, `requested`, `issued` |
+| `credential_revoked` (+ `token_id`) | `revoke_credential`, `operator_revoke` | `issuer`, `revoked_by` |
 | `credential_revoked_by_owner` (+ `token_id`) | `admin_revoke_credential` | `owner` |
 | `paused` | `pause`, `guardian_pause` | `by` |
 | `unpaused` | `unpause` | none |
@@ -546,21 +582,24 @@ fields can be added without breaking them.
 
 ## Error Taxonomy
 
+`operator_issue`, `operator_batch_issue` and `operator_revoke` return every error listed for
+`issue_credential`, `batch_issue_credential` and `revoke_credential`, and `NotOperator`.
+
 All fallible entrypoints return `Result<T, ContractError>`. Codes are never renumbered or reused;
 codes **1** (`AlreadyInitialized`, there is no `initialize`) and **17** (`IpfsUriTooLarge`, there is
 no URI) are retired.
 
 | Variant | Code | Meaning | Returned by |
 |---|---|---|---|
-| `IssuerNotAuthorized` | 2 | Caller of `issue_credential` / `batch_issue_credential` is not a currently-authorized issuer; also `set_issuer_profile`, and `revoke_credential` by an issuer whose authorization was withdrawn | `issue_credential`, `batch_issue_credential`, `set_issuer_profile`, `revoke_credential` |
+| `IssuerNotAuthorized` | 2 | Caller of `issue_credential` / `batch_issue_credential` is not a currently-authorized issuer; also `set_issuer_profile`, and `revoke_credential` by an issuer whose authorization was withdrawn | `issue_credential`, `batch_issue_credential`, `set_issuer_profile`, `revoke_credential`, `add_operator` |
 | `CredentialAlreadyExists` | 3 | `credential_hash` is already indexed by another credential | `issue_credential`, per row in `batch_issue_credential` |
 | `CredentialNotFound` | 4 | `token_id` does not exist (or has been archived and not yet restored) | `get_credential`, `revoke_credential`, `admin_revoke_credential`, `bump_credential` |
 | `AlreadyRevoked` | 5 | Credential is already marked revoked | `revoke_credential`, `admin_revoke_credential` |
-| `UnauthorizedRevoker` | 6 | Caller is not the address recorded as the credential's issuer (checked *before* `AlreadyRevoked` — see `SECURITY_AUDIT.md`) | `revoke_credential` |
+| `UnauthorizedRevoker` | 6 | The credential belongs to another issuer, or a staff wallet tried to revoke one it did not issue (checked *before* `AlreadyRevoked` — see `SECURITY_AUDIT.md`) | `revoke_credential` |
 | `NotInitialized` | 7 | The owner record is missing from storage. Cannot happen in a contract deployed with this code (the constructor sets it); kept as a typed failure instead of an opaque panic | any owner-gated entrypoint |
 | `SameOwner` | 8 | `transfer_owner` called with the current owner's own address | `transfer_owner` |
 | `NoPendingOwner` | 9 | No transfer in progress | `accept_owner`, `cancel_owner_transfer` |
-| `ContractPaused` | 10 | State-changing call attempted while the contract is paused | `issue_credential`, `batch_issue_credential`, `revoke_credential` |
+| `ContractPaused` | 10 | State-changing call attempted while the contract is paused | `issue_credential`, `batch_issue_credential`, `revoke_credential`, `add_operator` |
 | `BatchTooLarge` | 11 | More than `MAX_BATCH_SIZE` rows | `batch_issue_credential` |
 | `EmptyBatch` | 12 | No rows | `batch_issue_credential` |
 | `ProfileTooLarge` | 13 | Issuer name or profile URI over its length cap | `set_issuer_profile` |
@@ -569,6 +608,9 @@ no URI) are retired.
 | `UpgradeTimelockActive` | 16 | Timelock has not elapsed | `upgrade` |
 | `InvalidExpiry` | 18 | `expires_at` is not after the ledger time at issuance | `issue_credential`, per row in `batch_issue_credential` |
 | `NoGuardian` | 19 | No guardian is set | `guardian_pause` |
+| `NotOperator` | 20 | The signer is not one of this issuer's staff wallets | `operator_issue`, `operator_batch_issue`, `operator_revoke` |
+| `TooManyOperators` | 21 | The issuer already has 20 staff wallets | `add_operator` |
+| `InvalidOperator` | 22 | The issuer named itself as staff | `add_operator` |
 
 Beyond `ContractError`, calls can also fail at the host level with an authorization error (no
 matching `require_auth`) before ever reaching contract logic — this is not a `ContractError`

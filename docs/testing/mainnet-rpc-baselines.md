@@ -86,6 +86,8 @@ Per-row costs of `batch_issue_credential` against mainnet's per-transaction limi
 
 The ceilings the old comment cited ("write ledger entries 53 > 50, footprint 109 > 100" at 25 rows) were the test harness's, not today's network's. **20 still holds** and stays. It uses 39% of the binding events budget. Raising it has little value: the fee per credential is the same at 1 or 20 rows (0.1565 vs 0.1556 XLM), because it is almost all rent, so a bigger batch saves signatures, not XLM. Any raise should stay under ~40 to keep events margin, and needs the contract's harness test updated plus a redeploy. The derivation is recorded next to the constant in `contracts/src/lib.rs`.
 
+> **Changed 2026-12-31.** `credential_issued` now also names the wallet that signed ([ADR 0015](../decisions/0015-staff-wallets.md)). Measured on a private network with testnet's limits, for rows with a student wallet and an expiry date: **384 B per row + 244 B**, so 42 rows fit. A batch of 20 uses 7,924 B, 48% of the limit. 20 still holds.
+
 ## Storage and TTL: ~180 days, not a year
 
 > **Changed 2026-12-22.** Issuing no longer buys ~180 days: only `bump_credential` does. Testnet's rent rate and `min_persistent_ttl` (now 120,960) have also moved since these measurements. See [deploy-cost.md](./deploy-cost.md).
