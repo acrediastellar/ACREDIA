@@ -39,6 +39,25 @@ export function buildInstitutionWalletMessage(walletAddress: string, nonce: stri
 }
 
 /**
+ * What a member of staff signs to link their own wallet. It says that the
+ * wallet becomes public, because that cannot be undone.
+ */
+export function buildStaffWalletMessage(walletAddress: string, email: string, nonce: string): string {
+    return [
+        'Acredia — link staff wallet',
+        '',
+        'Signing this message proves this wallet is yours. Once an owner adds',
+        'it, you can issue credentials for your institution with it, and the',
+        'public blockchain will show this address next to them permanently.',
+        'It authorizes no payment and no transfer.',
+        '',
+        `Account: ${email}`,
+        `Wallet: ${walletAddress}`,
+        `Challenge: ${nonce}`,
+    ].join('\n');
+}
+
+/**
  * What a student signs to link their own wallet. It names their account, so a
  * student asked to sign for someone else's account can see that.
  */

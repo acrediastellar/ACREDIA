@@ -80,7 +80,7 @@ function StatusBadge({ student }: { student: Student }) {
                   { label: 'No account', className: 'bg-secondary text-muted-foreground border-border' }
               : inviteHasExpired(student)
                 ? { label: 'Invitation expired', className: 'bg-warning/12 text-warning border-warning/25' }
-                : { label: student.invitedAt ? 'Invited' : 'Not invited', className: 'bg-info/12 text-info border-info/25' };
+                : { label: student.invitedAt ? 'Invited' : 'Not invited', className: 'bg-info/8 text-info border-info/25' };
 
     return (
         <span

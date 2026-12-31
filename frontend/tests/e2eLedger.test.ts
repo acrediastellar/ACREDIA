@@ -160,7 +160,7 @@ describe('e2eLedgerWrites', () => {
     it('issues sequential token ids', () => {
         const state = seedState({ nextTokenId: 5 });
 
-        expect(e2eLedgerWrites.issueCredential(ISSUER)).toEqual({
+        expect(e2eLedgerWrites.issueCredential(ISSUER, ISSUER)).toEqual({
             tokenId: '5',
             transactionHash: 'e2e-tx-5',
         });
@@ -171,13 +171,28 @@ describe('e2eLedgerWrites', () => {
         // The browser suite asserts on this path, so the fake has to enforce
         // the rule rather than wave every caller through.
         seedState();
-        expect(() => e2eLedgerWrites.issueCredential(STRANGER)).toThrow(/not authorized/i);
+        expect(() => e2eLedgerWrites.issueCredential(STRANGER, STRANGER)).toThrow(/not authorized/i);
+    });
+
+    it('lets a staff wallet issue for its institution, and only while it is on the list', () => {
+        const state = seedState();
+        expect(e2eLedgerReads.staffWallets()).toBe('unsupported');
+        expect(() => e2eLedgerWrites.issueCredential(STRANGER, ISSUER)).toThrow(/not authorized/i);
+
+        e2eLedgerWrites.setStaffWallet(STRANGER, true);
+        expect(e2eLedgerReads.staffWallets()).toEqual([STRANGER]);
+        expect(() => e2eLedgerWrites.issueCredential(STRANGER, ISSUER)).not.toThrow();
+        expect(() => e2eLedgerWrites.issueCredential(STRANGER, OWNER + 'x')).toThrow(/not authorized/i);
+
+        e2eLedgerWrites.setStaffWallet(STRANGER, false);
+        expect(state.staffWallets).toEqual([]);
+        expect(() => e2eLedgerWrites.issueCredential(STRANGER, ISSUER)).toThrow(/not authorized/i);
     });
 
     it('reserves a contiguous id range for a batch', () => {
         const state = seedState({ nextTokenId: 10 });
 
-        expect(e2eLedgerWrites.batchIssueCredential(ISSUER, 3)).toEqual({
+        expect(e2eLedgerWrites.batchIssueCredential(ISSUER, 3, ISSUER)).toEqual({
             transactionHash: 'e2e-batch-tx-10',
             startTokenId: 10,
         });
@@ -186,12 +201,12 @@ describe('e2eLedgerWrites', () => {
 
     it('refuses a batch from an unauthorized wallet', () => {
         seedState();
-        expect(() => e2eLedgerWrites.batchIssueCredential(STRANGER, 2)).toThrow(/not authorized/i);
+        expect(() => e2eLedgerWrites.batchIssueCredential(STRANGER, 2, STRANGER)).toThrow(/not authorized/i);
     });
 
     it('fails loudly if the fake outlives its state', () => {
         vi.stubGlobal('window', { __ACREDIA_E2E__: undefined });
-        expect(() => e2eLedgerWrites.issueCredential(ISSUER)).toThrow(/nothing to act on/i);
+        expect(() => e2eLedgerWrites.issueCredential(ISSUER, ISSUER)).toThrow(/nothing to act on/i);
     });
 });
 
@@ -218,9 +233,10 @@ describe('contracts.ts decoupling', () => {
         for (const signature of [
             /export async function authorizeIssuer\(\s*admin: StellarSigner/,
             // #310 added an optional progress callback after the signer.
-            /issuer: StellarSigner,\s*onProgress\?: ContractProgressCallback,\s*\): Promise<\{ tokenId: string; transactionHash: string \}>/,
-            /export async function batchIssueCredentialOnStellar\([\s\S]*?issuer: StellarSigner/,
-            /export async function revokeCredentialOnStellar\(\s*tokenId: string,\s*issuer: StellarSigner/,
+            /signer: StellarSigner,\s*institutionWallet: string,\s*onProgress\?: ContractProgressCallback,\s*\): Promise<\{ tokenId: string; transactionHash: string \}>/,
+            /export async function batchIssueCredentialOnStellar\([\s\S]*?signer: StellarSigner/,
+            /export async function revokeCredentialOnStellar\(\s*tokenId: string,\s*signer: StellarSigner/,
+            /export async function setStaffWallet\(\s*institution: StellarSigner/,
         ]) {
             expect(source).toMatch(signature);
         }

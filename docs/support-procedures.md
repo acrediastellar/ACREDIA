@@ -64,6 +64,9 @@ If any of the four cannot be satisfied, **do not proceed.** Escalate instead.
 - **On-chain issuer authorization is unchanged.** If the institution's wallet
   must also change, that is a separate on-chain action requiring the contract
   owner — see §3.
+- **A staff wallet keeps working.** If the person who left signed with their own
+  wallet ([ADR 0015](decisions/0015-staff-wallets.md)), the institution has to
+  remove it on the Team page with its main wallet. Acredia cannot.
 
 ---
 

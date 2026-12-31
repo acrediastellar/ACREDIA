@@ -20,6 +20,8 @@ let idCounter = 0;
 export const fakeId = () => `00000000-0000-4000-8000-${String(++idCounter).padStart(12, '0')}`;
 
 export interface FakeSupabaseOptions {
+    /** Columns that must be unique together, by table: an insert that breaks this fails as in Postgres. */
+    unique?: Record<string, string[]>;
     rpc?: (name: string, args: Record<string, unknown>) => { data: unknown; error: unknown };
     inviteUserByEmail?: (email: string) => { data: { user: { id: string } | null }; error: { message: string } | null };
     resetPasswordForEmail?: (email: string) => { data: object | null; error: { message: string } | null };
@@ -41,7 +43,7 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
     const from = (table: string) => {
         tables[table] ??= [];
         const filters: Filter[] = [];
-        let mode: 'select' | 'update' | 'insert' | 'upsert' = 'select';
+        let mode: 'select' | 'update' | 'insert' | 'upsert' | 'delete' = 'select';
         let payload: Row | Row[] | null = null;
         let countOnly = false;
         let limit: number | null = null;
@@ -55,12 +57,25 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
                     created_at: new Date().toISOString(),
                     ...row,
                 }));
+                const key = options.unique?.[table];
+                if (
+                    mode === 'insert' &&
+                    key &&
+                    rows.some((row: Row) => tables[table].some((old) => key.every((column) => old[column] === row[column])))
+                ) {
+                    return { data: null, error: { code: '23505', message: 'duplicate key' }, count: null };
+                }
                 tables[table].push(...rows);
                 return { data: rows, error: null, count: null };
             }
             if (mode === 'update') {
                 const rows = matching();
                 rows.forEach((row) => Object.assign(row, payload));
+                return { data: rows, error: null, count: null };
+            }
+            if (mode === 'delete') {
+                const rows = matching();
+                tables[table] = tables[table].filter((row) => !rows.includes(row));
                 return { data: rows, error: null, count: null };
             }
             let rows = matching();
@@ -127,6 +142,10 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
             update: (values: Row) => {
                 mode = 'update';
                 payload = values;
+                return builder;
+            },
+            delete: () => {
+                mode = 'delete';
                 return builder;
             },
             maybeSingle: async () => {

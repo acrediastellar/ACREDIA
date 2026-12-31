@@ -261,6 +261,7 @@ export async function POST(request: NextRequest) {
             student_wallet_address: row.studentWalletAddress,
             institution_id: authCheck.institutionId,
             issuer_wallet_address: row.issuerWalletAddress,
+            issued_by_wallet_address: row.issuedByWalletAddress,
             token_id: row.tokenId,
             ipfs_hash: null,
             document_path: row.documentPath,

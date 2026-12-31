@@ -204,6 +204,7 @@ describe('Academic Credential E2E Integration / Lifecycle', () => {
             expect.any(String),
             Date.UTC(2100, 0, 1) / 1000,
             issuerSigner,
+            expect.any(String),
             expect.any(Function), // progress callback (#310)
         );
         expect(mockSupabaseInsert).not.toHaveBeenCalled();

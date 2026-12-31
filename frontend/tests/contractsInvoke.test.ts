@@ -1,4 +1,4 @@
-import { Account, Keypair, TransactionBuilder, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, Keypair, TransactionBuilder, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -501,5 +501,107 @@ describe('isAuthorizedIssuer', () => {
 
         rpc.simulateTransaction.mockResolvedValueOnce({ error: 'simulation failed' } as never);
         await expect(isAuthorizedIssuer(address, address)).rejects.toThrow(/Could not reach/);
+    });
+});
+
+describe('staff wallets', () => {
+    const staff = issuerKeypair;
+    const institution = Keypair.random().publicKey();
+    const student = Keypair.random().publicKey();
+    const HASH = 'ab'.repeat(32);
+
+    /** Method and arguments of the call that was signed and sent. */
+    function sentCall() {
+        const [tx] = rpc.sendTransaction.mock.calls.at(-1) as unknown as [
+            { operations: Array<{ func: { invokeContract: xdr.InvokeContractArgs } }> },
+        ];
+        const call = tx.operations[0].func.invokeContract;
+        return { method: call.functionName.toString(), args: call.args.map((arg) => scValToNative(arg)) };
+    }
+
+    async function setup() {
+        const contracts = await loadContracts();
+        const { createKeypairSigner } = await import('../src/lib/stellarSigner');
+        // Every read in these flows is the authorization check.
+        rpc.simulateTransaction.mockResolvedValue({ result: { retval: nativeToScVal(true) } } as never);
+        return { contracts, signer: createKeypairSigner(staff) };
+    }
+
+    it('issues through the staff function, naming the institution as issuer', async () => {
+        const { contracts, signer } = await setup();
+        await settle(contracts.issueCredentialOnStellar(student, HASH, null, signer, institution));
+        expect(sentCall()).toEqual({
+            method: 'operator_issue',
+            args: [staff.publicKey(), student, institution, expect.anything(), null],
+        });
+    });
+
+    it('issues a batch and revokes through the staff functions', async () => {
+        const { contracts, signer } = await setup();
+        await settle(
+            contracts.batchIssueCredentialOnStellar(
+                [{ studentAddress: null, credentialHash: HASH, expiresAt: null }],
+                signer,
+                institution,
+            ),
+        );
+        expect(sentCall()).toMatchObject({
+            method: 'operator_batch_issue',
+            args: [staff.publicKey(), institution, [expect.anything()]],
+        });
+
+        await settle(contracts.revokeCredentialOnStellar('7', signer, institution));
+        expect(sentCall()).toEqual({
+            method: 'operator_revoke',
+            args: [staff.publicKey(), BigInt(7), institution],
+        });
+    });
+
+    it('keeps the original functions for the main wallet, so older contracts still work', async () => {
+        const { contracts, signer } = await setup();
+        const main = staff.publicKey();
+        await settle(contracts.issueCredentialOnStellar(null, HASH, null, signer, main));
+        expect(sentCall()).toMatchObject({ method: 'issue_credential', args: [null, main, expect.anything(), null] });
+        await settle(contracts.revokeCredentialOnStellar('7', signer, main));
+        expect(sentCall()).toEqual({ method: 'revoke_credential', args: [BigInt(7), main] });
+    });
+
+    it('adds and removes a staff wallet', async () => {
+        const { contracts, signer } = await setup();
+        const other = Keypair.random().publicKey();
+        await settle(contracts.setStaffWallet(signer, other, true));
+        expect(sentCall()).toEqual({ method: 'add_operator', args: [staff.publicKey(), other] });
+        await settle(contracts.setStaffWallet(signer, other, false));
+        expect(sentCall()).toEqual({ method: 'remove_operator', args: [staff.publicKey(), other] });
+    });
+
+    it('explains a wallet that is not on the list', async () => {
+        const { contracts, signer } = await setup();
+        rpc.simulateTransaction
+            .mockResolvedValueOnce({ result: { retval: nativeToScVal(true) } } as never)
+            .mockResolvedValueOnce({ error: 'HostError: Error(Contract, #20)' } as never);
+        await expect(
+            contracts.issueCredentialOnStellar(null, HASH, null, signer, institution),
+        ).rejects.toThrow(/An owner can add it on the Team page/);
+        expect(rpc.sendTransaction).not.toHaveBeenCalled();
+    });
+
+    it('reads the list, and tells an older contract from a network failure', async () => {
+        const { getStaffWallets } = await loadContracts();
+        const wallet = staff.publicKey();
+
+        rpc.simulateTransaction.mockResolvedValueOnce({
+            result: { retval: xdr.ScVal.scvVec([new Address(wallet).toScVal()]) },
+        } as never);
+        await expect(getStaffWallets(institution)).resolves.toEqual([wallet]);
+
+        // What the testnet contract deployed before staff wallets answers.
+        rpc.simulateTransaction.mockResolvedValueOnce({ error: 'HostError: Error(WasmVm, MissingValue)' } as never);
+        await expect(getStaffWallets(institution)).resolves.toBe('unsupported');
+
+        rpc.simulateTransaction.mockResolvedValueOnce({ error: 'HostError: Error(Storage, MissingValue)' } as never);
+        await expect(getStaffWallets(institution)).rejects.toThrow(/Could not reach/);
+        rpc.simulateTransaction.mockRejectedValueOnce(new Error('fetch failed'));
+        await expect(getStaffWallets(institution)).rejects.toThrow(/Could not reach/);
     });
 });

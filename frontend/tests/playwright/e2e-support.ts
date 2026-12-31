@@ -233,8 +233,51 @@ async function installTeamRoutes(page: Page, initial: E2eTeamMember[]) {
     });
 }
 
-export async function installE2eRoutes(page: Page, { team = soloTeam() }: { team?: E2eTeamMember[] } = {}) {
+/** A linked staff wallet, as the staff wallet API reports it. */
+export interface E2eStaffWallet {
+    address: string;
+    memberId: string | null;
+    name: string;
+    email: string;
+    isYou: boolean;
+    mayIssue: boolean;
+}
+
+/**
+ * Stateful stand-in for the staff wallet API. It only names wallets, as the real
+ * one does: whether one may issue comes from `staffWallets` in the E2E state.
+ */
+async function installStaffWalletRoutes(page: Page, initial: E2eStaffWallet[]) {
+    const wallets = [...initial];
+    await page.route('**/api/institution/staff-wallets', async (route) => {
+        const method = route.request().method();
+        if (method === 'GET') {
+            await route.fulfill({ json: { success: true, wallets } });
+            return;
+        }
+        const address = (route.request().postDataJSON() as { walletAddress: string }).walletAddress;
+        const index = wallets.findIndex((wallet) => wallet.address === address);
+        if (index >= 0) wallets.splice(index, 1);
+        if (method === 'POST') {
+            wallets.push({ address, memberId: 'member-1', name: 'Acredia User', email: 'user@acredia.test', isYou: true, mayIssue: true });
+        }
+        await route.fulfill({ json: { success: true } });
+    });
+    await page.route('**/api/institution/staff-wallets/challenge', (route) =>
+        route.fulfill({ json: { success: true, nonce: 'e2e-nonce', message: 'Prove this wallet is yours' } }),
+    );
+}
+
+export async function installE2eRoutes(
+    page: Page,
+    {
+        team = soloTeam(),
+        staffWallets = [],
+        role = 'owner',
+    }: { team?: E2eTeamMember[]; staffWallets?: E2eStaffWallet[]; role?: E2eTeamMember['role'] } = {},
+) {
     await installTeamRoutes(page, team);
+    await installStaffWalletRoutes(page, staffWallets);
 
     // Institution membership is resolved through `institution_users` (Issue
     // #238). Without this the request failed and the app used to fall back to
@@ -249,7 +292,7 @@ export async function installE2eRoutes(page: Page, { team = soloTeam() }: { team
             contentType: 'application/json',
             body: JSON.stringify(
                 institution && state?.role === 'institution'
-                    ? [{ id: 'membership-1', institution_id: institution.id, role: 'owner', status: 'active' }]
+                    ? [{ id: 'membership-1', institution_id: institution.id, role, status: 'active' }]
                     : [],
             ),
         });

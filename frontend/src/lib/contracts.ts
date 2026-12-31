@@ -155,9 +155,12 @@ const CONTRACT_REFUSALS: Record<string, string> = {
     '3': 'This exact credential has already been issued.',
     '4': 'This credential was not found on Stellar.',
     '5': 'This credential has already been revoked.',
-    '6': 'Only the wallet that issued this credential can revoke it.',
+    '6': 'Only the wallet that issued this credential, or the institution’s main wallet, can revoke it.',
     '18': 'The expiry date must be in the future.',
     '19': 'No emergency wallet is set.',
+    '20': 'This wallet cannot issue or revoke for your institution: {wallet}. An owner can add it on the Team page.',
+    '21': 'Your institution already has the most staff wallets allowed. Remove one first.',
+    '22': 'This is your institution’s main wallet. It can already issue.',
 };
 
 /**
@@ -354,12 +357,12 @@ export function getSorobanTransactionResult(simResult: unknown): unknown {
     }
 }
 
-async function simulateRead(
+async function simulateCall(
     contractId: string,
     method: string,
-    args: unknown[] = [],
+    args: unknown[],
     sourceAddress: string,
-): Promise<unknown> {
+) {
     const contract = new Contract(contractId);
     let sourceAccount;
 
@@ -375,7 +378,16 @@ async function simulateRead(
     })
         .addOperation(contract.call(method, ...(args as xdr.ScVal[])))
         .setTimeout(TimeoutInfinite);
-    const sim = await sorobanServer.simulateTransaction(txBuilder.build() as never);
+    return sorobanServer.simulateTransaction(txBuilder.build() as never);
+}
+
+async function simulateRead(
+    contractId: string,
+    method: string,
+    args: unknown[] = [],
+    sourceAddress: string,
+): Promise<unknown> {
+    const sim = await simulateCall(contractId, method, args, sourceAddress);
     if ('error' in sim) {
         debugWarn('simulateRead failed.', (sim as unknown as { error?: string }).error);
         return null;
@@ -551,38 +563,115 @@ export async function platformRevokeCredential(
     });
 }
 
+/** Mirrors MAX_OPERATORS in contracts/src/lib.rs. */
+export const CONTRACT_MAX_STAFF_WALLETS = 20;
+
+/** Soroban's error for a function the contract does not have. */
+const NO_SUCH_FUNCTION = /Error\(WasmVm, MissingValue\)/;
+
 /**
- * Issues one credential. Only the hash goes on-chain (review §3.11);
- * `expiresAt` is optional Unix seconds and must be in the future.
+ * The staff wallets that may issue for an institution (docs/decisions/0015),
+ * or 'unsupported' when the deployed contract predates them.
+ *
+ * Throws when the contract could not be read, for the same reason as
+ * {@link isAuthorizedIssuer}.
+ */
+export async function getStaffWallets(
+    institutionWallet: string,
+): Promise<string[] | 'unsupported'> {
+    return executeLedgerOperation('get_operators', [institutionWallet], undefined, async () => {
+        const contractId = getContractAddress('CREDENTIAL_NFT');
+        try {
+            const sim = await simulateCall(
+                contractId,
+                'get_operators',
+                [new Address(institutionWallet).toScVal()],
+                institutionWallet,
+            );
+            if ('error' in sim) {
+                if (NO_SUCH_FUNCTION.test(String(sim.error))) return 'unsupported';
+            } else {
+                const wallets = getSorobanTransactionResult(sim);
+                if (Array.isArray(wallets)) return wallets.map(String);
+            }
+        } catch (error) {
+            debugWarn('Failed to read the staff wallets.', error);
+        }
+        throw new Error('Could not reach the Stellar network to check staff wallets. Try again in a moment.');
+    });
+}
+
+/** Lets a staff wallet issue, or stops it. Signed by the institution's main wallet. */
+export async function setStaffWallet(
+    institution: StellarSigner,
+    staffWallet: string,
+    allowed: boolean,
+    onProgress?: ContractProgressCallback,
+): Promise<string> {
+    return executeLedgerOperation('set_operator', [staffWallet, allowed], institution, async () => {
+        const result = await invokeContractMethod(
+            getContractAddress('CREDENTIAL_NFT'),
+            allowed ? 'add_operator' : 'remove_operator',
+            [new Address(institution.address).toScVal(), new Address(staffWallet).toScVal()],
+            institution,
+            onProgress,
+        );
+        return result.transactionHash;
+    });
+}
+
+/**
+ * The contract call for a signer acting for an institution. The main wallet
+ * uses the original function, so it works with every contract version. Staff
+ * use the `operator_*` one, which takes their own wallet first.
+ */
+function callAs(
+    signer: StellarSigner,
+    institutionWallet: string,
+    method: 'issue_credential' | 'batch_issue_credential' | 'revoke_credential',
+    args: xdr.ScVal[],
+): { method: string; args: xdr.ScVal[] } {
+    if (signer.address === institutionWallet) return { method, args };
+    const staffMethods = {
+        issue_credential: 'operator_issue',
+        batch_issue_credential: 'operator_batch_issue',
+        revoke_credential: 'operator_revoke',
+    };
+    return { method: staffMethods[method], args: [new Address(signer.address).toScVal(), ...args] };
+}
+
+/**
+ * Issues one credential for `institutionWallet`, signed by it or by one of its
+ * staff wallets. Only the hash goes on-chain (review §3.11); `expiresAt` is
+ * optional Unix seconds and must be in the future.
  */
 export async function issueCredentialOnStellar(
     studentAddress: string | null,
     credentialHash: string,
     expiresAt: number | null,
-    issuer: StellarSigner,
+    signer: StellarSigner,
+    institutionWallet: string,
     onProgress?: ContractProgressCallback,
 ): Promise<{ tokenId: string; transactionHash: string }> {
-    return executeLedgerOperation('issue_credential', [], issuer, async () => {
-        const issuerAddress = issuer.address;
-
+    return executeLedgerOperation('issue_credential', [institutionWallet], signer, async () => {
         debugLog('Issuing credential on Stellar.');
 
-        const authorized = await isAuthorizedIssuer(issuerAddress, issuerAddress);
+        const authorized = await isAuthorizedIssuer(institutionWallet, signer.address);
         if (!authorized) {
             throw new Error(
-                CONTRACT_REFUSALS['2'].replace('{wallet}', issuerAddress),
+                CONTRACT_REFUSALS['2'].replace('{wallet}', institutionWallet),
             );
         }
 
         const contractId = getContractAddress('CREDENTIAL_NFT');
-        const args = [
+        const call = callAs(signer, institutionWallet, 'issue_credential', [
             optionalAddressToScVal(studentAddress),
-            new Address(issuerAddress).toScVal(),
+            new Address(institutionWallet).toScVal(),
             credentialHashHexToScVal(credentialHash),
             expiresAtToScVal(expiresAt),
-        ];
+        ]);
 
-        const result = await invokeContractMethod(contractId, 'issue_credential', args, issuer, onProgress);
+        const result = await invokeContractMethod(contractId, call.method, call.args, signer, onProgress);
         const tokenId = normalizeTokenId(result.returnValue);
 
         debugLog(`Credential issued on Stellar Network. Token ID: ${tokenId}`);
@@ -680,7 +769,7 @@ function normalizeBatchIssueRow(row: unknown, fallbackIndex: number): BatchIssue
 }
 
 /**
- * Issues up to CONTRACT_MAX_BATCH_SIZE credentials from a single issuer in
+ * Issues up to CONTRACT_MAX_BATCH_SIZE credentials for one institution in
  * one call/signature. A bad row (e.g. a duplicate hash) does not fail the
  * whole call — it comes back as a failed BatchIssueRowResult alongside the
  * successful ones, matching batch_issue_credential's partial-failure
@@ -689,7 +778,8 @@ function normalizeBatchIssueRow(row: unknown, fallbackIndex: number): BatchIssue
  */
 export async function batchIssueCredentialOnStellar(
     items: BatchCredentialInputItem[],
-    issuer: StellarSigner,
+    signer: StellarSigner,
+    institutionWallet: string,
     onProgress?: ContractProgressCallback,
 ): Promise<BatchIssueOutcome> {
     if (items.length === 0) {
@@ -701,29 +791,24 @@ export async function batchIssueCredentialOnStellar(
         );
     }
 
-    return executeLedgerOperation('batch_issue_credential', [items.length], issuer, async () => {
-        const issuerAddress = issuer.address;
-
+    return executeLedgerOperation('batch_issue_credential', [items.length, institutionWallet], signer, async () => {
         debugLog('Issuing credential batch on Stellar.');
 
-        const authorized = await isAuthorizedIssuer(issuerAddress, issuerAddress);
+        const authorized = await isAuthorizedIssuer(institutionWallet, signer.address);
         if (!authorized) {
             throw new Error(
-                CONTRACT_REFUSALS['2'].replace('{wallet}', issuerAddress),
+                CONTRACT_REFUSALS['2'].replace('{wallet}', institutionWallet),
             );
         }
 
         const contractId = getContractAddress('CREDENTIAL_NFT');
         const itemsScVal = xdr.ScVal.scvVec(items.map(batchCredentialInputToScVal));
-        const args = [new Address(issuerAddress).toScVal(), itemsScVal];
+        const call = callAs(signer, institutionWallet, 'batch_issue_credential', [
+            new Address(institutionWallet).toScVal(),
+            itemsScVal,
+        ]);
 
-        const result = await invokeContractMethod(
-            contractId,
-            'batch_issue_credential',
-            args,
-            issuer,
-            onProgress,
-        );
+        const result = await invokeContractMethod(contractId, call.method, call.args, signer, onProgress);
 
         const rawRows = Array.isArray(result.returnValue) ? result.returnValue : [];
         const results = rawRows.map((row, index) => normalizeBatchIssueRow(row, index));
@@ -739,30 +824,25 @@ export async function batchIssueCredentialOnStellar(
 
 export async function revokeCredentialOnStellar(
     tokenId: string,
-    issuer: StellarSigner,
+    signer: StellarSigner,
+    institutionWallet: string,
     onProgress?: ContractProgressCallback,
 ): Promise<string> {
     return executeLedgerOperation(
         'revoke_credential',
         [normalizeTokenId(tokenId)],
-        issuer,
+        signer,
         async () => {
             debugLog('Revoking credential on Stellar Network...');
             const contractId = getContractAddress('CREDENTIAL_NFT');
             const validatedTokenId = normalizeTokenId(tokenId);
 
-            const args = [
+            const call = callAs(signer, institutionWallet, 'revoke_credential', [
                 nativeToScVal(Number(validatedTokenId), { type: 'u64' }),
-                new Address(issuer.address).toScVal(),
-            ];
+                new Address(institutionWallet).toScVal(),
+            ]);
 
-            const result = await invokeContractMethod(
-                contractId,
-                'revoke_credential',
-                args,
-                issuer,
-                onProgress,
-            );
+            const result = await invokeContractMethod(contractId, call.method, call.args, signer, onProgress);
             debugLog(`Credential revoked on Stellar Network. Tx: ${result.transactionHash}`);
             return result.transactionHash;
         },

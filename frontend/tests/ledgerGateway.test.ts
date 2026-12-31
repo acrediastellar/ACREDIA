@@ -23,7 +23,7 @@ function seed() {
 }
 
 describe('single ledger gateway', () => {
-    it('routes all six operations to the fake ledger without running real execution', async () => {
+    it('routes every operation to the fake ledger without running real execution', async () => {
         const state = seed();
         const real = vi.fn(async (): Promise<never> => {
             throw new Error('Unexpected RPC');
@@ -38,11 +38,11 @@ describe('single ledger gateway', () => {
             'e2e-authorize-tx',
         );
         expect(state.authorizedIssuers).toContain('new-issuer');
-        expect(await executeLedgerOperation('issue_credential', [], issuer, real)).toEqual({
+        expect(await executeLedgerOperation('issue_credential', ['issuer'], issuer, real)).toEqual({
             tokenId: '5',
             transactionHash: 'e2e-tx-5',
         });
-        expect(await executeLedgerOperation('batch_issue_credential', [2], issuer, real)).toEqual({
+        expect(await executeLedgerOperation('batch_issue_credential', [2, 'issuer'], issuer, real)).toEqual({
             transactionHash: 'e2e-batch-tx-6',
             results: [
                 { index: 0, success: true, tokenId: '6', errorCode: null },
@@ -52,6 +52,10 @@ describe('single ledger gateway', () => {
         expect(await executeLedgerOperation('revoke_credential', ['5'], issuer, real)).toBe(
             'e2e-revoke-5',
         );
+        expect(await executeLedgerOperation('set_operator', ['staff', true], issuer, real)).toBe(
+            'e2e-add-operator-tx',
+        );
+        expect(await executeLedgerOperation('get_operators', ['issuer'], undefined, real)).toEqual(['staff']);
         expect(state.nextTokenId).toBe(8);
         expect(real).not.toHaveBeenCalled();
     });
@@ -100,7 +104,7 @@ describe('single ledger gateway', () => {
             throw new Error('Unexpected RPC');
         });
         await expect(
-            executeLedgerOperation('issue_credential', [], createE2eSigner('stranger'), real),
+            executeLedgerOperation('issue_credential', ['stranger'], createE2eSigner('stranger'), real),
         ).rejects.toThrow(/not authorized/i);
         await expect(
             executeLedgerOperation(

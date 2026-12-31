@@ -103,9 +103,10 @@ execute alone — the IC must still agree before they do.
 
 | Lever | Effect | Does **not** | Authorizes | Reversible? |
 |---|---|---|---|---|
-| `pause`, or `guardian_pause` with the guardian key | Blocks `issue_credential`, `batch_issue_credential` and `revoke_credential` for every institution (`ContractPaused`). | Stop the owner (`admin_revoke_credential`, `authorize_issuer`, `revoke_issuer`, ownership transfer, upgrades, `unpause`); stop reads, verification or `bump_credential`. | See §6. | Yes — `unpause`. |
-| `unpause` | Restores the three calls above. Owner only: the guardian cannot. | — | IC + two key holders (§6.5). | Yes — `pause`. |
-| `revoke_issuer(issuer)` | That issuer can no longer issue or revoke. Indexer marks the institution `suspended`; verifiers then see `issuerStatus: "revoked"`. | Revoke any credential already issued — they still verify as **verified** (with the issuer flagged). Works while paused. | IC + two key holders. | Yes — `authorize_issuer`. |
+| `pause`, or `guardian_pause` with the guardian key | Blocks issuing and revoking for every institution, from main and staff wallets (`ContractPaused`). | Stop the owner (`admin_revoke_credential`, `authorize_issuer`, `revoke_issuer`, ownership transfer, upgrades, `unpause`); stop reads, verification or `bump_credential`. | See §6. | Yes — `unpause`. |
+| `unpause` | Restores issuing and revoking. Owner only: the guardian cannot. | — | IC + two key holders (§6.5). | Yes — `pause`. |
+| `revoke_issuer(issuer)` | That issuer can no longer issue or revoke, and its staff wallets are removed. Indexer marks the institution `suspended`; verifiers then see `issuerStatus: "revoked"`. | Revoke any credential already issued — they still verify as **verified** (with the issuer flagged). Works while paused. | IC + two key holders. | Yes — `authorize_issuer`. Its staff wallets have to be added again. |
+| `remove_operator(issuer, operator)` | Stops one staff wallet ([ADR 0015](../decisions/0015-staff-wallets.md)). Works while paused. | Revoke what it issued. | **The institution**, with its main wallet. Acredia cannot. | Yes — `add_operator`. |
 | `admin_revoke_credential(token_id)` | Revokes one credential over the issuer's head; emits `credential_revoked_by_owner`; verifiers see it as a *platform* revocation within ~45 s ([ADR 0004](../decisions/0004-owner-credential-revocation-override.md)). | Need the contract to be running: it works while paused. | IC + two key holders, per credential list reviewed by both. | **No.** Revocation is permanent. |
 | `cancel_upgrade` | Removes a pending upgrade proposal before its ~7-day timelock ends ([ADR 0005](../decisions/0005-upgrade-timelock.md)). | Undo an upgrade already executed. | IC + two key holders. | Re-propose. |
 | `transfer_owner` → `accept_owner` | Moves ownership to a new account (key rotation). | Take effect until the new owner accepts. | Two key holders not suspected of compromise. | Before acceptance: `cancel_owner_transfer`. After: another transfer. |
@@ -306,6 +307,26 @@ credentials it did not issue, or a verifier report.
    `revocationSource: "platform"` (within ~45 s).
 6. Find how the authorization happened (request process bypassed? owner key
    misused? — if so, §7.1) and notify affected students and verifiers (§8).
+
+### 7.5 A staff wallet stolen, or used by someone who left — SEV2
+
+**Detect:** the person or their institution reports it, or the Team page shows a
+wallet that can still issue for someone who is no longer on the team.
+
+1. **The institution removes the wallet** on the Team page with its main wallet
+   (`remove_operator`). It stops at once. Acredia cannot do this for them.
+2. If they cannot sign with the main wallet now, `revoke_issuer` stops the whole
+   institution, staff wallets included. Agree this with them first: nobody there
+   can issue until they are authorized again.
+3. **List what it issued** since the suspected theft:
+   `SELECT token_id, issued_at FROM credentials WHERE issued_by_wallet_address = '<address>';`.
+   The chain is authoritative: compare with `credential_issued` events, as in §7.4.
+4. The institution goes through the list and revokes the false ones with its main
+   wallet. A thief can also have revoked real ones, but only those this wallet
+   issued. Revocation is permanent, so these have to be issued again.
+5. The person links a new wallet and an owner adds it.
+
+If the **main** wallet is stolen, use §7.4 from step 2, and authorize a new wallet.
 
 ## 8. User communication
 

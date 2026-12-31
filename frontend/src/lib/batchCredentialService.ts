@@ -257,6 +257,7 @@ export async function issueBatchCredentials(
                     expiresAt: item.expiresAt,
                 })),
                 context.issuer,
+                context.institutionWallet,
             );
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);

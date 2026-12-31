@@ -87,6 +87,7 @@ describe('indexer: credential_issued', () => {
                 student_wallet_address: STUDENT,
                 institution_id: 'inst-1',
                 issuer_wallet_address: ISSUER,
+                issued_by_wallet_address: null,
                 blockchain_hash: 'tx-hash-of-issuance',
                 metadata: {},
                 issued_at: '2026-10-02T00:00:00.000Z',
@@ -96,6 +97,29 @@ describe('indexer: credential_issued', () => {
             // Never overwrites the issuing app's row, which holds the content.
             { onConflict: 'token_id', ignoreDuplicates: true },
         );
+    });
+
+    it('records the staff wallet that signed', async () => {
+        const db = database();
+        const staff = Keypair.random().publicKey();
+        await processEvent(
+            contractEvent(
+                [symbol('credential_issued'), nativeToScVal(BigInt(42), { type: 'u64' })],
+                dataMap({
+                    student: xdr.ScVal.scvVoid(),
+                    issuer: new Address(ISSUER).toScVal(),
+                    issued_by: new Address(staff).toScVal(),
+                    credential_hash: xdr.ScVal.scvBytes(Buffer.alloc(32, 1)),
+                    expires_at: xdr.ScVal.scvVoid(),
+                }),
+            ),
+            db.client,
+        );
+        expect(db.upsert.mock.calls[0][0]).toMatchObject({
+            institution_id: 'inst-1',
+            issuer_wallet_address: ISSUER,
+            issued_by_wallet_address: staff,
+        });
     });
 
     it('records a credential issued without a wallet', async () => {
@@ -180,6 +204,8 @@ describe('indexer: other events', () => {
     it.each([
         // Summaries: each batch row also emits credential_issued.
         ['batch_issued', contractEvent([symbol('batch_issued'), new Address(ISSUER).toScVal()], dataMap({}))],
+        // Read from the contract when needed, never from the index.
+        ['operator_added', contractEvent([symbol('operator_added'), new Address(ISSUER).toScVal(), new Address(STUDENT).toScVal()], dataMap({}))],
         ['paused', contractEvent([symbol('paused')], dataMap({}))],
         // The previous contract's names; nothing emits them any more.
         ['cred_iss', contractEvent([symbol('cred_iss'), nativeToScVal(BigInt(1), { type: 'u64' })], dataMap({}))],

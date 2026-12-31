@@ -24,6 +24,9 @@ import {
 } from '@/lib/institutionContinuity';
 import type { InstitutionMemberView } from '@/lib/institutionMembers';
 import type { MemberRole } from '@/lib/institutionMembership';
+import { StaffWallets } from '@/components/institution/StaffWallets';
+import type { InstitutionProfile } from '@/hooks/useInstitutionProfile';
+import { useStaffWallets } from '@/hooks/useStaffWallets';
 import {
     notifyTeamChanged,
     TeamApiError,
@@ -70,7 +73,7 @@ function StatusBadge({ member }: { member: InstitutionMemberView }) {
             ? { label: 'Active', className: 'bg-success/12 text-success border-success/25' }
             : member.status === 'expired'
               ? { label: 'Invite expired', className: 'bg-destructive/12 text-destructive border-destructive/25' }
-              : { label: 'Invited', className: 'bg-info/12 text-info border-info/25' };
+              : { label: 'Invited', className: 'bg-info/8 text-info border-info/25' };
 
     return (
         <span
@@ -85,10 +88,13 @@ function StatusBadge({ member }: { member: InstitutionMemberView }) {
 function ContinuitySummary({
     continuity,
     canManage,
+    staffWallets,
     onInvite,
 }: {
     continuity: ContinuityAssessment;
     canManage: boolean;
+    /** Whether staff can sign with their own wallets on this contract. */
+    staffWallets: boolean;
     onInvite: () => void;
 }) {
     const { level, activeIssuers, activeOwners, pendingInvites } = continuity;
@@ -124,13 +130,15 @@ function ContinuitySummary({
                         </div>
                         <p className="mt-1.5 text-muted-foreground">{message[level]}</p>
                         <p className="mt-2 text-xs text-muted-foreground">
-                            {activeIssuers} {activeIssuers === 1 ? 'person' : 'people'} can issue ·{' '}
+                            {activeIssuers} {activeIssuers === 1 ? 'person' : 'people'}{' '}
+                            {staffWallets ? 'with a role that can issue' : 'can issue'} ·{' '}
                             {activeOwners} {activeOwners === 1 ? 'owner' : 'owners'}
                             {pendingInvites > 0 && ` · ${pendingInvites} pending ${pendingInvites === 1 ? 'invitation' : 'invitations'} (counted once accepted)`}
                         </p>
                         <p className="mt-2 text-xs text-muted-foreground">
-                            Issuing also needs your institution&apos;s Stellar wallet. Make sure a second person
-                            can sign with it too. Acredia cannot see or recover it.
+                            {staffWallets
+                                ? 'Each person who issues needs a staff wallet, below. Only your institution’s main wallet can add or remove them, so make sure a second person can use it. Acredia cannot recover it.'
+                                : 'Issuing also needs your institution’s Stellar wallet. Make sure a second person can sign with it too. Acredia cannot see or recover it.'}
                         </p>
                     </div>
                 </div>
@@ -150,8 +158,9 @@ type PendingAction =
     | { kind: 'reset'; member: InstitutionMemberView }
     | { kind: 'role'; member: InstitutionMemberView; role: MemberRole };
 
-export function TeamManager() {
+export function TeamManager({ profile }: { profile: InstitutionProfile }) {
     const { loading, error, members, continuity, canManage, refresh } = useInstitutionTeam();
+    const staff = useStaffWallets(profile.linkedWalletAddress);
 
     const [inviteOpen, setInviteOpen] = useState(false);
     const [invite, setInvite] = useState(EMPTY_INVITE);
@@ -241,6 +250,7 @@ export function TeamManager() {
             }
             setPending(null);
             notifyTeamChanged();
+            void staff.refresh();
             if (pending.kind === 'remove' && pending.member.isYou) {
                 window.location.assign('/dashboard');
             }
@@ -279,9 +289,20 @@ export function TeamManager() {
         pending?.member.status === 'active' &&
         (pending.kind === 'remove' || (pending.kind === 'role' && pending.role !== 'owner'));
 
+    // Acredia cannot switch a wallet off: only the main wallet can, on Stellar.
+    const pendingKeepsWallet =
+        staff.wallets.status === 'ready' &&
+        (pending?.kind === 'remove' || (pending?.kind === 'role' && pending.role === 'viewer')) &&
+        staff.wallets.entries.some((entry) => entry.canIssue && entry.person?.memberId === pending.member.id);
+
     return (
         <div className="space-y-6">
-            <ContinuitySummary continuity={continuity} canManage={canManage} onInvite={openInvite} />
+            <ContinuitySummary
+                continuity={continuity}
+                canManage={canManage}
+                staffWallets={staff.wallets.status === 'ready'}
+                onInvite={openInvite}
+            />
 
             <Card className="overflow-hidden">
                 <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
@@ -408,6 +429,13 @@ export function TeamManager() {
                     </Button>
                 </div>
             </Card>
+
+            <StaffWallets
+                profile={profile}
+                canManage={canManage}
+                wallets={staff.wallets}
+                refresh={staff.refresh}
+            />
 
             <Dialog open={inviteOpen} onOpenChange={(open) => !inviting && setInviteOpen(open)}>
                 <DialogContent>
@@ -545,6 +573,13 @@ export function TeamManager() {
                                 <p className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">
                                     You have little backup. This is refused if it would leave nobody who can issue
                                     credentials or manage the team.
+                                </p>
+                            )}
+
+                            {pendingKeepsWallet && (
+                                <p className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">
+                                    {pending.member.isYou ? 'Your' : 'Their'} staff wallet can still issue after this.
+                                    Remove it under Staff wallets as well.
                                 </p>
                             )}
 

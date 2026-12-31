@@ -93,7 +93,7 @@ flowchart TB
 - **The chain decides, not the database.** Status checks read the contract. A share page hashes the stored credential again and compares it with the on-chain hash, so editing a database row cannot make a credential verify.
 - **Only a hash goes on-chain.** No name, no degree and no link to them.
 - **A token ID shows status only.** The holder's name, the content and the document are visible only through the holder's share link (`/credentials/<share_token>`), which contains a random ID.
-- **Issuing is approved by the contract owner.** Only the owner can call `authorize_issuer`; only authorized wallets can issue; an institution can revoke only its own credentials, and only while authorized. The owner can revoke any credential, but that is recorded as a different event and shown to verifiers as a platform revocation ([ADR 0004](decisions/0004-owner-credential-revocation-override.md)).
+- **Issuing is approved by the contract owner.** Only the owner can call `authorize_issuer`; only authorized wallets can issue; an institution can revoke only its own credentials, and only while authorized. An authorized institution can let its staff sign with **their own wallets** ([ADR 0015](decisions/0015-staff-wallets.md)): the contract records which wallet signed, and a staff wallet can revoke only what it issued. The owner can revoke any credential, but that is recorded as a different event and shown to verifiers as a platform revocation ([ADR 0004](decisions/0004-owner-credential-revocation-override.md)).
 - **Roles are decided on the server.** What the browser shows never grants access. API routes and row level security do.
 - **The browser never writes to the database.** Its database roles can only read; every change goes through a server route that checks the caller first.
 - **Staff need two steps to sign in** ([ADR 0013](decisions/0013-two-step-login.md)). The API routes and the database both refuse a session that only gave a password.
@@ -112,6 +112,7 @@ The [codebase review of October 2026](reviews/2026-10-29-codebase-review.md) lis
 2. The institution connects its Stellar wallet and **signs a short message** to prove that it controls it.
 3. The contract owner authorizes that wallet on-chain (`authorize_issuer`) from the admin console. The server checks the transaction before it marks the institution as verified.
 4. The institution adds its students, one by one or from a CSV file, and invites them by email.
+5. **If several people issue,** each links their own wallet by signing a message (`/api/institution/staff-wallets`), and an owner adds it on the Team page with the main wallet (`add_operator`). The database only says whose wallet it is. Whether it may issue is read from the contract every time.
 
 ### 4.2 Issue a credential
 
@@ -139,10 +140,10 @@ sequenceDiagram
 
 1. The institution picks a student from its own list and fills in the form. The document (PDF or image, up to 10 MB) goes to private storage (`POST /api/institution/documents`).
 2. The browser builds a W3C Verifiable Credential in the Open Badges 3.0 format and computes a SHA-256 over its [canonical form](verifiable-credentials.md#5-canonicalization--the-on-chain-hash).
-3. The institution's wallet signs `issue_credential(student, issuer, credential_hash, expires_at)`. `student` is the wallet the student linked, or nothing. The contract checks the issuer, refuses a duplicate hash and returns a `token_id`.
+3. The institution's wallet signs `issue_credential(student, issuer, credential_hash, expires_at)`. `student` is the wallet the student linked, or nothing. A staff wallet signs `operator_issue` instead, which also names the wallet that signed. The contract checks the issuer, refuses a duplicate hash and returns a `token_id`.
 4. The server reads the transaction from Stellar, checks that it issued exactly this credential, and saves the content, the document's path and a random share token.
 
-**Many at once:** a CSV file is checked row by row first. The good rows are sent in transactions of up to 20 credentials (`batch_issue_credential`), and each row gets its own result.
+**Many at once:** a CSV file is checked row by row first. The good rows are sent in transactions of up to 20 credentials (`batch_issue_credential`, or `operator_batch_issue` from a staff wallet), and each row gets its own result.
 
 ### 4.3 Verify a credential
 
@@ -163,7 +164,7 @@ sequenceDiagram
 
 ### 4.4 Revoke a credential
 
-1. The institution that issued it connects the same wallet and signs `revoke_credential(token_id, issuer)`.
+1. The institution that issued it connects its main wallet and signs `revoke_credential(token_id, issuer)`. The staff wallet that issued it can also revoke it, with `operator_revoke`.
 2. The contract marks the credential as revoked. It stays readable, so verifiers see "revoked" and not "not found".
 3. The server checks the chain and updates the database. Verifiers see it within about 45 seconds.
 
@@ -176,7 +177,7 @@ sequenceDiagram
 - **Ownership and upgrades:** the owner is set when the contract is deployed (`__constructor`). Ownership moves in two steps (`transfer_owner`, `accept_owner`, or `cancel_owner_transfer`). An upgrade must be announced on-chain about 7 days before it can run (`propose_upgrade`, `upgrade`, `cancel_upgrade`).
 - **Emergency stop:** the owner can `pause` and `unpause`. A separate guardian key can only pause ([ADR 0010](decisions/0010-emergency-controls.md)).
 - **Issuers:** `authorize_issuer`, `revoke_issuer`, `is_authorized_issuer`, and a public name and link with `set_issuer_profile`.
-- **Staff wallets:** `add_operator`, `remove_operator`, `get_operators`, and `operator_issue`, `operator_batch_issue`, `operator_revoke` for staff who sign with their own wallet ([ADR 0015](decisions/0015-staff-wallets.md)). The contract now on testnet is older and does not have them, and the app does not use them yet.
+- **Staff wallets:** `add_operator`, `remove_operator`, `get_operators`, and `operator_issue`, `operator_batch_issue`, `operator_revoke` for staff who sign with their own wallet ([ADR 0015](decisions/0015-staff-wallets.md)). The contract now on testnet is older and does not have them. The app asks the contract, and shows staff wallets only where it has them.
 - **Credentials:** `issue_credential`, `batch_issue_credential`, `revoke_credential`, `admin_revoke_credential`, `get_credential`, `verify_credential` (by hash), `is_revoked`, `credential_status`, `total_credentials`.
 - **Storage life:** data on Stellar expires unless someone extends it. Anyone can call `bump_credential`; the daily keeper does it for all credentials ([§9](#9-background-jobs)).
 

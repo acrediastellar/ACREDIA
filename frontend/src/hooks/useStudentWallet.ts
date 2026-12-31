@@ -5,10 +5,8 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { api, ApiError } from '@/lib/client/apiClient';
 import { captureException } from '@/lib/debug';
-import { activeNetwork } from '@/lib/stellar';
 import { supabase } from '@/lib/supabase';
-import { walletAdapter, WalletCapabilityError, WalletUserRejectedError } from '@/lib/wallet';
-import { normalizeSignedMessage } from '@/lib/walletOwnership';
+import { proveWallet, walletProofRefusal } from '@/lib/client/walletProof';
 
 export type StudentWallet =
     | { status: 'loading' | 'unavailable' }
@@ -51,12 +49,9 @@ export function useStudentWallet() {
             setWallet({ status: 'ready', address: await action() });
             toast.success(success);
         } catch (error) {
-            if (error instanceof WalletUserRejectedError) {
-                toast.error('You need to sign the message to link this wallet.');
-            } else if (error instanceof WalletCapabilityError) {
-                toast.error(
-                    `${error.walletName} cannot sign messages, which is how you prove the wallet is yours. Use Freighter, xBull, Lobstr or Hana.`,
-                );
+            const refusal = walletProofRefusal(error);
+            if (refusal) {
+                toast.error(refusal);
             } else if (error instanceof ApiError && error.status < 500) {
                 toast.error(error.message);
             } else {
@@ -72,17 +67,8 @@ export function useStudentWallet() {
     const link = (address: string) =>
         change(
             async () => {
-                const { nonce, message } = await api.post<{ nonce: string; message: string }>(
-                    '/api/student/wallet/challenge',
-                    { walletAddress: address },
-                );
-                const signature = normalizeSignedMessage(
-                    await walletAdapter.signMessage(message, {
-                        address,
-                        networkPassphrase: activeNetwork.networkPassphrase,
-                    }),
-                );
-                await api.post('/api/student/wallet', { walletAddress: address, nonce, signature });
+                const proof = await proveWallet('/api/student/wallet/challenge', address);
+                await api.post('/api/student/wallet', { walletAddress: address, ...proof });
                 return address;
             },
             'Wallet linked',

@@ -61,6 +61,7 @@ async function indexIssuedCredential(
             student_wallet_address: student,
             institution_id: instData?.id || null,
             issuer_wallet_address: issuer,
+            issued_by_wallet_address: data.issued_by ? String(data.issued_by) : null,
             // The issuance transaction, as the app stores it.
             blockchain_hash: event.txHash,
             // Content is unknown to the index; the share page reports it as
@@ -135,8 +136,8 @@ export async function processEvent(event: rpc.Api.EventResponse, supabase: Supab
         case 'issuer_revoked':
             return indexIssuerAuthorization(subject, false, supabase);
         default:
-            // Other events (batch summaries, ownership, upgrades, pause) are
-            // not indexed; batch rows arrive as individual credential_issued.
+            // Other events (batch summaries, staff wallets, ownership, upgrades,
+            // pause) are not indexed; batch rows arrive as individual credential_issued.
             return;
     }
 }

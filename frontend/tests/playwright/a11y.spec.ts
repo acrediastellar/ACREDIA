@@ -123,6 +123,23 @@ test.describe('WCAG 2.1 AA accessibility audit', () => {
         await expectNoViolations(page, '/dashboard/team');
     });
 
+    test('staff wallets, in the team list and for a wallet not added yet', async ({ page }) => {
+        const staffWallet = 'GAcrediaStaffWallet00000000000000000000000000000001';
+        const wallet = { memberId: null, name: 'Sam Second', email: 'sam@acredia.test', isYou: false, mayIssue: false };
+        await seedE2eState(page, { ...institutionState(), walletAddress: staffWallet, staffWallets: ['GAcrediaStaffWallet00000000000000000000000000000002'] });
+        await installE2eRoutes(page, {
+            staffWallets: [
+                { ...wallet, address: 'GAcrediaStaffWallet00000000000000000000000000000002' },
+                { ...wallet, address: 'GAcrediaStaffWallet00000000000000000000000000000003', mayIssue: true },
+            ],
+        });
+
+        await expectNoViolations(page, '/dashboard');
+        await expect(page.getByRole('button', { name: 'Link as my wallet' })).toBeVisible();
+        await expectNoViolations(page, '/dashboard/team');
+        await expect(page.getByText('They are no longer on your team')).toBeVisible();
+    });
+
     test('public verification surfaces', async ({ page }) => {
         await seedE2eState(page, institutionState());
         await installE2eRoutes(page);

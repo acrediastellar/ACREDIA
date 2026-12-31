@@ -16,7 +16,7 @@ function TeamContent() {
             title="Team"
             subtitle="The people who can act for your institution"
         >
-            {() => <TeamManager />}
+            {(profile) => <TeamManager profile={profile} />}
         </InstitutionConsolePage>
     );
 }
