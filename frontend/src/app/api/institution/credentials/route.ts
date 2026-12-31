@@ -8,6 +8,7 @@ import { containsPattern, dateParam } from '@/lib/searchFilters';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { captureException } from '@/lib/debug';
 import { resolveInstitutionForUser } from '@/lib/institutionMembership';
+import { listStaffWallets } from '@/lib/staffWallets';
 
 // Coarse per-IP guard applied before auth to prevent anonymous floods from
 // driving Supabase token verification on this potentially expensive query.
@@ -100,9 +101,22 @@ export async function GET(request: NextRequest) {
         const { data, error, count } = await query;
         if (error) throw error;
 
+        // Named only when a staff wallet signed; otherwise it was the institution itself.
+        const credentials = data ?? [];
+        const signedByStaff = credentials.some(
+            (row) => row.issued_by_wallet_address && row.issued_by_wallet_address !== row.issuer_wallet_address,
+        );
+        const people = signedByStaff
+            ? await listStaffWallets(supabase, institutionRow.id, authCheck.userId)
+            : [];
+        const nameOf = new Map(people.map((person) => [person.address, person.name ?? person.email]));
+
         return NextResponse.json({
             success: true,
-            credentials: data ?? [],
+            credentials: credentials.map((row) => ({
+                ...row,
+                issued_by_name: nameOf.get(row.issued_by_wallet_address) ?? null,
+            })),
             total: count ?? 0,
             page,
             pageSize,

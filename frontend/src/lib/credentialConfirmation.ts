@@ -30,6 +30,8 @@ export interface DecodedCredentialIssuedEvent {
     tokenId: string;
     student: string | null;
     issuer: string;
+    /** The wallet that signed. Null from a contract without staff wallets. */
+    issuedBy: string | null;
     credentialHash: string;
     expiresAt: number | null;
 }
@@ -48,6 +50,7 @@ export interface VerifiedCredentialRow {
     studentId: string;
     studentWalletAddress: string | null;
     issuerWalletAddress: string;
+    issuedByWalletAddress: string | null;
     expiresAtIso: string | null;
     issuedAtIso: string;
     metadata: AcrediaVerifiableCredential;
@@ -286,6 +289,7 @@ export function extractCredentialIssuedEvents(
         const data = readEventData(event);
         const student = scValToComparableString(data.student)?.trim() || null;
         const issuer = scValToComparableString(data.issuer)?.trim() ?? '';
+        const issuedBy = scValToComparableString(data.issued_by)?.trim() || null;
         const credentialHash = decodeCredentialHash(data.credential_hash);
         const expiresAt = decodeOptionalU64(data.expires_at);
 
@@ -297,6 +301,7 @@ export function extractCredentialIssuedEvents(
             tokenId,
             student,
             issuer,
+            issuedBy,
             credentialHash,
             expiresAt,
         });
@@ -459,6 +464,7 @@ export async function verifyIssuedCredentialsTransaction(
             studentId: item.studentId,
             studentWalletAddress: event.student,
             issuerWalletAddress: event.issuer,
+            issuedByWalletAddress: event.issuedBy,
             expiresAtIso:
                 event.expiresAt === null ? null : new Date(event.expiresAt * 1000).toISOString(),
             issuedAtIso,

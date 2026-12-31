@@ -13,7 +13,7 @@ export const metadata: Metadata = pageMetadata({
     card: 'site',
 });
 
-const LAST_UPDATED = '23 December 2026';
+const LAST_UPDATED = '31 December 2026';
 
 const SECTIONS = [
     { id: 'definitions', title: 'Definitions' },
@@ -232,7 +232,7 @@ export default function DpaPage() {
                                     </tr>
                                     <tr>
                                         <td className="px-4 py-3">Stellar wallet address</td>
-                                        <td className="px-4 py-3">Institutions, and students who link one</td>
+                                        <td className="px-4 py-3">Institutions, and staff and students who link one</td>
                                         <td className="px-4 py-3">Blockchain credential anchoring</td>
                                     </tr>
                                 </tbody>

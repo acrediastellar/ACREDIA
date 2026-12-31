@@ -84,7 +84,24 @@ export const e2eLedgerReads = {
         if (!state?.enabled) return null;
         return isAuthorizedInE2eState(state, issuerAddress);
     },
+
+    /** The seeded staff wallets; without any seeded, a contract that predates them. */
+    staffWallets(): string[] | 'unsupported' | null {
+        const state = getE2eState();
+        if (!state?.enabled) return null;
+        return state.staffWallets ?? 'unsupported';
+    },
 };
+
+/** The contract's rule: the authorized institution itself, or one of its staff wallets. */
+function assertMayIssue(state: E2eState, signerAddress: string, institutionWallet: string): void {
+    if (
+        !isAuthorizedInE2eState(state, institutionWallet) ||
+        (signerAddress !== institutionWallet && !state.staffWallets?.includes(signerAddress))
+    ) {
+        throw new Error('Your wallet is not authorized to issue credentials.');
+    }
+}
 
 /**
  * The fake ledger's write side: what each contract call does to E2E state.
@@ -116,12 +133,12 @@ export const e2eLedgerWrites = {
      * does — the suite asserts on the unauthorized path, so the fake has to
      * refuse too.
      */
-    issueCredential(issuerAddress: string): { tokenId: string; transactionHash: string } {
+    issueCredential(
+        signerAddress: string,
+        institutionWallet: string,
+    ): { tokenId: string; transactionHash: string } {
         const state = requireEnabledState();
-
-        if (!isAuthorizedInE2eState(state, issuerAddress)) {
-            throw new Error('Your wallet is not authorized to issue credentials.');
-        }
+        assertMayIssue(state, signerAddress, institutionWallet);
 
         const tokenId = String(state.nextTokenId ?? 1);
         updateE2eState((draft) => {
@@ -133,14 +150,12 @@ export const e2eLedgerWrites = {
 
     /** Issues a batch, sequencing token ids exactly as the contract would. */
     batchIssueCredential(
-        issuerAddress: string,
+        signerAddress: string,
         itemCount: number,
+        institutionWallet: string,
     ): { transactionHash: string; startTokenId: number } {
         const state = requireEnabledState();
-
-        if (!isAuthorizedInE2eState(state, issuerAddress)) {
-            throw new Error('Your wallet is not authorized to issue credentials.');
-        }
+        assertMayIssue(state, signerAddress, institutionWallet);
 
         const startTokenId = state.nextTokenId ?? 1;
         updateE2eState((draft) => {
@@ -163,6 +178,15 @@ export const e2eLedgerWrites = {
             );
         });
         return 'e2e-revoke-issuer-tx';
+    },
+
+    setStaffWallet(staffWallet: string, allowed: boolean): string {
+        requireEnabledState();
+        updateE2eState((draft) => {
+            const others = (draft.staffWallets ?? []).filter((address) => address !== staffWallet);
+            draft.staffWallets = allowed ? [...others, staffWallet] : others;
+        });
+        return allowed ? 'e2e-add-operator-tx' : 'e2e-remove-operator-tx';
     },
 
     setPaused(paused: boolean): string {

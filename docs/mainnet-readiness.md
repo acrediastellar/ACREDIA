@@ -266,7 +266,10 @@ with issuing rights, unless an exception is recorded in the authorization
 request.
 
 **Not covered by Acredia:** issuing also needs the institution's Stellar
-wallet, which a second member must be able to sign with. That custody is the
+main wallet, or a staff wallet that the main wallet added
+([ADR 0015](decisions/0015-staff-wallets.md)). Staff wallets let several people
+issue without sharing a key, but only the main wallet can add or remove them, so
+a second member must be able to sign with it too. That custody is the
 institution's own responsibility.
 
 ### 4.2 Incident response — **plan adopted; staffing and tooling pending**

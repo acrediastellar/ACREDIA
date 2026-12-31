@@ -133,7 +133,7 @@ const ONBOARDING_LABELS: Record<OnboardingState, string> = {
 };
 
 const ONBOARDING_STYLES: Record<OnboardingState, string> = {
-    invited: 'bg-info/12 text-info border-info/25',
+    invited: 'bg-info/8 text-info border-info/25',
     invite_expired: 'bg-destructive/12 text-destructive border-destructive/25',
     active: 'bg-warning/12 text-warning border-warning/25',
     wallet_authorized: 'bg-success/12 text-success border-success/25',

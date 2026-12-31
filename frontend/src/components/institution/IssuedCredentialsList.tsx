@@ -66,6 +66,16 @@ interface Credential {
     } | null;
     issued_at: string;
     revoked: boolean;
+    issuer_wallet_address?: string | null;
+    /** The wallet that signed. Absent for credentials from a contract without staff wallets. */
+    issued_by_wallet_address?: string | null;
+    issued_by_name?: string | null;
+}
+
+/** The staff wallet that signed, or null when the institution's main wallet did. */
+function staffSigner(credential: Credential): string | null {
+    const signer = credential.issued_by_wallet_address;
+    return signer && signer !== credential.issuer_wallet_address ? signer : null;
 }
 
 import { captureException } from '@/lib/debug';
@@ -196,8 +206,6 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                 errorMessage = WALLET_MESSAGES.canceled;
             } else if (err instanceof WalletNetworkMismatchError) {
                 errorMessage = WALLET_MESSAGES.networkMismatch(err.expected || activeNetwork.networkName);
-            } else if ((err instanceof Error ? err.message : String(err))?.includes('same wallet')) {
-                errorMessage = 'You must connect the same wallet that issued this credential';
             } else if ((err instanceof Error ? err.message : String(err))?.includes('Not authorized')) {
                 errorMessage = 'Only the institution that issued this credential can revoke it';
             } else if ((err instanceof Error ? err.message : String(err))?.includes('already revoked')) {
@@ -400,10 +408,11 @@ export function IssuedCredentialsList({ refreshTrigger }: IssuedCredentialsListP
                                 <div className="flex items-start space-x-2">
                                     <AlertCircle className="h-5 w-5 text-warning mt-0.5 flex-shrink-0" />
                                     <div className="text-sm text-foreground">
-                                        <p className="font-medium mb-1">Sign with the issuing wallet</p>
+                                        <p className="font-medium mb-1">{staffSigner(credentialToRevoke) ? 'Sign with a wallet that can revoke it' : 'Sign with the issuing wallet'}</p>
                                         <p>
-                                            Only the wallet that issued this credential can revoke
-                                            it.
+                                            {staffSigner(credentialToRevoke)
+                                                ? `Only ${credentialToRevoke.issued_by_name ?? 'the member of staff'}’s wallet, which issued it, or your institution’s main wallet can revoke it.`
+                                                : 'Only the wallet that issued this credential can revoke it.'}
                                         </p>
                                         {address && (
                                             <p className="mt-1 font-mono text-xs break-all">Connected: {address}</p>
@@ -508,6 +517,14 @@ function CredentialCard({
                     {credential.expires_at && (
                         <div className="text-sm text-muted-foreground">
                             Valid through {formatValidThrough(credential.expires_at)} (UTC)
+                        </div>
+                    )}
+                    {staffSigner(credential) && (
+                        <div className="text-sm text-muted-foreground">
+                            <span className="font-medium">Issued by:</span>{' '}
+                            {credential.issued_by_name ?? (
+                                <span className="font-mono text-xs break-all">{staffSigner(credential)}</span>
+                            )}
                         </div>
                     )}
                     <div className="text-xs text-muted-foreground font-mono">Token ID: {credential.token_id || 'Pending'}</div>

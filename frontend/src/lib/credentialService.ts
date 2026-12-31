@@ -204,6 +204,7 @@ export async function issueCredential(
             credentialHash,
             expiresAt,
             issuer,
+            data.institutionWallet,
             (stage, hash) => onProgress?.(stage, hash),
         );
         debugLog(`Credential issued on Stellar. Token ID: ${tokenId}`);
@@ -297,8 +298,9 @@ export async function revokeCredentialById(
             throw new Error('Credential is already revoked');
         }
 
-        const connectedWallet = issuer.address?.toLowerCase();
-        const storedIssuerWallet = credential.issuer_wallet_address?.toLowerCase();
+        const connectedWallet = issuer.address;
+        const institutionWallet = credential.issuer_wallet_address;
+        const staffWallet = credential.issued_by_wallet_address;
 
         debugLog('Validating wallet authorization for credential revocation.');
 
@@ -306,15 +308,20 @@ export async function revokeCredentialById(
             throw new Error('No wallet connected. Please connect your wallet first.');
         }
 
-        if (connectedWallet !== storedIssuerWallet) {
+        if (connectedWallet !== institutionWallet && connectedWallet !== staffWallet) {
             throw new Error(
-                `Authorization failed: You must use the same wallet that issued this credential.\n` +
-                    `Expected: ${storedIssuerWallet}\n` +
-                    `Connected: ${connectedWallet}`,
+                staffWallet && staffWallet !== institutionWallet
+                    ? `This wallet cannot revoke this credential. Connect the staff wallet that issued it (${staffWallet}) or your institution’s main wallet (${institutionWallet}).`
+                    : `This wallet cannot revoke this credential. Connect the wallet that issued it: ${institutionWallet}`,
             );
         }
 
-        const transactionHash = await revokeCredentialOnStellar(credential.token_id, issuer, onProgress);
+        const transactionHash = await revokeCredentialOnStellar(
+            credential.token_id,
+            issuer,
+            institutionWallet,
+            onProgress,
+        );
         debugLog('Credential revoked on Stellar network.');
         await api.post('/api/institution/credentials/revoke', { credentialId, transactionHash });
 

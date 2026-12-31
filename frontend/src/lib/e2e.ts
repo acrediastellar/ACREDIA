@@ -85,6 +85,8 @@ export interface E2eState {
     contractGuardian?: string | null;
     contractPendingOwner?: string | null;
     authorizedIssuers?: string[];
+    /** Staff wallets on the fake contract. Absent models a contract without them. */
+    staffWallets?: string[];
     institution?: {
         id: string;
         name: string;

@@ -7,51 +7,48 @@ import { supabase } from '@/lib/supabase';
 import { api } from '@/lib/client/apiClient';
 import { useStellarAccount } from '@/contexts/StellarContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { resolveInstitutionIdForUser } from '@/lib/institutionMembership';
-import { walletAdapter, WalletCapabilityError, WalletUserRejectedError } from '@/lib/wallet';
-import { normalizeSignedMessage } from '@/lib/walletOwnership';
-import { activeNetwork } from '@/lib/stellar';
+import { normalizeMemberRole, resolveInstitutionForUser, type MemberRole } from '@/lib/institutionMembership';
+import { proveWallet, walletProofRefusal } from '@/lib/client/walletProof';
+import { getStaffWallets } from '@/lib/contracts';
 
 /** Proves control of the wallet by signing a server challenge, then links it. */
 async function linkInstitutionWallet(address: string, replace = false) {
-    const { nonce, message } = await api.post<{ nonce: string; message: string }>(
-        '/api/institution/link-wallet/challenge',
-        { walletAddress: address },
-    );
-    const signature = normalizeSignedMessage(
-        await walletAdapter.signMessage(message, {
-            address,
-            networkPassphrase: activeNetwork.networkPassphrase,
-        }),
-    );
+    const proof = await proveWallet('/api/institution/link-wallet/challenge', address);
     return api.post<{ success: true; walletAddress?: string | null; changed?: boolean }>(
         '/api/institution/link-wallet',
-        { walletAddress: address, nonce, signature, ...(replace && { replace }) },
+        { walletAddress: address, ...proof, ...(replace && { replace }) },
     );
 }
 
 function reportLinkError(error: unknown, context: string, fallback: string) {
-    if (error instanceof WalletUserRejectedError) {
-        toast.error('You need to sign the message to link this wallet. Reconnect it to try again.');
-        return;
-    }
-    if (error instanceof WalletCapabilityError) {
-        toast.error(
-            `${error.walletName} cannot sign messages, which is how your institution proves it owns the wallet. Use Freighter, xBull, Lobstr or Hana.`,
-        );
-        return;
-    }
-    captureException(error, { context });
-    toast.error(fallback);
+    const refusal = walletProofRefusal(error);
+    if (!refusal) captureException(error, { context });
+    toast.error(refusal ?? fallback);
 }
+
+/** What the connected wallet may do, when it is not the institution's main wallet. */
+export type StaffAccess =
+    /** It is the main wallet, or no wallet is connected or linked. */
+    | 'not-needed'
+    | 'checking'
+    | 'allowed'
+    | 'not-allowed'
+    /** The deployed contract knows only the main wallet. */
+    | 'unsupported'
+    | 'unreachable';
 
 export interface InstitutionProfile {
     /** Empty until the institution row has been loaded or created. */
     institutionId: string;
     /** The institution's own name, never the signed-in member's: it is written into every credential. */
     institutionName: string;
-    /** The connected wallet, which is what issuance signs with. */
+    /**
+     * The institution's main wallet, which every credential names as its
+     * issuer. The connected wallet signs, and may be a staff wallet instead.
+     */
     institutionWallet: string;
+    /** The signed-in member's role. */
+    role: MemberRole;
     /** KYB status: `pending` | `verified` | `rejected` | `suspended`. */
     status: string;
     /** Wallet address persisted on the institution row. */
@@ -60,8 +57,9 @@ export interface InstitutionProfile {
     address: string | null;
     loading: boolean;
     linkingWallet: boolean;
-    /** The connected wallet is not the one the institution issues with. */
+    /** The connected wallet cannot issue for the institution. */
     walletMismatch: boolean;
+    staffAccess: StaffAccess;
     /**
      * Makes the connected wallet the institution's own. Issuing stops until
      * Acredia authorizes it, so call this only after the user confirms.
@@ -98,6 +96,8 @@ export function useInstitutionProfile(): InstitutionProfile {
     const [loadingInstitution, setLoadingInstitution] = useState(true);
     const [unlinked, setUnlinked] = useState(false);
     const [linkingInstitutionWallet, setLinkingInstitutionWallet] = useState(false);
+    const [role, setRole] = useState<MemberRole>('viewer');
+    const [staffCheck, setStaffCheck] = useState<{ wallet: string; result: StaffAccess } | null>(null);
     const walletLinkInFlight = useRef<string | null>(null);
 
     useEffect(() => {
@@ -115,7 +115,9 @@ export function useInstitutionProfile(): InstitutionProfile {
             }
 
             try {
-                const institutionId = await resolveInstitutionIdForUser(supabase, user.id);
+                const membership = await resolveInstitutionForUser(supabase, user.id);
+                const institutionId = membership?.institutionId;
+                setRole(normalizeMemberRole(membership?.role));
 
                 const { data, error } = institutionId
                     ? await supabase
@@ -199,6 +201,42 @@ export function useInstitutionProfile(): InstitutionProfile {
         linkConnectedWallet();
     }, [address, institutionId, institutionWalletAddress, user?.id, userRole]);
 
+    const otherWallet =
+        address && institutionWalletAddress && address !== institutionWalletAddress ? address : null;
+
+    // The contract, not Acredia's database, says whether it is a staff wallet.
+    useEffect(() => {
+        if (!otherWallet || !institutionWalletAddress) return;
+        let current = true;
+        const settle = (result: StaffAccess) => {
+            if (current) setStaffCheck({ wallet: otherWallet, result });
+        };
+        setStaffCheck(null);
+        getStaffWallets(institutionWalletAddress).then(
+            (wallets) =>
+                settle(
+                    wallets === 'unsupported'
+                        ? 'unsupported'
+                        : wallets.includes(otherWallet)
+                          ? 'allowed'
+                          : 'not-allowed',
+                ),
+            (error) => {
+                captureException(error, { context: 'checkStaffWallet' });
+                settle('unreachable');
+            },
+        );
+        return () => {
+            current = false;
+        };
+    }, [otherWallet, institutionWalletAddress]);
+
+    const staffAccess: StaffAccess = !otherWallet
+        ? 'not-needed'
+        : staffCheck?.wallet === otherWallet
+          ? staffCheck.result
+          : 'checking';
+
     const replaceWallet = async () => {
         if (!address) return;
         setLinkingInstitutionWallet(true);
@@ -219,15 +257,15 @@ export function useInstitutionProfile(): InstitutionProfile {
     return {
         institutionId,
         institutionName,
-        institutionWallet: address || '',
+        institutionWallet: institutionWalletAddress || address || '',
+        role,
         status: institutionStatus,
         linkedWalletAddress: institutionWalletAddress,
         address,
         loading: loadingInstitution,
         linkingWallet: linkingInstitutionWallet,
-        walletMismatch: Boolean(
-            address && institutionWalletAddress && address.toLowerCase() !== institutionWalletAddress.toLowerCase(),
-        ),
+        walletMismatch: !['not-needed', 'checking', 'allowed'].includes(staffAccess),
+        staffAccess,
         replaceWallet,
         unlinked,
     };

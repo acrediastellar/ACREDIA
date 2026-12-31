@@ -56,7 +56,7 @@ export function continuityBadgeClass(level: ContinuityLevel): string {
             // under WCAG AA's 4.5:1 for 12px text; /6 gives 4.63:1.
             return 'bg-warning/6 text-warning border-warning/25';
         case 'single_owner':
-            return 'bg-info/12 text-info border-info/25';
+            return 'bg-info/8 text-info border-info/25';
         default:
             return 'bg-success/12 text-success border-success/25';
     }

@@ -604,6 +604,7 @@ describe('POST /api/institution/credentials/confirm', () => {
                 tokenId: '7',
                 student: STUDENT_WALLET,
                 issuer: ISSUER_WALLET,
+                issuedBy: null,
                 credentialHash: hash,
                 expiresAt: 1900000000,
             },

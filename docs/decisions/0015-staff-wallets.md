@@ -1,6 +1,6 @@
 # 0015 — A wallet for each member of staff
 
-**Status:** Accepted. The contract part is built; the app part follows.
+**Status:** Accepted. Built in the contract and the app. The contract on testnet is older, so the app does not show it there yet.
 **Date:** 2026-12-31
 
 ## Context
@@ -38,6 +38,16 @@ can add up to 20 **staff wallets** (the contract calls them operators).
 - The staff functions are new (`operator_issue`, `operator_batch_issue`,
   `operator_revoke`). The existing ones are unchanged, so an institution with one
   person works as before.
+
+In the app:
+
+- **The contract alone decides who may issue.** The app reads the list from it. Our
+  database only says whose wallet each one is, after that person signed a single-use
+  message with it.
+- Removing someone from the team does not stop their wallet, because Acredia cannot
+  sign for the institution. The Team page says so, before and after, until the main
+  wallet removes it.
+- With a contract that has no staff wallets, the app works and looks as before.
 
 This is the usual shape for such rights: a role that an administrator grants and
 withdraws, as in [OpenZeppelin's access control for Stellar](https://docs.openzeppelin.com/stellar-contracts/access/access-control).

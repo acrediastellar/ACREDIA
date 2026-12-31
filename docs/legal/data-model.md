@@ -33,8 +33,9 @@ All personally identifiable information lives in Supabase:
 | `students` | `name`, `email` | **Retained** — the institution's roster record. Only its link to the account (`auth_user_id`) is removed. |
 | `institutions` | `name`, `email` | **Retained** — organisation data. Staff accounts are removed by support, who hand over the contact first. |
 | `student_wallets` | `wallet_address`, if the student linked one | Row deleted with the account |
+| `institution_staff_wallets` | `wallet_address` of a member of staff who signs with their own wallet, and whose it is | Row deleted with the account |
 | `contact_messages` | `name`, `email`, message | Deleted 24 months after the last correspondence |
-| `credentials` | `metadata` (JSONB — contains student name, degree, grade) | **Retained** — credentials stay verifiable. |
+| `credentials` | `metadata` (JSONB — contains student name, degree, grade); `issued_by_wallet_address`, the wallet that signed | **Retained** — credentials stay verifiable. |
 | `verification_logs` | None: IP address and token ID are stored as keyed hashes | Auto-purged after 90 days |
 
 Account deletion is **account-only** (decided 2026-10-29, review §3.10). It removes the login, the profile and the account's link to the roster, which is what the Delete screen and the privacy policy describe. Roster records and credentials belong to the institution, the data controller for them; requests to correct or remove them go to the institution. Only students self-serve deletion; institution staff and admins request removal through support (`docs/support-procedures.md` §4).
@@ -68,6 +69,7 @@ When a credential is issued, the following is written on-chain:
 token_id         → unique identifier for this credential
 credential_hash  → SHA256(canonical-JSON(credential metadata))
 issuer           → Stellar public key of the issuing institution
+issued_by        → Stellar public key of the wallet that signed: the institution's, or a member of staff's own
 student          → Stellar public key of the student, only if they linked a wallet
 issued_at        → ledger time of issuance
 expires_at       → optional expiry time, fixed at issuance
@@ -84,6 +86,8 @@ Under **GDPR Recital 26**:
 The `credential_hash` is a one-way SHA-256 digest of the credential metadata. Without access to the original metadata document, an observer **cannot reverse the hash** to identify the individual.
 
 > **⚠ For counsel (updated 2026-10-30).** This paragraph previously added that Acredia deletes the metadata on erasure, and concluded the hash is anonymous. Account deletion now retains credentials (§3.10), so the metadata remains in Acredia's private database. Since §3.11 the metadata is no longer public and there is no on-chain pointer to it, but the holder's wallet address, when they linked one, sits next to the hash on-chain. Since 2026-12-30 the wallet is optional ([ADR 0012](../decisions/0012-optional-student-wallet.md)), so many records name no holder at all. Whether the on-chain record is personal data must be confirmed by counsel.
+
+> **⚠ For counsel (2026-12-31).** With staff wallets ([ADR 0015](../decisions/0015-staff-wallets.md)), a wallet that belongs to one employee stands next to each credential that person issued or revoked, permanently. The institution and Acredia know whose it is. The app says this before a wallet is linked and asks for a wallet used only for work. Deleting the account removes the link in our database, not the address on-chain. Whether the notice and the institution's legal basis are enough must be confirmed by counsel. The contract on testnet does not have staff wallets yet.
 
 ### Why it cannot be erased
 
