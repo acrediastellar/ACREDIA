@@ -10,7 +10,7 @@ Universities issue degrees and certificates that are recorded on [Stellar](https
 Students share them with a link. Employers check them for free, without an account.
 
 [![CI](https://github.com/acrediastellar/ACREDIA/actions/workflows/ci.yml/badge.svg)](https://github.com/acrediastellar/ACREDIA/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-0a2540)](LICENSE)
+[![License: source available](https://img.shields.io/badge/license-source--available-0a2540)](LICENSE)
 ![Network: Stellar testnet](https://img.shields.io/badge/network-Stellar_testnet-b45309)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-0a2540)
 ![Soroban contract in Rust](https://img.shields.io/badge/contract-Soroban_(Rust)-0a2540)
@@ -327,4 +327,4 @@ Questions: [acredia.stellar@gmail.com](mailto:acredia.stellar@gmail.com)
 
 ## License
 
-[MIT](LICENSE) © Soumen Das
+© 2026 Soumen Das. All rights reserved. You may read and test this code, but you need written permission to use it in a product or service: see [LICENSE](LICENSE). Code up to commit `4f84853` (31 December 2026) stays available under the [MIT License](LICENSE-MIT).

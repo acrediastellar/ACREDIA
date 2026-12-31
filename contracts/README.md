@@ -591,7 +591,7 @@ Every entrypoint that requires authorization has an explicit test proving this
 
 ## License
 
-[MIT](../LICENSE).
+See [LICENSE](../LICENSE). Code up to commit `4f84853` (31 December 2026) stays available under the [MIT License](../LICENSE-MIT).
 
 ## Help
 
