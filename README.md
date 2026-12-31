@@ -15,9 +15,11 @@ Students share them with a link. Employers check them for free, without an accou
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-0a2540)
 ![Soroban contract in Rust](https://img.shields.io/badge/contract-Soroban_(Rust)-0a2540)
 
-[**Open the live app**](https://acredia.vercel.app) · [**Watch the demo**](https://youtu.be/k934mjH-7aA) · [How to run](#run-it-on-your-computer) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Smart contract](#smart-contract) · [Architecture](#architecture) · [Documentation](#documentation)
+[**Open the live app**](https://acredia.vercel.app) · [How to run](#run-it-on-your-computer) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Smart contract](#smart-contract) · [Architecture](#architecture) · [Documentation](#documentation)
 
-<a href="https://youtu.be/k934mjH-7aA"><img src="docs/media/demo-video.webp" alt="Watch the Acredia demo video on YouTube, 3 minutes 42 seconds, with narration" width="860"></a>
+<a href="https://youtu.be/k934mjH-7aA"><img src="docs/media/demo-preview.webp" alt="Preview of the demo: a university signs a new degree, it is recorded on Stellar, and an employer opens the student's link and sees that it is verified" width="860"></a>
+
+[**Watch the full demo on YouTube**](https://youtu.be/k934mjH-7aA) (3:42, with narration)
 
 *Recorded in the real app, with real transactions on the Stellar testnet. The people and institutions are fictional.*
 
