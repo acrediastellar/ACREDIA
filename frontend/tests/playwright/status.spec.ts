@@ -17,7 +17,7 @@ test('/status is public and states each service in plain words', async ({ page }
     );
 
     const services = page.getByRole('list', { name: 'Services' });
-    for (const name of ['Verification', 'Sign-in and consoles', 'Shared credentials and documents', 'Abuse protection']) {
+    for (const name of ['Verification', 'Sign-in and consoles', 'Shared credentials and documents', 'Abuse protection', 'Notifications and sync']) {
         await expect(services.getByText(`${name}:`, { exact: false })).toHaveCount(1);
     }
     await expect(services).toContainText(/Verification:\s*(Operational|Degraded|Unavailable)/);
@@ -34,7 +34,7 @@ test('/api/health reports each dependency in fixed words', async ({ request }) =
 
     const body = await response.json();
     expect(Object.keys(body).sort()).toEqual(['checkedAt', 'dependencies', 'status']);
-    expect(Object.keys(body.dependencies).sort()).toEqual(['auth', 'blockchain', 'database', 'rateLimiting', 'storage']);
+    expect(Object.keys(body.dependencies).sort()).toEqual(['auth', 'backgroundJobs', 'blockchain', 'database', 'rateLimiting', 'storage']);
     for (const value of [body.status, ...Object.values(body.dependencies)]) {
         expect(['operational', 'degraded', 'outage']).toContain(value);
     }

@@ -13,11 +13,15 @@ function escapeHtml(value: string): string {
     return String(value).replace(/[&<>"']/g, (char) => entities[char]);
 }
 
-export function getBaseTemplate(title: string, preheader: string, content: string, userId: string) {
+export function getBaseTemplate(title: string, preheader: string, content: string, userId: string | null) {
     const appUrl = getSiteUrl();
     // Signed, expiring, user-scoped token (ACREDIA-STELLAR#235) — a bare
     // userId in the link can no longer mutate anyone's notification settings.
-    const unsubscribeToken = createUnsubscribeToken(userId);
+    // A student without an account has no settings to change, so no link.
+    const footer = userId
+        ? `<p>You received this email because you are a registered user on Acredia.</p>
+            <p>Don't want to receive these emails? <a href="${appUrl}/api/account/notifications/unsubscribe?userId=${userId}&token=${createUnsubscribeToken(userId)}">Manage your notification preferences</a>.</p>`
+        : `<p>You received this email because an institution listed this address for one of its students.</p>`;
 
     return `
 <!DOCTYPE html>
@@ -52,8 +56,7 @@ export function getBaseTemplate(title: string, preheader: string, content: strin
             ${content}
         </div>
         <div class="footer">
-            <p>You received this email because you are a registered user on Acredia.</p>
-            <p>Don't want to receive these emails? <a href="${appUrl}/api/account/notifications/unsubscribe?userId=${userId}&token=${unsubscribeToken}">Manage your notification preferences</a>.</p>
+            ${footer}
         </div>
     </div>
 </body>
@@ -61,7 +64,7 @@ export function getBaseTemplate(title: string, preheader: string, content: strin
     `;
 }
 
-export function buildCredentialIssuedEmail(studentName: string, institutionName: string, credentialUrl: string, userId: string) {
+export function buildCredentialIssuedEmail(studentName: string, institutionName: string, credentialUrl: string, userId: string | null) {
     const content = `
         <p class="text">Hi ${escapeHtml(studentName)},</p>
         <p class="text"><strong>${escapeHtml(institutionName)}</strong> has just issued a new verifiable credential to your wallet on Acredia.</p>
@@ -71,7 +74,7 @@ export function buildCredentialIssuedEmail(studentName: string, institutionName:
     return getBaseTemplate('New Credential Issued', `You've received a new credential from ${escapeHtml(institutionName)}.`, content, userId);
 }
 
-export function buildCredentialRevokedEmail(studentName: string, institutionName: string, userId: string) {
+export function buildCredentialRevokedEmail(studentName: string, institutionName: string, userId: string | null) {
     const content = `
         <p class="text">Hi ${escapeHtml(studentName)},</p>
         <p class="text">We're writing to let you know that <strong>${escapeHtml(institutionName)}</strong> has revoked a credential that was previously issued to you.</p>
@@ -80,7 +83,7 @@ export function buildCredentialRevokedEmail(studentName: string, institutionName
     return getBaseTemplate('Credential Revoked', `A credential from ${escapeHtml(institutionName)} has been revoked.`, content, userId);
 }
 
-export function buildInstitutionVerifiedEmail(institutionName: string, userId: string) {
+export function buildInstitutionVerifiedEmail(institutionName: string, userId: string | null) {
     const appUrl = getSiteUrl();
     const content = `
         <p class="text">Hi there,</p>
@@ -89,4 +92,11 @@ export function buildInstitutionVerifiedEmail(institutionName: string, userId: s
         <a href="${appUrl}/dashboard/issue" class="button">Go to Dashboard</a>
     `;
     return getBaseTemplate('Institution Verified', 'Your institution has been approved.', content, userId);
+}
+
+/** A plain notice to the people who run Acredia. */
+export function buildAlertEmail(summary: string, details: string): string {
+    return `<p><strong>${escapeHtml(summary)}</strong></p>
+<p>${escapeHtml(details)}</p>
+<p><a href="${getSiteUrl()}/admin/system">Open the System page</a></p>`;
 }

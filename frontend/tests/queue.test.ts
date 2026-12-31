@@ -19,7 +19,7 @@ vi.mock('@/lib/runtimeConfig', () => ({
 }));
 
 describe('Background Job Queue client', async () => {
-    const { enqueueJob, pollAndProcessJob } = await import('@/lib/queue');
+    const { enqueueJob } = await import('@/lib/queue');
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -101,92 +101,5 @@ describe('Background Job Queue client', async () => {
 
         expect(res.success).toBe(true);
         expect(res.job?.id).toBe('existing-job');
-    });
-
-    it('polls and processes next job successfully', async () => {
-        const mockJob = {
-            id: 'job-1',
-            name: 'success_job',
-            payload: { data: 'ok' },
-            attempts: 1,
-            max_attempts: 3,
-        };
-
-        const mockClient = {
-            rpc: vi.fn().mockResolvedValue({ data: [mockJob], error: null }),
-            from: vi.fn().mockReturnValue({
-                update: vi.fn().mockReturnThis(),
-                eq: vi.fn().mockReturnThis(),
-                select: vi.fn().mockReturnThis(),
-                single: vi.fn().mockResolvedValue({ data: { ...mockJob, status: 'completed' }, error: null }),
-            }),
-        };
-
-        const mockHandler = vi.fn().mockResolvedValue(undefined);
-        const res = await pollAndProcessJob(mockClient as any, 'worker-1', {
-            success_job: mockHandler,
-        });
-
-        expect(res.processed).toBe(true);
-        expect(res.job?.status).toBe('completed');
-        expect(mockHandler).toHaveBeenCalledWith({ data: 'ok' });
-    });
-
-    it('retries job on handler failure', async () => {
-        const mockJob = {
-            id: 'job-1',
-            name: 'retry_job',
-            payload: { value: 1 },
-            attempts: 1,
-            max_attempts: 3,
-        };
-
-        const mockClient = {
-            rpc: vi.fn().mockResolvedValue({ data: [mockJob], error: null }),
-            from: vi.fn().mockReturnValue({
-                update: vi.fn().mockReturnThis(),
-                eq: vi.fn().mockReturnThis(),
-                select: vi.fn().mockReturnThis(),
-                single: vi.fn().mockResolvedValue({ data: { ...mockJob, status: 'pending', error_log: 'Error: Failed' }, error: null }),
-            }),
-        };
-
-        const mockHandler = vi.fn().mockRejectedValue(new Error('Failed'));
-        const res = await pollAndProcessJob(mockClient as any, 'worker-1', {
-            retry_job: mockHandler,
-        });
-
-        expect(res.processed).toBe(true);
-        expect(res.job?.status).toBe('pending');
-        expect(res.job?.error_log).toContain('Error: Failed');
-    });
-
-    it('marks job as failed when attempts reach max_attempts', async () => {
-        const mockJob = {
-            id: 'job-1',
-            name: 'fail_job',
-            payload: { value: 1 },
-            attempts: 3, // already reached max
-            max_attempts: 3,
-        };
-
-        const mockClient = {
-            rpc: vi.fn().mockResolvedValue({ data: [mockJob], error: null }),
-            from: vi.fn().mockReturnValue({
-                update: vi.fn().mockReturnThis(),
-                eq: vi.fn().mockReturnThis(),
-                select: vi.fn().mockReturnThis(),
-                single: vi.fn().mockResolvedValue({ data: { ...mockJob, status: 'failed', error_log: 'Error: Fatal' }, error: null }),
-            }),
-        };
-
-        const mockHandler = vi.fn().mockRejectedValue(new Error('Fatal'));
-        const res = await pollAndProcessJob(mockClient as any, 'worker-1', {
-            fail_job: mockHandler,
-        });
-
-        expect(res.processed).toBe(true);
-        expect(res.job?.status).toBe('failed');
-        expect(res.job?.error_log).toContain('Error: Fatal');
     });
 });

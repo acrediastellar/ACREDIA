@@ -52,7 +52,7 @@ function worst(...states: HealthState[]): HealthState {
 
 /** What a person can do, rather than which system serves it. */
 function services(report: HealthReport) {
-    const { blockchain, database, auth, storage, rateLimiting } = report.dependencies;
+    const { blockchain, database, auth, storage, rateLimiting, backgroundJobs } = report.dependencies;
     return [
         {
             name: 'Verification',
@@ -73,6 +73,11 @@ function services(report: HealthReport) {
             name: 'Abuse protection',
             description: 'Request limits that protect the service. When degraded, everything else still works.',
             state: rateLimiting,
+        },
+        {
+            name: 'Notifications and sync',
+            description: 'Credential emails and copying changes from the Stellar ledger. When degraded, these arrive late.',
+            state: backgroundJobs,
         },
     ];
 }

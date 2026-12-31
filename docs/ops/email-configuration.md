@@ -16,7 +16,7 @@ Acredia relies on email for critical onboarding and authentication workflows:
 | Institution and team member invitations | Supabase Auth |
 | Student invitations (the only way a student gets an account) | Supabase Auth |
 | Password resets | Supabase Auth |
-| Notices that a credential was issued or revoked | The email worker (`npm run email-worker`) through Resend. It needs `RESEND_API_KEY`, a verified domain and a host; until then the notices wait in the `jobs` table |
+| Notices that a credential was issued or revoked, and alerts to administrators | The app, right after the action, with retries every 15 minutes ([section 6](#6-credential-notices-and-alerts)) |
 
 ### The Deliverability Challenge
 Supabase provides a built-in default email service intended exclusively for development. The built-in service enforces a strict hourly rate limit (~3 emails/hour) and lacks custom SPF/DKIM DNS alignments, which causes emails sent to university and corporate mail filters to be flagged as spam or dropped entirely.
@@ -127,3 +127,25 @@ If an institution POC is unable to receive email (due to university spam filteri
 Silent failures are prevented across all surfaces:
 - **Client Forms (`/auth/forgot-password`):** Specific error codes (such as `over_email_send_rate_limit`) are mapped to clear messages informing the user of the throttling and directing them to their administrator.
 - **Admin API Routes:** When link generation or email queues fail, structured errors are logged to `debug.ts` / error aggregators and returned to the caller with actionable error codes.
+
+---
+
+## 6. Credential Notices and Alerts
+
+The app sends these itself, separately from Supabase Auth. Set one provider in the
+hosting project's environment variables, then redeploy:
+
+| Provider | Variables |
+|---|---|
+| **Resend** (needs a verified domain) | `RESEND_API_KEY`, `EMAIL_FROM` such as `Acredia <notifications@your-domain>` |
+| **Gmail or other SMTP** | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, optionally `SMTP_PORT` (465) and `EMAIL_FROM` |
+
+If both are set, Resend is used.
+
+- **Daily limit.** 70 a day with Resend and 300 with SMTP, below the providers' own
+  limits (100 and 500) because sign-in emails can use the same account. Change it
+  with `EMAIL_DAILY_LIMIT`. Notices above the limit wait.
+- **Retries.** After 5 minutes, 30 minutes, 2 hours and 8 hours, then the notice is
+  marked failed. An administrator can send it again on the **System** page.
+- **Old notices.** One that has waited 7 days is dropped, also while no provider is set.
+- **Alerts** go to `ALERT_EMAIL`, or to the administrators in `ADMIN_EMAIL_ALLOWLIST`.

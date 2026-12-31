@@ -3,6 +3,7 @@
 ## Signals
 
 - Errors: `captureException` emits scrubbed JSON with `event=exception` and forwards to `OBSERVABILITY_INGEST_URL` or `NEXT_PUBLIC_OBSERVABILITY_INGEST_URL` when configured.
+- Saved errors: in production the same scrubbed exceptions are grouped in `app_errors` and listed on the admin **System** page, with the scheduled jobs and failed emails.
 - Logs: API routes include `x-request-id`; production JSON logs should be shipped from stdout/stderr to the hosting log drain.
 - Metrics: `recordMetric` emits JSON metric events for `issuance.success`, `issuance.failure`, and `verification.attempt`.
 
@@ -13,6 +14,15 @@
 - API errors: count `event=exception` grouped by `context.context` and `context.requestId`.
 
 ## Alerts
+
+Active today:
+
+- **Email** to `ALERT_EMAIL` or the administrators when a server error is new, or returns after being marked resolved. At most 5 an hour. Needs an email provider ([email configuration](./email-configuration.md#6-credential-notices-and-alerts)).
+- **GitHub**: the `Site check` workflow reads `/api/health` from outside twice an hour. When anything is not operational it fails, and GitHub emails the person who last enabled the workflow. It works when the app's own email does not. GitHub turns scheduled workflows off after 60 days without repository activity, so check it is enabled during quiet periods.
+
+`backgroundJobs` in `/api/health` is degraded when the 15-minute run failed or is over an hour late, or when a daily job is over 50 hours late.
+
+To set up with a paging tool:
 
 - Page on-call if `event=exception` is greater than 5 events in 5 minutes.
 - Page on-call if any public API uptime check fails 3 times in a row.
@@ -30,6 +40,18 @@
 Severity, escalation, the emergency contract levers (including when to `pause`),
 user communication and post-incident reviews are defined in the
 [incident-response plan](./incident-response.md).
+
+## Scheduled jobs
+
+`GET /api/cron/jobs` runs every 15 minutes (`schedules` in `frontend/vercel.json`,
+[decisions/0014](../decisions/0014-background-jobs-and-alerts.md)).
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| "Emails and blockchain sync" is late on the System page | `CRON_SECRET` unset, or the schedule is disabled or over the plan's monthly runs | Check the project's Schedules page in Vercel |
+| Alert: "Emails cannot be sent" | Wrong key, unverified domain, or the provider's daily limit | Fix the provider settings; waiting notices are sent on the next run |
+| Alert: "The indexer was stopped for too long" | No run for about 7 days, so the network dropped the events | Compare `total_credentials` with the database; the dropped events need a node with full history |
+| Alert: "A blockchain event could not be recorded" | An event does not match the database, such as a revocation of an unknown credential | Read the ledger number in the saved error. Verification is unaffected: it reads the contract |
 
 ## Data retention
 

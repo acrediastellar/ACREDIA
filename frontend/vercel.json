@@ -9,5 +9,12 @@
             "path": "/api/cron/ttl-keeper",
             "schedule": "0 2 * * *"
         }
-    ]
+    ],
+    "schedules": {
+        "background-jobs": {
+            "schedule": "*/15 * * * *",
+            "path": "/api/cron/jobs",
+            "requestMethod": "GET"
+        }
+    }
 }

@@ -69,7 +69,9 @@ describe('admin update authorization route', () => {
                 if (table === 'admin_audit_logs') return { insert: mockAuditInsert };
 
                 if (table === 'jobs') {
-                    return { insert: vi.fn(async () => ({ error: null })) };
+                    return {
+                        insert: () => ({ select: () => ({ maybeSingle: async () => ({ data: {}, error: null }) }) }),
+                    };
                 }
 
                 return {

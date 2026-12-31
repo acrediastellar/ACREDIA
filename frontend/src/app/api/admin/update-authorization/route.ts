@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enqueueEmail, sendQueuedEmailsSoon } from '@/lib/emailQueue';
 import { getServiceRoleClient, requireAdminRequest } from '@/lib/serverAuth';
 import { verifyAdminAuthorizationTransaction } from '@/lib/adminAuthorizationVerification';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -113,18 +114,16 @@ export async function POST(request: NextRequest) {
                 : { data: null };
 
             if (userProfile?.email && institution.status !== 'verified') {
-                await supabase.from('jobs').insert({
-                    name: 'send_email',
-                    payload: {
-                        to: userProfile.email,
-                        subject: 'Institution Verified',
-                        type: 'verified',
-                        userId: ownerId,
-                        payload: {
-                            institutionName: institution.name
-                        }
-                    }
+                const queued = await enqueueEmail(supabase, {
+                    to: userProfile.email,
+                    subject: 'Institution Verified',
+                    type: 'verified',
+                    userId: ownerId,
+                    payload: { institutionName: institution.name },
                 });
+                // The institution is verified either way.
+                if (queued.success) sendQueuedEmailsSoon();
+                else captureException(new Error(`Notice could not be queued: ${queued.error}`), { requestId, context: 'POST /api/admin/update-authorization' });
             }
 
             return NextResponse.json({

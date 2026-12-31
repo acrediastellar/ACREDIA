@@ -29,6 +29,10 @@ const INTERNAL_FUNCTIONS = [
     'public.purge_old_contact_messages()',
     'public.retention_status()',
     'public.request_erasure()',
+    'public.claim_job_lock(text, uuid, integer)',
+    'public.release_job_lock(text, uuid)',
+    'public.record_app_error(text, text, text, jsonb)',
+    'public.purge_background_history()',
 ];
 
 /**
