@@ -17,7 +17,9 @@ Students share them with a link. Employers check them for free, without an accou
 
 [**Open the live app**](https://acredia.vercel.app) · [How to run](#run-it-on-your-computer) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Smart contract](#smart-contract) · [Architecture](#architecture) · [Documentation](#documentation)
 
-<a href="https://acredia.vercel.app"><img src="docs/media/demo-preview.webp" alt="Preview of the demo: a university signs a new degree, it is recorded on Stellar, and an employer opens the student's link and sees that it is verified" width="860"></a>
+<a href="https://youtu.be/k934mjH-7aA"><img src="docs/media/demo-preview.webp" alt="Preview of the demo: a university signs a new degree, it is recorded on Stellar, and an employer opens the student's link and sees that it is verified" width="860"></a>
+
+[**Watch the full demo on YouTube**](https://youtu.be/k934mjH-7aA) (3:42, with narration)
 
 *Recorded in the real app, with real transactions on the Stellar testnet. The people and institutions are fictional.*
 
