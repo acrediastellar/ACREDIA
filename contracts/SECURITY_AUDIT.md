@@ -297,6 +297,28 @@ expose the classic EVM-style re-entrancy surface here. No action needed.
   (and duplicate-hash rejection, sequential token IDs, and `total_credentials` correctness) holds
   after every step, not just in a handful of hand-picked scenarios.
 
+## Staff wallets (reviewed 2026-12-31)
+
+Added after the findings above ([ADR 0015](../docs/decisions/0015-staff-wallets.md)). This is
+still an internal review, and the new functions are in scope for the external audit.
+
+| Question | Result |
+|---|---|
+| Can someone act as a staff wallet without its key? | No. Every `operator_*` call requires the signature of the wallet it names. Tests give only one signature and check that the call fails and nothing changed. |
+| Can staff gain more rights? | No. Adding and removing staff and the profile require the issuer's own signature. |
+| Can staff act for another institution? | No. The list is stored per issuer, and `operator_revoke` also checks that the credential belongs to that issuer. |
+| Can staff outlive their institution's authorization? | No. The issuer is checked first on every call, and `revoke_issuer` deletes the list. |
+| Can the list grow without limit? | No. It holds at most 20 wallets, in one storage entry. |
+| Does the split change the older functions? | They run the same code with the issuer as the signer, and their earlier tests pass with only the new event and credential fields added. |
+
+A random test (`operator_tests::rights_always_match_the_model`) runs mixed sequences of adding,
+removing, issuing, revoking and withdrawing against a simple model and compares every result.
+The built program was also run on a private Stellar network with testnet's limits, with
+transactions signed by the wrong wallet sent on purpose. The network refused all of them.
+
+**Accepted risk:** a stolen staff wallet can issue until it is removed. Up to that moment its
+credentials are recorded under its address, so they can be found and revoked.
+
 ## Test additions from this review
 
 All added to `contracts/src/lib.rs`:

@@ -278,14 +278,15 @@ Found a vulnerability? Please report it privately, as described in [SECURITY.md]
 | App logic and API | 1,341 | `npm test` |
 | Database access rules | 173 | `npm run test:rls` |
 | Real browser, with accessibility checks | 100 | `npm run test:browser` |
-| Smart contract | 102 | `cargo test` in `contracts/` |
+| Smart contract | 124 | `cargo test` in `contracts/` |
 
-Counted on 30 December 2026. The first three run in `frontend/`. [The test strategy](frontend/tests/TEST_STRATEGY.md) explains what each suite covers, and what it does not.
+Counted on 30 December 2026, the contract on 31 December. The first three run in `frontend/`. [The test strategy](frontend/tests/TEST_STRATEGY.md) explains what each suite covers, and what it does not.
 
 ## Roadmap
 
-1. **Signed credentials:** an Open Badges 3.0 proof, and separate keys for staff.
-2. **Independent audit, then mainnet.** The steps are in [mainnet-readiness.md](docs/mainnet-readiness.md).
+1. **Staff wallets:** each member of staff signs with their own wallet. [The contract part](docs/decisions/0015-staff-wallets.md) is built; the app part is next.
+2. **Signed credentials:** an Open Badges 3.0 proof.
+3. **Independent audit, then mainnet.** The steps are in [mainnet-readiness.md](docs/mainnet-readiness.md).
 
 ### What is not finished
 

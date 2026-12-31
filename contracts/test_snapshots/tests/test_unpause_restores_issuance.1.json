@@ -206,6 +206,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "issued_by"
+                    },
+                    "val": {
+                      "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "issuer"
                     },
                     "val": {
@@ -442,6 +450,14 @@
                     "symbol": "expires_at"
                   },
                   "val": "void"
+                },
+                {
+                  "key": {
+                    "symbol": "issued_by"
+                  },
+                  "val": {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
+                  }
                 },
                 {
                   "key": {

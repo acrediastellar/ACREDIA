@@ -49,17 +49,19 @@ const INSTANCE_THRESHOLD: u32 = 51_840; // ~3 days
 // docs/testing/mainnet-rpc-baselines.md, 2026-11-21). Simulating real batches
 // of 1..20 rows on testnet and fitting each resource per row, then solving
 // against mainnet's config settings (protocol 29, same as testnet):
-//   contract events  312 B/row + 180  vs 16,384  -> 51 rows  (binding)
+//   contract events  384 B/row + 244  vs 16,384  -> 42 rows  (binding)
 //   write entries      2/row  + 2    vs 200     -> 99 rows
 //   footprint entries  2/row  + 4    vs 400     -> 198 rows
 //   write bytes      544 B/row + 328 vs 132,096 -> 242 rows
 //   tx size          524 B/row + 752 vs 132,096 -> 250 rows
 //   instructions    ~0.53M/row      vs 400M    -> 756 rows
+// Events were measured again on 2026-12-31, when `issued_by` was added. It
+// also adds about 60 B/row to the write bytes, which stay far from the limit.
 // The harness's old ceilings ("write ledger entries: 53 > 50, footprint
 // 109 > 100" at 25 rows) are no longer the network's. 20 still holds: it uses
-// 39% of the binding events budget, and the fee per credential is the same
+// 48% of the binding events budget, and the fee per credential is the same
 // at 1 or 20 rows (it is almost all storage rent), so a larger batch saves
-// signatures, not XLM. Raising it (to at most ~40, leaving events margin)
+// signatures, not XLM. Raising it (to at most ~32, leaving events margin)
 // needs the harness test above updated and a redeploy. Callers with larger
 // CSVs split into multiple `batch_issue_credential` calls (chunks).
 const MAX_BATCH_SIZE: u32 = 20;
@@ -69,6 +71,10 @@ const MAX_BATCH_SIZE: u32 = 20;
 // rather than an open-ended storage/TTL liability.
 const MAX_ISSUER_NAME_LEN: u32 = 64;
 const MAX_ISSUER_PROFILE_URI_LEN: u32 = 256;
+
+// Staff wallets one issuer can have at a time. The list is a single entry read
+// on every staff call, so the cap bounds both its rent and that read.
+const MAX_OPERATORS: u32 = 20;
 
 const UPGRADE_TIMELOCK_LEDGERS: u32 = 120_960;
 
@@ -101,6 +107,12 @@ pub enum ContractError {
     InvalidExpiry = 18,
     /// `guardian_pause` was called but no guardian is set.
     NoGuardian = 19,
+    /// The signing wallet is not one of this issuer's staff wallets.
+    NotOperator = 20,
+    /// The issuer already has `MAX_OPERATORS` staff wallets.
+    TooManyOperators = 21,
+    /// An issuer cannot be its own staff wallet.
+    InvalidOperator = 22,
 }
 
 #[contracttype]
@@ -117,6 +129,8 @@ pub enum DataKey {
     IssuerProfile(Address),
     PendingUpgrade,
     Guardian,
+    /// The staff wallets of an issuer: `Vec<Address>`, absent when empty.
+    Operators(Address),
 }
 
 /// An issued credential.
@@ -134,7 +148,11 @@ pub struct Credential {
     /// the credential was issued. Fixed at issuance. The hashed metadata names
     /// the holder either way.
     pub student: Option<Address>,
+    /// The institution's main wallet, whoever signed.
     pub issuer: Address,
+    /// The wallet that signed: `issuer` itself, or one of its staff wallets.
+    /// Stays as it was issued when that staff wallet is later removed.
+    pub issued_by: Address,
     pub credential_hash: BytesN<32>,
     pub issued_at: u64,
     /// Ledger timestamp (Unix seconds) after which the credential is expired,
@@ -265,6 +283,27 @@ pub struct IssuerRevoked {
     pub issuer: Address,
 }
 
+/// An issuer let `operator`, a staff wallet, issue in its name.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OperatorAdded {
+    #[topic]
+    pub issuer: Address,
+    #[topic]
+    pub operator: Address,
+}
+
+/// An issuer took a staff wallet's rights away. Withdrawing the issuer's own
+/// authorization removes all its staff wallets and emits only `IssuerRevoked`.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OperatorRemoved {
+    #[topic]
+    pub issuer: Address,
+    #[topic]
+    pub operator: Address,
+}
+
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IssuerProfileUpdated {
@@ -282,6 +321,7 @@ pub struct CredentialIssued {
     pub token_id: u64,
     pub student: Option<Address>,
     pub issuer: Address,
+    pub issued_by: Address,
     pub credential_hash: BytesN<32>,
     pub expires_at: Option<u64>,
 }
@@ -293,6 +333,7 @@ pub struct CredentialIssued {
 pub struct BatchIssued {
     #[topic]
     pub issuer: Address,
+    pub issued_by: Address,
     pub requested: u32,
     pub issued: u32,
 }
@@ -303,6 +344,8 @@ pub struct CredentialRevoked {
     #[topic]
     pub token_id: u64,
     pub issuer: Address,
+    /// The wallet that signed the revocation: `issuer` or a staff wallet.
+    pub revoked_by: Address,
 }
 
 /// Revocation by the contract owner, not the issuer (`admin_revoke_credential`).
@@ -461,6 +504,330 @@ fn expiry_is_valid(env: &Env, expires_at: &Option<u64>) -> bool {
     }
 }
 
+/// The issuer's staff wallets, oldest first.
+fn read_operators(env: &Env, issuer: &Address) -> Vec<Address> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Operators(issuer.clone()))
+        .unwrap_or_else(|| Vec::new(env))
+}
+
+/// Extend the TTL of an issuer's staff list, which must exist.
+fn extend_operators_ttl(env: &Env, issuer: &Address) {
+    env.storage().persistent().extend_ttl(
+        &DataKey::Operators(issuer.clone()),
+        PERSISTENT_THRESHOLD,
+        PERSISTENT_BUMP_AMOUNT,
+    );
+}
+
+/// Whether `wallet` is a staff wallet of `issuer`, extending the list's TTL
+/// when it is.
+fn check_and_extend_operator(env: &Env, issuer: &Address, wallet: &Address) -> bool {
+    let is_operator = read_operators(env, issuer).contains(wallet);
+    if is_operator {
+        extend_operators_ttl(env, issuer);
+    }
+    is_operator
+}
+
+/// Every check on who may issue, for both the issuer and its staff.
+///
+/// The caller must already have called `signer.require_auth()`.
+fn ensure_can_issue(env: &Env, issuer: &Address, signer: &Address) -> Result<(), ContractError> {
+    if contract_is_paused(env) {
+        return Err(ContractError::ContractPaused);
+    }
+    // Checked for staff too: they never have more rights than their issuer.
+    if !check_and_extend_authorization(env, issuer) {
+        return Err(ContractError::IssuerNotAuthorized);
+    }
+    if signer != issuer && !check_and_extend_operator(env, issuer, signer) {
+        return Err(ContractError::NotOperator);
+    }
+    Ok(())
+}
+
+/// Issue one credential for `issuer`, signed by `signer`.
+///
+/// The caller must already have called `signer.require_auth()`.
+fn issue_one(
+    env: &Env,
+    student: Option<Address>,
+    issuer: &Address,
+    signer: &Address,
+    credential_hash: BytesN<32>,
+    expires_at: Option<u64>,
+) -> Result<u64, ContractError> {
+    ensure_can_issue(env, issuer, signer)?;
+
+    if !expiry_is_valid(env, &expires_at) {
+        return Err(ContractError::InvalidExpiry);
+    }
+
+    // Reject duplicate hashes to prevent index overwrite.
+    if env
+        .storage()
+        .persistent()
+        .has(&DataKey::HashIndex(credential_hash.clone()))
+    {
+        return Err(ContractError::CredentialAlreadyExists);
+    }
+
+    let token_id: u64 = env
+        .storage()
+        .instance()
+        .get(&DataKey::NextTokenId)
+        .unwrap_or(1u64);
+
+    let credential = Credential {
+        token_id,
+        student: student.clone(),
+        issuer: issuer.clone(),
+        issued_by: signer.clone(),
+        credential_hash: credential_hash.clone(),
+        issued_at: env.ledger().timestamp(),
+        expires_at,
+        revoked: false,
+    };
+
+    env.storage()
+        .persistent()
+        .set(&DataKey::Credential(token_id), &credential);
+    env.storage()
+        .persistent()
+        .set(&DataKey::HashIndex(credential_hash.clone()), &token_id);
+
+    // Extend TTL on every write so credentials survive long-term.
+    ensure_credential_ttl(env, token_id, &credential_hash);
+
+    env.storage()
+        .instance()
+        .set(&DataKey::NextTokenId, &(token_id + 1));
+
+    let current: u64 = env
+        .storage()
+        .persistent()
+        .get(&DataKey::TotalCredentials)
+        .unwrap_or(0u64);
+    env.storage()
+        .persistent()
+        .set(&DataKey::TotalCredentials, &(current + 1));
+    extend_total_credentials_ttl(env);
+
+    // Keep instance storage alive too.
+    extend_instance_ttl(env);
+
+    CredentialIssued {
+        token_id,
+        student,
+        issuer: issuer.clone(),
+        issued_by: signer.clone(),
+        credential_hash,
+        expires_at,
+    }
+    .publish(env);
+
+    Ok(token_id)
+}
+
+/// Issue a batch for `issuer`, signed by `signer`.
+///
+/// The caller must already have called `signer.require_auth()`.
+fn issue_batch(
+    env: &Env,
+    issuer: &Address,
+    signer: &Address,
+    credentials: Vec<BatchCredentialInput>,
+) -> Result<Vec<BatchIssueResult>, ContractError> {
+    ensure_can_issue(env, issuer, signer)?;
+
+    if credentials.is_empty() {
+        return Err(ContractError::EmptyBatch);
+    }
+
+    if credentials.len() > MAX_BATCH_SIZE {
+        return Err(ContractError::BatchTooLarge);
+    }
+
+    let mut results: Vec<BatchIssueResult> = Vec::new(env);
+    // Hashes issued earlier in this same batch — duplicates against these
+    // wouldn't yet be visible via `storage().persistent().has(...)`.
+    let mut seen_hashes: Vec<BytesN<32>> = Vec::new(env);
+
+    let mut next_token_id: u64 = env
+        .storage()
+        .instance()
+        .get(&DataKey::NextTokenId)
+        .unwrap_or(1u64);
+    let mut issued_count: u64 = 0;
+
+    for (i, input) in credentials.iter().enumerate() {
+        let index = i as u32;
+
+        if !expiry_is_valid(env, &input.expires_at) {
+            results.push_back(BatchIssueResult {
+                index,
+                success: false,
+                token_id: 0,
+                error_code: ContractError::InvalidExpiry as u32,
+            });
+            continue;
+        }
+
+        let mut duplicate = env
+            .storage()
+            .persistent()
+            .has(&DataKey::HashIndex(input.credential_hash.clone()));
+        if !duplicate {
+            for seen in seen_hashes.iter() {
+                if seen == input.credential_hash {
+                    duplicate = true;
+                    break;
+                }
+            }
+        }
+
+        if duplicate {
+            results.push_back(BatchIssueResult {
+                index,
+                success: false,
+                token_id: 0,
+                error_code: ContractError::CredentialAlreadyExists as u32,
+            });
+            continue;
+        }
+
+        let token_id = next_token_id;
+        let credential = Credential {
+            token_id,
+            student: input.student.clone(),
+            issuer: issuer.clone(),
+            issued_by: signer.clone(),
+            credential_hash: input.credential_hash.clone(),
+            issued_at: env.ledger().timestamp(),
+            expires_at: input.expires_at,
+            revoked: false,
+        };
+
+        env.storage()
+            .persistent()
+            .set(&DataKey::Credential(token_id), &credential);
+        env.storage().persistent().set(
+            &DataKey::HashIndex(input.credential_hash.clone()),
+            &token_id,
+        );
+        ensure_credential_ttl(env, token_id, &input.credential_hash);
+
+        seen_hashes.push_back(input.credential_hash.clone());
+        next_token_id += 1;
+        issued_count += 1;
+
+        CredentialIssued {
+            token_id,
+            student: input.student.clone(),
+            issuer: issuer.clone(),
+            issued_by: signer.clone(),
+            credential_hash: input.credential_hash.clone(),
+            expires_at: input.expires_at,
+        }
+        .publish(env);
+
+        results.push_back(BatchIssueResult {
+            index,
+            success: true,
+            token_id,
+            error_code: 0,
+        });
+    }
+
+    if issued_count > 0 {
+        env.storage()
+            .instance()
+            .set(&DataKey::NextTokenId, &next_token_id);
+
+        let current: u64 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::TotalCredentials)
+            .unwrap_or(0u64);
+        env.storage()
+            .persistent()
+            .set(&DataKey::TotalCredentials, &(current + issued_count));
+        extend_total_credentials_ttl(env);
+    }
+
+    extend_instance_ttl(env);
+
+    BatchIssued {
+        issuer: issuer.clone(),
+        issued_by: signer.clone(),
+        requested: credentials.len(),
+        issued: issued_count as u32,
+    }
+    .publish(env);
+
+    Ok(results)
+}
+
+/// Revoke a credential for `issuer`, signed by `signer`.
+///
+/// The caller must already have called `signer.require_auth()`.
+fn revoke_as(
+    env: &Env,
+    token_id: u64,
+    issuer: &Address,
+    signer: &Address,
+) -> Result<(), ContractError> {
+    if contract_is_paused(env) {
+        return Err(ContractError::ContractPaused);
+    }
+
+    let mut credential: Credential = env
+        .storage()
+        .persistent()
+        .get(&DataKey::Credential(token_id))
+        .ok_or(ContractError::CredentialNotFound)?;
+
+    if credential.issuer != *issuer {
+        return Err(ContractError::UnauthorizedRevoker);
+    }
+    if !check_and_extend_authorization(env, issuer) {
+        return Err(ContractError::IssuerNotAuthorized);
+    }
+    // Staff can undo only what they signed themselves; the issuer, anything.
+    if signer != issuer {
+        if !check_and_extend_operator(env, issuer, signer) {
+            return Err(ContractError::NotOperator);
+        }
+        if credential.issued_by != *signer {
+            return Err(ContractError::UnauthorizedRevoker);
+        }
+    }
+    if credential.revoked {
+        return Err(ContractError::AlreadyRevoked);
+    }
+
+    credential.revoked = true;
+    env.storage()
+        .persistent()
+        .set(&DataKey::Credential(token_id), &credential);
+
+    // Extend TTL even on revocation — a revoked credential must remain
+    // readable so verifiers know it was revoked (not just missing).
+    ensure_credential_ttl(env, token_id, &credential.credential_hash);
+    extend_instance_ttl(env);
+
+    CredentialRevoked {
+        token_id,
+        issuer: issuer.clone(),
+        revoked_by: signer.clone(),
+    }
+    .publish(env);
+
+    Ok(())
+}
+
 #[contractimpl]
 impl AcrediaCredential {
     /// Runs once, atomically, as part of the deploy transaction, so there is
@@ -583,6 +950,9 @@ impl AcrediaCredential {
     /// revoke them (`admin_revoke_credential`), so a stolen or fraudulent
     /// issuer wallet cannot permanently destroy genuine credentials.
     ///
+    /// It also removes the issuer's staff wallets, which have to be added again
+    /// if the issuer is authorized again.
+    ///
     /// Idempotent: revoking an issuer that is not authorized succeeds without
     /// emitting an event.
     pub fn revoke_issuer(env: Env, issuer: Address) -> Result<(), ContractError> {
@@ -592,6 +962,11 @@ impl AcrediaCredential {
         let key = DataKey::Authorized(issuer.clone());
         if env.storage().persistent().has(&key) {
             env.storage().persistent().remove(&key);
+            // Fail safe: if the same wallet is authorized again, it starts
+            // with no staff rather than with a list nobody has checked.
+            env.storage()
+                .persistent()
+                .remove(&DataKey::Operators(issuer.clone()));
             IssuerRevoked { issuer }.publish(&env);
         }
 
@@ -681,80 +1056,7 @@ impl AcrediaCredential {
     ) -> Result<u64, ContractError> {
         issuer.require_auth();
 
-        if contract_is_paused(&env) {
-            return Err(ContractError::ContractPaused);
-        }
-
-        if !check_and_extend_authorization(&env, &issuer) {
-            return Err(ContractError::IssuerNotAuthorized);
-        }
-
-        if !expiry_is_valid(&env, &expires_at) {
-            return Err(ContractError::InvalidExpiry);
-        }
-
-        // Reject duplicate hashes to prevent index overwrite.
-        if env
-            .storage()
-            .persistent()
-            .has(&DataKey::HashIndex(credential_hash.clone()))
-        {
-            return Err(ContractError::CredentialAlreadyExists);
-        }
-
-        let token_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextTokenId)
-            .unwrap_or(1u64);
-
-        let credential = Credential {
-            token_id,
-            student: student.clone(),
-            issuer: issuer.clone(),
-            credential_hash: credential_hash.clone(),
-            issued_at: env.ledger().timestamp(),
-            expires_at,
-            revoked: false,
-        };
-
-        env.storage()
-            .persistent()
-            .set(&DataKey::Credential(token_id), &credential);
-        env.storage()
-            .persistent()
-            .set(&DataKey::HashIndex(credential_hash.clone()), &token_id);
-
-        // Extend TTL on every write so credentials survive long-term.
-        ensure_credential_ttl(&env, token_id, &credential_hash);
-
-        env.storage()
-            .instance()
-            .set(&DataKey::NextTokenId, &(token_id + 1));
-
-        let current: u64 = env
-            .storage()
-            .persistent()
-            .get(&DataKey::TotalCredentials)
-            .unwrap_or(0u64);
-        env.storage()
-            .persistent()
-            .set(&DataKey::TotalCredentials, &(current + 1));
-        extend_total_credentials_ttl(&env);
-
-        // Keep instance storage alive too.
-        extend_instance_ttl(&env);
-
-        CredentialIssued {
-            token_id,
-            student,
-            issuer,
-            credential_hash,
-            expires_at,
-        }
-        .publish(&env);
-
-        Ok(token_id)
+        issue_one(&env, student, &issuer, &issuer, credential_hash, expires_at)
     }
 
     /// Issue up to `MAX_BATCH_SIZE` credentials from a single issuer in one
@@ -772,137 +1074,7 @@ impl AcrediaCredential {
     ) -> Result<Vec<BatchIssueResult>, ContractError> {
         issuer.require_auth();
 
-        if contract_is_paused(&env) {
-            return Err(ContractError::ContractPaused);
-        }
-
-        if !check_and_extend_authorization(&env, &issuer) {
-            return Err(ContractError::IssuerNotAuthorized);
-        }
-
-        if credentials.is_empty() {
-            return Err(ContractError::EmptyBatch);
-        }
-
-        if credentials.len() > MAX_BATCH_SIZE {
-            return Err(ContractError::BatchTooLarge);
-        }
-
-        let mut results: Vec<BatchIssueResult> = Vec::new(&env);
-        // Hashes issued earlier in this same batch — duplicates against these
-        // wouldn't yet be visible via `storage().persistent().has(...)`.
-        let mut seen_hashes: Vec<BytesN<32>> = Vec::new(&env);
-
-        let mut next_token_id: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::NextTokenId)
-            .unwrap_or(1u64);
-        let mut issued_count: u64 = 0;
-
-        for (i, input) in credentials.iter().enumerate() {
-            let index = i as u32;
-
-            if !expiry_is_valid(&env, &input.expires_at) {
-                results.push_back(BatchIssueResult {
-                    index,
-                    success: false,
-                    token_id: 0,
-                    error_code: ContractError::InvalidExpiry as u32,
-                });
-                continue;
-            }
-
-            let mut duplicate = env
-                .storage()
-                .persistent()
-                .has(&DataKey::HashIndex(input.credential_hash.clone()));
-            if !duplicate {
-                for seen in seen_hashes.iter() {
-                    if seen == input.credential_hash {
-                        duplicate = true;
-                        break;
-                    }
-                }
-            }
-
-            if duplicate {
-                results.push_back(BatchIssueResult {
-                    index,
-                    success: false,
-                    token_id: 0,
-                    error_code: ContractError::CredentialAlreadyExists as u32,
-                });
-                continue;
-            }
-
-            let token_id = next_token_id;
-            let credential = Credential {
-                token_id,
-                student: input.student.clone(),
-                issuer: issuer.clone(),
-                credential_hash: input.credential_hash.clone(),
-                issued_at: env.ledger().timestamp(),
-                expires_at: input.expires_at,
-                revoked: false,
-            };
-
-            env.storage()
-                .persistent()
-                .set(&DataKey::Credential(token_id), &credential);
-            env.storage().persistent().set(
-                &DataKey::HashIndex(input.credential_hash.clone()),
-                &token_id,
-            );
-            ensure_credential_ttl(&env, token_id, &input.credential_hash);
-
-            seen_hashes.push_back(input.credential_hash.clone());
-            next_token_id += 1;
-            issued_count += 1;
-
-            CredentialIssued {
-                token_id,
-                student: input.student.clone(),
-                issuer: issuer.clone(),
-                credential_hash: input.credential_hash.clone(),
-                expires_at: input.expires_at,
-            }
-            .publish(&env);
-
-            results.push_back(BatchIssueResult {
-                index,
-                success: true,
-                token_id,
-                error_code: 0,
-            });
-        }
-
-        if issued_count > 0 {
-            env.storage()
-                .instance()
-                .set(&DataKey::NextTokenId, &next_token_id);
-
-            let current: u64 = env
-                .storage()
-                .persistent()
-                .get(&DataKey::TotalCredentials)
-                .unwrap_or(0u64);
-            env.storage()
-                .persistent()
-                .set(&DataKey::TotalCredentials, &(current + issued_count));
-            extend_total_credentials_ttl(&env);
-        }
-
-        extend_instance_ttl(&env);
-
-        BatchIssued {
-            issuer,
-            requested: credentials.len(),
-            issued: issued_count as u32,
-        }
-        .publish(&env);
-
-        Ok(results)
+        issue_batch(&env, &issuer, &issuer, credentials)
     }
 
     /// Revoke a credential as the issuer that issued it. The issuer must still
@@ -914,39 +1086,130 @@ impl AcrediaCredential {
     ) -> Result<(), ContractError> {
         issuer.require_auth();
 
+        revoke_as(&env, token_id, &issuer, &issuer)
+    }
+
+    /// Let a staff wallet issue in this issuer's name, and revoke what it
+    /// issued. It gains nothing else: it cannot manage staff wallets or change
+    /// the issuer's profile. Only the issuer signs; the staff member's consent
+    /// is not needed for a right they can simply not use.
+    ///
+    /// Idempotent: adding a wallet that is already on the list succeeds without
+    /// emitting an event.
+    pub fn add_operator(env: Env, issuer: Address, operator: Address) -> Result<(), ContractError> {
+        issuer.require_auth();
+
         if contract_is_paused(&env) {
             return Err(ContractError::ContractPaused);
-        }
-
-        let mut credential: Credential = env
-            .storage()
-            .persistent()
-            .get(&DataKey::Credential(token_id))
-            .ok_or(ContractError::CredentialNotFound)?;
-
-        if credential.issuer != issuer {
-            return Err(ContractError::UnauthorizedRevoker);
         }
         if !check_and_extend_authorization(&env, &issuer) {
             return Err(ContractError::IssuerNotAuthorized);
         }
-        if credential.revoked {
-            return Err(ContractError::AlreadyRevoked);
+        if operator == issuer {
+            return Err(ContractError::InvalidOperator);
         }
 
-        credential.revoked = true;
-        env.storage()
-            .persistent()
-            .set(&DataKey::Credential(token_id), &credential);
-
-        // Extend TTL even on revocation — a revoked credential must remain
-        // readable so verifiers know it was revoked (not just missing).
-        ensure_credential_ttl(&env, token_id, &credential.credential_hash);
+        let mut operators = read_operators(&env, &issuer);
+        if !operators.contains(&operator) {
+            if operators.len() >= MAX_OPERATORS {
+                return Err(ContractError::TooManyOperators);
+            }
+            operators.push_back(operator.clone());
+            env.storage()
+                .persistent()
+                .set(&DataKey::Operators(issuer.clone()), &operators);
+            OperatorAdded {
+                issuer: issuer.clone(),
+                operator,
+            }
+            .publish(&env);
+        }
+        extend_operators_ttl(&env, &issuer);
         extend_instance_ttl(&env);
-
-        CredentialRevoked { token_id, issuer }.publish(&env);
-
         Ok(())
+    }
+
+    /// Take a staff wallet's rights away at once. Credentials it issued stay
+    /// valid, and the issuer can still revoke them. Works while paused, so a
+    /// stolen staff wallet can be removed during an incident.
+    ///
+    /// Idempotent: removing a wallet that is not on the list succeeds without
+    /// emitting an event.
+    pub fn remove_operator(
+        env: Env,
+        issuer: Address,
+        operator: Address,
+    ) -> Result<(), ContractError> {
+        issuer.require_auth();
+
+        let mut operators = read_operators(&env, &issuer);
+        if let Some(index) = operators.first_index_of(&operator) {
+            operators.remove(index);
+            let key = DataKey::Operators(issuer.clone());
+            if operators.is_empty() {
+                env.storage().persistent().remove(&key);
+            } else {
+                env.storage().persistent().set(&key, &operators);
+                extend_operators_ttl(&env, &issuer);
+            }
+            OperatorRemoved { issuer, operator }.publish(&env);
+        }
+        extend_instance_ttl(&env);
+        Ok(())
+    }
+
+    /// The staff wallets that can issue for `issuer` now, oldest first.
+    pub fn get_operators(env: Env, issuer: Address) -> Vec<Address> {
+        let operators = read_operators(&env, &issuer);
+        if !operators.is_empty() {
+            extend_operators_ttl(&env, &issuer);
+        }
+        extend_instance_ttl(&env);
+        operators
+    }
+
+    /// `issue_credential`, signed by one of the issuer's staff wallets. The
+    /// credential belongs to `issuer` and records `operator` as `issued_by`.
+    pub fn operator_issue(
+        env: Env,
+        operator: Address,
+        student: Option<Address>,
+        issuer: Address,
+        credential_hash: BytesN<32>,
+        expires_at: Option<u64>,
+    ) -> Result<u64, ContractError> {
+        operator.require_auth();
+        issue_one(
+            &env,
+            student,
+            &issuer,
+            &operator,
+            credential_hash,
+            expires_at,
+        )
+    }
+
+    /// `batch_issue_credential`, signed by one of the issuer's staff wallets.
+    pub fn operator_batch_issue(
+        env: Env,
+        operator: Address,
+        issuer: Address,
+        credentials: Vec<BatchCredentialInput>,
+    ) -> Result<Vec<BatchIssueResult>, ContractError> {
+        operator.require_auth();
+        issue_batch(&env, &issuer, &operator, credentials)
+    }
+
+    /// `revoke_credential`, signed by the staff wallet that issued the
+    /// credential. Anything else is for the issuer's own wallet.
+    pub fn operator_revoke(
+        env: Env,
+        operator: Address,
+        token_id: u64,
+        issuer: Address,
+    ) -> Result<(), ContractError> {
+        operator.require_auth();
+        revoke_as(&env, token_id, &issuer, &operator)
     }
 
     /// Revoke any credential as the platform. Works while paused, so fraudulent
@@ -1340,6 +1603,7 @@ mod tests {
                 token_id,
                 student: None,
                 issuer: issuer.clone(),
+                issued_by: issuer.clone(),
                 credential_hash: hash.clone(),
                 expires_at: None,
             }
@@ -1699,7 +1963,8 @@ mod tests {
         assert_eq!(
             last_event(&env),
             BatchIssued {
-                issuer,
+                issuer: issuer.clone(),
+                issued_by: issuer,
                 requested: 2,
                 issued: 2,
             }
@@ -1974,7 +2239,8 @@ mod tests {
             CredentialIssued {
                 token_id,
                 student,
-                issuer,
+                issuer: issuer.clone(),
+                issued_by: issuer.clone(),
                 credential_hash: hash,
                 expires_at: None,
             }
@@ -2002,7 +2268,12 @@ mod tests {
 
         assert_eq!(
             last_event(&env),
-            CredentialRevoked { token_id, issuer }.to_xdr(&env, &contract)
+            CredentialRevoked {
+                token_id,
+                issuer: issuer.clone(),
+                revoked_by: issuer
+            }
+            .to_xdr(&env, &contract)
         );
     }
 
@@ -3414,7 +3685,8 @@ mod tests {
             CredentialIssued {
                 token_id,
                 student,
-                issuer,
+                issuer: issuer.clone(),
+                issued_by: issuer.clone(),
                 credential_hash: hash,
                 expires_at,
             }
@@ -3714,6 +3986,746 @@ mod proptest_invariants {
                     })
                     .expect("every issued credential must remain retrievable by hash");
                 prop_assert_eq!(verified.token_id, *token_id);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Staff wallets (operators), ADR 0015
+// ---------------------------------------------------------------------------
+#[cfg(test)]
+mod operator_tests {
+    extern crate std;
+
+    use super::*;
+    use proptest::prelude::*;
+    use soroban_sdk::testutils::{
+        storage::Persistent as _, Address as _, EnvTestConfig, Events, Ledger as _, MockAuth,
+        MockAuthInvoke,
+    };
+    use soroban_sdk::{vec, Event, IntoVal, Val};
+
+    struct World {
+        env: Env,
+        contract: Address,
+        issuer: Address,
+        staff: Address,
+    }
+
+    impl World {
+        /// One authorized issuer with one staff wallet.
+        fn new() -> Self {
+            let env = Env::default();
+            env.mock_all_auths();
+            let owner = Address::generate(&env);
+            let contract = env.register(AcrediaCredential, (owner,));
+            let issuer = Address::generate(&env);
+            let staff = Address::generate(&env);
+            let world = World {
+                env,
+                contract,
+                issuer,
+                staff,
+            };
+            world.client().authorize_issuer(&world.issuer);
+            world.client().add_operator(&world.issuer, &world.staff);
+            world
+        }
+
+        fn client(&self) -> AcrediaCredentialClient<'_> {
+            AcrediaCredentialClient::new(&self.env, &self.contract)
+        }
+
+        fn hash(&self, seed: u8) -> BytesN<32> {
+            BytesN::from_array(&self.env, &[seed; 32])
+        }
+
+        fn row(&self, seed: u8) -> BatchCredentialInput {
+            BatchCredentialInput {
+                student: None,
+                credential_hash: self.hash(seed),
+                expires_at: None,
+            }
+        }
+
+        fn issue_as(&self, signer: &Address, seed: u8) -> u64 {
+            self.client()
+                .operator_issue(signer, &None, &self.issuer, &self.hash(seed), &None)
+        }
+
+        /// From here on, only `signer` has signed, and only this exact call.
+        fn only(&self, signer: &Address, fn_name: &'static str, args: Vec<Val>) {
+            self.env.mock_auths(&[MockAuth {
+                address: signer,
+                invoke: &MockAuthInvoke {
+                    contract: &self.contract,
+                    fn_name,
+                    args,
+                    sub_invokes: &[],
+                },
+            }]);
+        }
+
+        fn last_event(&self) -> soroban_sdk::xdr::ContractEvent {
+            self.env.events().all().events().last().unwrap().clone()
+        }
+
+        fn event_count(&self) -> usize {
+            self.env.events().all().events().len()
+        }
+    }
+
+    // Issuing
+
+    #[test]
+    fn staff_issues_with_only_its_own_signature() {
+        let w = World::new();
+        let student = Some(Address::generate(&w.env));
+        let (none, hash): (Option<u64>, _) = (None, w.hash(1));
+        w.only(
+            &w.staff,
+            "operator_issue",
+            (&w.staff, &student, &w.issuer, &hash, none).into_val(&w.env),
+        );
+
+        let token_id = w
+            .client()
+            .operator_issue(&w.staff, &student, &w.issuer, &hash, &None);
+
+        assert_eq!(
+            w.last_event(),
+            CredentialIssued {
+                token_id,
+                student: student.clone(),
+                issuer: w.issuer.clone(),
+                issued_by: w.staff.clone(),
+                credential_hash: hash.clone(),
+                expires_at: None,
+            }
+            .to_xdr(&w.env, &w.contract)
+        );
+        let credential = w.client().verify_credential(&hash).unwrap();
+        assert_eq!(credential.issuer, w.issuer);
+        assert_eq!(credential.issued_by, w.staff);
+        assert_eq!(credential.student, student);
+    }
+
+    #[test]
+    fn issuing_in_the_name_of_staff_needs_the_staff_signature() {
+        let w = World::new();
+        let (student, none, hash): (Option<Address>, Option<u64>, _) = (None, None, w.hash(1));
+        // The issuer signed, but the call names the staff wallet.
+        w.only(
+            &w.issuer,
+            "operator_issue",
+            (&w.staff, &student, &w.issuer, &hash, none).into_val(&w.env),
+        );
+        assert!(w
+            .client()
+            .try_operator_issue(&w.staff, &student, &w.issuer, &hash, &None)
+            .is_err());
+        assert_eq!(w.client().total_credentials(), 0);
+    }
+
+    #[test]
+    fn staff_signature_cannot_be_used_for_the_issuer_functions() {
+        let w = World::new();
+        let (student, none, hash): (Option<Address>, Option<u64>, _) = (None, None, w.hash(1));
+        w.only(
+            &w.staff,
+            "issue_credential",
+            (&student, &w.issuer, &hash, none).into_val(&w.env),
+        );
+        assert!(w
+            .client()
+            .try_issue_credential(&student, &w.issuer, &hash, &None)
+            .is_err());
+        assert_eq!(w.client().total_credentials(), 0);
+    }
+
+    #[test]
+    fn a_wallet_that_is_not_staff_cannot_issue() {
+        let w = World::new();
+        let stranger = Address::generate(&w.env);
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&stranger, &None, &w.issuer, &w.hash(1), &None),
+            Err(Ok(ContractError::NotOperator))
+        );
+        assert_eq!(
+            w.client()
+                .try_operator_batch_issue(&stranger, &w.issuer, &vec![&w.env, w.row(1)]),
+            Err(Ok(ContractError::NotOperator))
+        );
+        assert_eq!(w.client().total_credentials(), 0);
+    }
+
+    #[test]
+    fn staff_of_one_issuer_cannot_issue_or_revoke_for_another() {
+        let w = World::new();
+        let other = Address::generate(&w.env);
+        w.client().authorize_issuer(&other);
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&w.staff, &None, &other, &w.hash(1), &None),
+            Err(Ok(ContractError::NotOperator))
+        );
+
+        // Being authorized as an issuer does not make a wallet staff elsewhere.
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&other, &None, &w.issuer, &w.hash(1), &None),
+            Err(Ok(ContractError::NotOperator))
+        );
+
+        let theirs = w
+            .client()
+            .issue_credential(&None, &other, &w.hash(2), &None);
+        assert_eq!(
+            w.client().try_operator_revoke(&w.staff, &theirs, &other),
+            Err(Ok(ContractError::NotOperator))
+        );
+        // Claiming their credential belongs to the staff wallet's own issuer.
+        assert_eq!(
+            w.client().try_operator_revoke(&w.staff, &theirs, &w.issuer),
+            Err(Ok(ContractError::UnauthorizedRevoker))
+        );
+    }
+
+    #[test]
+    fn one_person_can_be_staff_of_two_issuers() {
+        let w = World::new();
+        let other = Address::generate(&w.env);
+        w.client().authorize_issuer(&other);
+        w.client().add_operator(&other, &w.staff);
+
+        let ours = w.issue_as(&w.staff, 1);
+        let theirs = w
+            .client()
+            .operator_issue(&w.staff, &None, &other, &w.hash(2), &None);
+        assert_eq!(w.client().get_credential(&ours).issuer, w.issuer);
+        assert_eq!(w.client().get_credential(&theirs).issuer, other);
+
+        // Leaving one does not touch the other.
+        w.client().remove_operator(&w.issuer, &w.staff);
+        w.client()
+            .operator_issue(&w.staff, &None, &other, &w.hash(3), &None);
+    }
+
+    #[test]
+    fn the_issuer_can_name_itself_in_the_staff_functions() {
+        let w = World::new();
+        let token_id = w.issue_as(&w.issuer, 1);
+        assert_eq!(w.client().get_credential(&token_id).issued_by, w.issuer);
+        w.client().operator_revoke(&w.issuer, &token_id, &w.issuer);
+        assert!(w.client().is_revoked(&token_id));
+    }
+
+    #[test]
+    fn staff_batch_keeps_the_same_rules_and_records_the_signer() {
+        let w = World::new();
+        w.client()
+            .issue_credential(&None, &w.issuer, &w.hash(1), &None);
+        let rows = vec![&w.env, w.row(1), w.row(2), w.row(2), w.row(3)];
+        w.only(
+            &w.staff,
+            "operator_batch_issue",
+            (&w.staff, &w.issuer, &rows).into_val(&w.env),
+        );
+
+        let results = w.client().operator_batch_issue(&w.staff, &w.issuer, &rows);
+
+        assert_eq!(
+            w.last_event(),
+            BatchIssued {
+                issuer: w.issuer.clone(),
+                issued_by: w.staff.clone(),
+                requested: 4,
+                issued: 2,
+            }
+            .to_xdr(&w.env, &w.contract)
+        );
+        let ok: std::vec::Vec<bool> = results.iter().map(|row| row.success).collect();
+        assert_eq!(ok, [false, true, false, true]);
+        for row in results.iter().filter(|row| row.success) {
+            let credential = w.client().get_credential(&row.token_id);
+            assert_eq!(credential.issued_by, w.staff);
+            assert_eq!(credential.issuer, w.issuer);
+        }
+
+        w.env.mock_all_auths();
+        assert_eq!(
+            w.client()
+                .try_operator_batch_issue(&w.staff, &w.issuer, &Vec::new(&w.env)),
+            Err(Ok(ContractError::EmptyBatch))
+        );
+        let mut too_many = Vec::new(&w.env);
+        for seed in 0..=MAX_BATCH_SIZE {
+            too_many.push_back(w.row(100 + seed as u8));
+        }
+        assert_eq!(
+            w.client()
+                .try_operator_batch_issue(&w.staff, &w.issuer, &too_many),
+            Err(Ok(ContractError::BatchTooLarge))
+        );
+    }
+
+    #[test]
+    fn a_full_batch_by_staff_with_a_full_staff_list_fits_the_limits() {
+        let w = World::new();
+        let mut last = w.staff.clone();
+        for _ in 1..MAX_OPERATORS {
+            last = Address::generate(&w.env);
+            w.client().add_operator(&w.issuer, &last);
+        }
+        let mut rows = Vec::new(&w.env);
+        for seed in 0..MAX_BATCH_SIZE {
+            rows.push_back(w.row(seed as u8));
+        }
+        let results = w.client().operator_batch_issue(&last, &w.issuer, &rows);
+        assert!(results.iter().all(|row| row.success));
+    }
+
+    #[test]
+    fn staff_issue_keeps_expiry_and_duplicate_rules() {
+        let w = World::new();
+        w.env.ledger().set_timestamp(1_000);
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&w.staff, &None, &w.issuer, &w.hash(1), &Some(1_000)),
+            Err(Ok(ContractError::InvalidExpiry))
+        );
+        w.issue_as(&w.staff, 1);
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&w.staff, &None, &w.issuer, &w.hash(1), &None),
+            Err(Ok(ContractError::CredentialAlreadyExists))
+        );
+    }
+
+    // Losing the right
+
+    #[test]
+    fn removed_staff_stop_at_once_and_their_credentials_stay_valid() {
+        let w = World::new();
+        let token_id = w.issue_as(&w.staff, 1);
+        w.client().remove_operator(&w.issuer, &w.staff);
+
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&w.staff, &None, &w.issuer, &w.hash(2), &None),
+            Err(Ok(ContractError::NotOperator))
+        );
+        assert_eq!(
+            w.client()
+                .try_operator_revoke(&w.staff, &token_id, &w.issuer),
+            Err(Ok(ContractError::NotOperator))
+        );
+        assert_eq!(
+            w.client().credential_status(&token_id),
+            CredentialStatus::Valid
+        );
+        assert_eq!(w.client().get_credential(&token_id).issued_by, w.staff);
+
+        // The issuer can still undo it.
+        w.client().revoke_credential(&token_id, &w.issuer);
+        assert!(w.client().is_revoked(&token_id));
+    }
+
+    #[test]
+    fn staff_stop_when_their_issuer_loses_its_authorization() {
+        let w = World::new();
+        let token_id = w.issue_as(&w.staff, 1);
+        w.client().revoke_issuer(&w.issuer);
+
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&w.staff, &None, &w.issuer, &w.hash(2), &None),
+            Err(Ok(ContractError::IssuerNotAuthorized))
+        );
+        assert_eq!(
+            w.client()
+                .try_operator_revoke(&w.staff, &token_id, &w.issuer),
+            Err(Ok(ContractError::IssuerNotAuthorized))
+        );
+        assert!(w.client().get_operators(&w.issuer).is_empty());
+
+        // Authorizing the same wallet again does not bring its staff back.
+        w.client().authorize_issuer(&w.issuer);
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&w.staff, &None, &w.issuer, &w.hash(2), &None),
+            Err(Ok(ContractError::NotOperator))
+        );
+    }
+
+    #[test]
+    fn pause_stops_staff_but_staff_can_still_be_removed() {
+        let w = World::new();
+        let token_id = w.issue_as(&w.staff, 1);
+        w.client().pause();
+
+        let paused = Err(Ok(ContractError::ContractPaused));
+        assert_eq!(
+            w.client()
+                .try_operator_issue(&w.staff, &None, &w.issuer, &w.hash(2), &None),
+            paused
+        );
+        assert_eq!(
+            w.client()
+                .try_operator_batch_issue(&w.staff, &w.issuer, &vec![&w.env, w.row(2)]),
+            Err(Ok(ContractError::ContractPaused))
+        );
+        assert_eq!(
+            w.client()
+                .try_operator_revoke(&w.staff, &token_id, &w.issuer),
+            Err(Ok(ContractError::ContractPaused))
+        );
+        assert_eq!(
+            w.client()
+                .try_add_operator(&w.issuer, &Address::generate(&w.env)),
+            Err(Ok(ContractError::ContractPaused))
+        );
+        w.client().remove_operator(&w.issuer, &w.staff);
+        assert!(w.client().get_operators(&w.issuer).is_empty());
+    }
+
+    // Revoking
+
+    #[test]
+    fn staff_revoke_only_what_they_issued() {
+        let w = World::new();
+        let colleague = Address::generate(&w.env);
+        w.client().add_operator(&w.issuer, &colleague);
+        let by_staff = w.issue_as(&w.staff, 1);
+        let by_colleague = w.issue_as(&colleague, 2);
+        let by_issuer = w
+            .client()
+            .issue_credential(&None, &w.issuer, &w.hash(3), &None);
+
+        for token_id in [by_colleague, by_issuer] {
+            assert_eq!(
+                w.client()
+                    .try_operator_revoke(&w.staff, &token_id, &w.issuer),
+                Err(Ok(ContractError::UnauthorizedRevoker))
+            );
+            assert!(!w.client().is_revoked(&token_id));
+        }
+
+        w.only(
+            &w.staff,
+            "operator_revoke",
+            (&w.staff, by_staff, &w.issuer).into_val(&w.env),
+        );
+        w.client().operator_revoke(&w.staff, &by_staff, &w.issuer);
+        assert_eq!(
+            w.last_event(),
+            CredentialRevoked {
+                token_id: by_staff,
+                issuer: w.issuer.clone(),
+                revoked_by: w.staff.clone(),
+            }
+            .to_xdr(&w.env, &w.contract)
+        );
+
+        w.env.mock_all_auths();
+        assert_eq!(
+            w.client()
+                .try_operator_revoke(&w.staff, &by_staff, &w.issuer),
+            Err(Ok(ContractError::AlreadyRevoked))
+        );
+        assert_eq!(
+            w.client().try_operator_revoke(&w.staff, &99, &w.issuer),
+            Err(Ok(ContractError::CredentialNotFound))
+        );
+        // The issuer's own wallet can revoke anything of its own.
+        w.client().revoke_credential(&by_colleague, &w.issuer);
+        assert!(w.client().is_revoked(&by_colleague));
+    }
+
+    #[test]
+    fn revoking_as_staff_needs_the_staff_signature() {
+        let w = World::new();
+        let token_id = w.issue_as(&w.staff, 1);
+        let stranger = Address::generate(&w.env);
+        w.only(
+            &stranger,
+            "operator_revoke",
+            (&w.staff, token_id, &w.issuer).into_val(&w.env),
+        );
+        assert!(w
+            .client()
+            .try_operator_revoke(&w.staff, &token_id, &w.issuer)
+            .is_err());
+        assert!(!w.client().is_revoked(&token_id));
+    }
+
+    // Managing the list
+
+    #[test]
+    fn only_the_issuer_manages_its_staff() {
+        let w = World::new();
+        let newcomer = Address::generate(&w.env);
+        let args: Vec<Val> = (&w.issuer, &newcomer).into_val(&w.env);
+        w.only(&w.staff, "add_operator", args.clone());
+        assert!(w.client().try_add_operator(&w.issuer, &newcomer).is_err());
+        w.only(&newcomer, "add_operator", args.clone());
+        assert!(w.client().try_add_operator(&w.issuer, &newcomer).is_err());
+
+        let remove: Vec<Val> = (&w.issuer, &w.staff).into_val(&w.env);
+        w.only(&w.staff, "remove_operator", remove.clone());
+        assert!(w.client().try_remove_operator(&w.issuer, &w.staff).is_err());
+        assert_eq!(
+            w.client().get_operators(&w.issuer),
+            vec![&w.env, w.staff.clone()]
+        );
+
+        w.only(&w.issuer, "add_operator", args);
+        w.client().add_operator(&w.issuer, &newcomer);
+        w.only(&w.issuer, "remove_operator", remove);
+        w.client().remove_operator(&w.issuer, &w.staff);
+        assert_eq!(w.client().get_operators(&w.issuer), vec![&w.env, newcomer]);
+    }
+
+    #[test]
+    fn staff_cannot_change_the_issuer_profile() {
+        let w = World::new();
+        let text = String::from_str(&w.env, "x");
+        w.only(
+            &w.staff,
+            "set_issuer_profile",
+            (&w.issuer, &text, &text).into_val(&w.env),
+        );
+        assert!(w
+            .client()
+            .try_set_issuer_profile(&w.issuer, &text, &text)
+            .is_err());
+        w.env.mock_all_auths();
+        assert_eq!(
+            w.client().try_set_issuer_profile(&w.staff, &text, &text),
+            Err(Ok(ContractError::IssuerNotAuthorized))
+        );
+        assert!(!w.client().is_authorized_issuer(&w.staff));
+    }
+
+    #[test]
+    fn an_unauthorized_issuer_and_the_issuer_itself_cannot_be_used() {
+        let w = World::new();
+        let nobody = Address::generate(&w.env);
+        assert_eq!(
+            w.client().try_add_operator(&nobody, &w.staff),
+            Err(Ok(ContractError::IssuerNotAuthorized))
+        );
+        assert_eq!(
+            w.client().try_add_operator(&w.issuer, &w.issuer),
+            Err(Ok(ContractError::InvalidOperator))
+        );
+    }
+
+    #[test]
+    fn adding_and_removing_are_idempotent_and_emit_once() {
+        let w = World::new();
+        let newcomer = Address::generate(&w.env);
+        w.client().add_operator(&w.issuer, &newcomer);
+        assert_eq!(
+            w.last_event(),
+            OperatorAdded {
+                issuer: w.issuer.clone(),
+                operator: newcomer.clone(),
+            }
+            .to_xdr(&w.env, &w.contract)
+        );
+        w.client().add_operator(&w.issuer, &newcomer);
+        assert_eq!(w.event_count(), 0);
+        assert_eq!(w.client().get_operators(&w.issuer).len(), 2);
+
+        w.client().remove_operator(&w.issuer, &newcomer);
+        assert_eq!(
+            w.last_event(),
+            OperatorRemoved {
+                issuer: w.issuer.clone(),
+                operator: newcomer.clone(),
+            }
+            .to_xdr(&w.env, &w.contract)
+        );
+        w.client().remove_operator(&w.issuer, &newcomer);
+        assert_eq!(w.event_count(), 0);
+        assert_eq!(w.client().get_operators(&w.issuer).len(), 1);
+    }
+
+    #[test]
+    fn the_staff_list_is_capped_and_a_removal_frees_a_place() {
+        let w = World::new();
+        for _ in 1..MAX_OPERATORS {
+            w.client()
+                .add_operator(&w.issuer, &Address::generate(&w.env));
+        }
+        let extra = Address::generate(&w.env);
+        assert_eq!(
+            w.client().try_add_operator(&w.issuer, &extra),
+            Err(Ok(ContractError::TooManyOperators))
+        );
+        // Adding someone already there still succeeds on a full list.
+        w.client().add_operator(&w.issuer, &w.staff);
+        w.client().remove_operator(&w.issuer, &w.staff);
+        w.client().add_operator(&w.issuer, &extra);
+        assert_eq!(w.client().get_operators(&w.issuer).len(), MAX_OPERATORS);
+    }
+
+    #[test]
+    fn using_a_staff_wallet_keeps_the_list_alive() {
+        // Both networks' limit (see the TTL notes at the top of this file).
+        const FULL: u32 = 3_110_400 - 1;
+        let w = World::new();
+        w.env.ledger().set_max_entry_ttl(FULL);
+        let issuer = Address::generate(&w.env);
+        let key = DataKey::Operators(issuer.clone());
+        let ttl = || {
+            w.env
+                .as_contract(&w.contract, || w.env.storage().persistent().get_ttl(&key))
+        };
+        let pass = |ledgers: u32| {
+            let now = w.env.ledger().sequence();
+            w.env.ledger().set_sequence_number(now + ledgers);
+        };
+        w.client().authorize_issuer(&issuer);
+        w.client().add_operator(&issuer, &w.staff);
+        assert_eq!(ttl(), FULL);
+
+        pass(1_000);
+        assert_eq!(ttl(), FULL - 1_000);
+        w.client()
+            .operator_issue(&w.staff, &None, &issuer, &w.hash(1), &None);
+        assert_eq!(ttl(), FULL);
+
+        pass(1_000);
+        w.client().operator_revoke(&w.staff, &1, &issuer);
+        assert_eq!(ttl(), FULL);
+    }
+
+    // Random sequences against a simple model
+
+    #[derive(Debug, Clone)]
+    enum Op {
+        Add(usize, usize),
+        Remove(usize, usize),
+        Issue(usize, usize),
+        Revoke(usize, usize, usize),
+        Deauthorize(usize),
+        Authorize(usize),
+    }
+
+    fn op() -> impl Strategy<Value = Op> {
+        // Wallets 0 and 1 are issuers, 2 to 4 are people. Any of them may sign.
+        prop_oneof![
+            3 => (0usize..2, 0usize..5).prop_map(|(i, w)| Op::Add(i, w)),
+            2 => (0usize..2, 0usize..5).prop_map(|(i, w)| Op::Remove(i, w)),
+            5 => (0usize..2, 0usize..5).prop_map(|(i, w)| Op::Issue(i, w)),
+            4 => (0usize..2, 0usize..5, 0usize..12).prop_map(|(i, w, t)| Op::Revoke(i, w, t)),
+            1 => (0usize..2).prop_map(Op::Deauthorize),
+            1 => (0usize..2).prop_map(Op::Authorize),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        #[test]
+        fn rights_always_match_the_model(ops in prop::collection::vec(op(), 1..40)) {
+            let env = Env::new_with_config(EnvTestConfig { capture_snapshot_at_drop: false });
+            env.mock_all_auths();
+            let contract = env.register(AcrediaCredential, (Address::generate(&env),));
+            let client = AcrediaCredentialClient::new(&env, &contract);
+            let wallets: std::vec::Vec<Address> = (0..5).map(|_| Address::generate(&env)).collect();
+            client.authorize_issuer(&wallets[0]);
+            client.authorize_issuer(&wallets[1]);
+
+            let mut authorized = [true, true];
+            let mut staff: [std::vec::Vec<usize>; 2] = [std::vec![], std::vec![]];
+            // (issuer, signer, revoked), in token order.
+            let mut issued: std::vec::Vec<(usize, usize, bool)> = std::vec![];
+
+            for op in ops {
+                match op {
+                    Op::Add(i, w) => {
+                        let expected = if !authorized[i] {
+                            Err(Ok(ContractError::IssuerNotAuthorized))
+                        } else if i == w {
+                            Err(Ok(ContractError::InvalidOperator))
+                        } else {
+                            if !staff[i].contains(&w) { staff[i].push(w); }
+                            Ok(Ok(()))
+                        };
+                        prop_assert_eq!(client.try_add_operator(&wallets[i], &wallets[w]), expected);
+                    }
+                    Op::Remove(i, w) => {
+                        client.remove_operator(&wallets[i], &wallets[w]);
+                        staff[i].retain(|x| *x != w);
+                    }
+                    Op::Issue(i, w) => {
+                        let mut seed = [0u8; 32];
+                        seed[0] = issued.len() as u8 + 1;
+                        let result = client.try_operator_issue(
+                            &wallets[w], &None, &wallets[i], &BytesN::from_array(&env, &seed), &None,
+                        );
+                        if !authorized[i] {
+                            prop_assert_eq!(result, Err(Ok(ContractError::IssuerNotAuthorized)));
+                        } else if w != i && !staff[i].contains(&w) {
+                            prop_assert_eq!(result, Err(Ok(ContractError::NotOperator)));
+                        } else {
+                            issued.push((i, w, false));
+                            prop_assert_eq!(result, Ok(Ok(issued.len() as u64)));
+                        }
+                    }
+                    Op::Revoke(i, w, pick) => {
+                        if issued.is_empty() { continue; }
+                        let index = pick % issued.len();
+                        let (owner, signer, revoked) = issued[index];
+                        let expected = if owner != i {
+                            Err(Ok(ContractError::UnauthorizedRevoker))
+                        } else if !authorized[i] {
+                            Err(Ok(ContractError::IssuerNotAuthorized))
+                        } else if w != i && !staff[i].contains(&w) {
+                            Err(Ok(ContractError::NotOperator))
+                        } else if w != i && signer != w {
+                            Err(Ok(ContractError::UnauthorizedRevoker))
+                        } else if revoked {
+                            Err(Ok(ContractError::AlreadyRevoked))
+                        } else {
+                            issued[index].2 = true;
+                            Ok(Ok(()))
+                        };
+                        prop_assert_eq!(
+                            client.try_operator_revoke(&wallets[w], &(index as u64 + 1), &wallets[i]),
+                            expected
+                        );
+                    }
+                    Op::Deauthorize(i) => {
+                        client.revoke_issuer(&wallets[i]);
+                        authorized[i] = false;
+                        staff[i].clear();
+                    }
+                    Op::Authorize(i) => {
+                        client.authorize_issuer(&wallets[i]);
+                        authorized[i] = true;
+                    }
+                }
+                for i in 0..2 {
+                    let on_chain: std::vec::Vec<Address> =
+                        client.get_operators(&wallets[i]).iter().collect();
+                    let expected: std::vec::Vec<Address> =
+                        staff[i].iter().map(|w| wallets[*w].clone()).collect();
+                    prop_assert_eq!(on_chain, expected);
+                }
+            }
+
+            prop_assert_eq!(client.total_credentials(), issued.len() as u64);
+            for (index, (issuer, signer, revoked)) in issued.iter().enumerate() {
+                let credential = client.get_credential(&(index as u64 + 1));
+                prop_assert_eq!(&credential.issuer, &wallets[*issuer]);
+                prop_assert_eq!(&credential.issued_by, &wallets[*signer]);
+                prop_assert_eq!(credential.revoked, *revoked);
             }
         }
     }
