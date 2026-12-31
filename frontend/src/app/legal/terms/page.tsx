@@ -12,7 +12,7 @@ export const metadata: Metadata = pageMetadata({
     card: 'site',
 });
 
-const LAST_UPDATED = '23 December 2026';
+const LAST_UPDATED = '31 December 2026';
 
 const SECTIONS = [
     { id: 'acceptance', title: 'Acceptance of terms' },
@@ -130,9 +130,10 @@ export default function TermsOfServicePage() {
                     <section aria-labelledby="ip">
                         <h2 id="ip" className="text-2xl font-semibold">6. Intellectual property</h2>
                         <p className="mt-4 leading-7 text-muted-foreground">
-                            The Acredia platform, including its source code (licensed under MIT), design, and
-                            branding, is owned by Acredia. Credential documents and metadata submitted by
-                            institutions and students remain their intellectual property.
+                            The Acredia platform, including its design and branding, is owned by Acredia and
+                            its licensors. The source code is available under the license published with it.
+                            Credential documents and metadata submitted by institutions and students remain
+                            their intellectual property.
                         </p>
                     </section>
 

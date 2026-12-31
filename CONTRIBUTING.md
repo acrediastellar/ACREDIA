@@ -109,6 +109,10 @@ These are the parts of the codebase that are already done right. Every pull requ
 - **Record decisions and procedures.** A change to architecture, data retention, roles, or key custody gets an ADR in `docs/decisions/`. A change to how the system is operated updates the matching runbook in `docs/ops/`.
 - **CI stays pinned and green.** GitHub Actions are pinned to full commit SHAs. Gitleaks, CodeQL, dependency review, `cargo audit` and `cargo deny` must pass; do not skip or weaken them.
 
+## License of contributions
+
+Acredia is source-available, not open source: see [LICENSE](LICENSE). You keep the copyright in what you contribute. By opening a pull request, you confirm that you wrote the work or have the right to submit it, and you give Soumen Das a permanent, worldwide, free license to use, change, sublicense and distribute it as part of Acredia, under any terms.
+
 ## Pull Requests
 
 Before opening a pull request:

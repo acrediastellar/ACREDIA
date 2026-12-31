@@ -1,21 +1,41 @@
-MIT License
+Acredia License
 
-Copyright (c) 2026 Soumen Das
+Copyright (c) 2026 Soumen Das. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. What this covers
+   This license covers everything in this repository, except the material
+   listed in section 4.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. What you may do
+   - Read the source code, including to check how Acredia works.
+   - Run it on your own computer or on a test network, to evaluate it, to
+     research its security, or to prepare a contribution to this repository.
+   - Use GitHub's own features on it, such as viewing and forking, as the
+     GitHub Terms of Service allow.
+   - Load the Acredia verification widget from an address that Acredia
+     operates, and show it on your own website.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. What you may not do without written permission
+   - Use this code, or a changed version of it, in a product or service, paid
+     or free, or to issue credentials to real people.
+   - Copy, publish, sell, sublicense or host it, except as section 2 allows.
+   - Use the Acredia name, logo, shield or website design, or suggest that
+     your work is made or approved by Acredia.
+
+4. What has its own license
+   - The earlier code (up to and including commit 4f84853 of 31 December 2026,
+     and the previous repository it came from) remains available under the MIT
+     License in LICENSE-MIT. Nothing here takes back those rights. The
+     MIT License does not give permission to use the Acredia name or logo as
+     your own brand.
+   - Third-party software, fonts and other material keep their own licenses.
+
+5. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+6. End of permission
+   The permissions in section 2 end if you break these terms.
+
+To ask for permission: acredia.stellar@gmail.com
