@@ -21,10 +21,8 @@
         "lighthouse": "npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.json",
         "lint": "eslint .",
         "format": "prettier --write .",
-        "indexer": "tsx --env-file=.env.local scripts/indexer.ts",
         "db:backup": "bash scripts/backup-db.sh",
         "db:restore": "bash scripts/restore-db.sh",
-        "email-worker": "tsx --env-file=.env.local scripts/emailWorker.ts",
         "db:schema": "bash scripts/build-schema.sh"
     },
     "dependencies": {
@@ -44,6 +42,7 @@
         "html5-qrcode": "^2.3.8",
         "lucide-react": "^1.17.0",
         "next": "^16.4.6",
+        "nodemailer": "^11.4.1",
         "papaparse": "^5.7.1",
         "qrcode": "^1.5.4",
         "react": "^19.2.6",
@@ -68,6 +67,7 @@
         "@next/eslint-plugin-next": "^16.4.6",
         "@playwright/test": "^1.51.1",
         "@types/node": "^25",
+        "@types/nodemailer": "^8.0.2",
         "@types/papaparse": "^5.5.2",
         "@types/pg": "^8.23.1",
         "@types/qrcode": "^1.5.6",

@@ -27,7 +27,7 @@ Record each result in a private test log with date/time, tester, git commit/depl
    Expect one `revocation_source` text column and four non-null object names. Check that only the service role can write the keeper tables. The revocation migration backfills previously revoked rows as `issuer`; review any historical owner-revocation events before trusting that attribution.
 4. [ ] Configure the [environment variables below](#5-environment-variables-and-accounts-to-provision) in the **staging** deployment. Public variables are baked into the browser build: redeploy after changing them. Keep every secret server-side. The indexer currently reads `NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT_ID` in addition to the app's `NEXT_PUBLIC_CREDENTIAL_NFT_CONTRACT`; set both to the same staging contract ID.
 5. [ ] Create a provisioned admin user, an authorized test issuer/institution, a student test user and wallet, three separate wallet apps/extensions for issue 2 (including Freighter), a real phone with a compatible WalletConnect wallet, and a funded keeper account. Confirm roles and wallet addresses before testing.
-6. [ ] Start the standalone indexer (`cd frontend && npm run indexer`) with the same contract ID, RPC URL and staging Supabase credentials. Watch for errors and note its starting ledger. A new indexer starts from the current ledger; issue test credentials **after** it starts. Keep it running through revocation tests.
+6. [ ] Call `GET /api/cron/jobs` with `Authorization: Bearer <CRON_SECRET>`. Expect `status: succeeded` and `caughtUp: true`; a missing or wrong secret must give 401. Then confirm the schedule runs it every 15 minutes.
 
 ## 2. Run the automated baseline
 
@@ -76,7 +76,7 @@ Run in this order on staging. Mark each step only after seeing the stated result
 15. [ ] Test institution API-key creation, use and revocation; confirm revoked keys stop working and cannot access another institution. Exercise the institution point-of-contact handover and admin recovery-link flow with two disposable users; check audit records and old-user access removal.
 16. [ ] If email is configured, test invite, recovery and notification delivery with a verified staging sender. Trigger a notification twice and confirm expected de-duplication. If email is not configured, record those flows as untested rather than passed.
 17. [ ] Run the retention cron with the correct bearer secret against disposable overdue records, then confirm deletion counts, admin status and no deletion of in-retention records. Test wrong/missing secret. Verify a staging database backup can be restored into a **different** disposable project. Never restore over the active staging or production database.
-18. [ ] Check email worker logs for failed jobs and retries. Confirm the private `credential-documents` bucket is not public: an unsigned URL to a stored document must fail. Record these optional integrations as not configured if no staging provider exists.
+18. [ ] On the admin **System** page, check failed emails, retries and open errors. Confirm the private `credential-documents` bucket is not public: an unsigned URL to a stored document must fail. Record these optional integrations as not configured if no staging provider exists.
 
 ## 4. Manual issue 1–12 acceptance tests
 

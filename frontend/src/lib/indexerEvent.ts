@@ -12,6 +12,9 @@ import { findStudentIdByWallet } from './studentWalletLink';
  * directly (review §3.11b), so nothing here can make a credential verify.
  */
 
+/** An event that can never be recorded as it stands. Trying again would not help. */
+export class UnrecordableEventError extends Error {}
+
 type EventData = Record<string, unknown>;
 
 function asEventData(value: unknown): EventData {
@@ -91,10 +94,10 @@ async function indexRevocation(
         .eq('token_id', tokenId);
 
     if (error) throw error;
-    // Throwing keeps the cursor from advancing past a revocation it could
-    // not record.
+    // Reported by the caller: verification reads the contract, so the
+    // credential still shows as revoked, but the database is missing it.
     if (count === 0) {
-        throw new Error(
+        throw new UnrecordableEventError(
             `Credential ${tokenId} missing from index for ${source === 'issuer' ? 'issuer' : 'owner'} revocation`,
         );
     }

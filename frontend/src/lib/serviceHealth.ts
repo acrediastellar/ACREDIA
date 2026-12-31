@@ -1,3 +1,4 @@
+import { backgroundJobsHealthy } from './backgroundJobs';
 import { probeRateLimiterHealth } from './rateLimit';
 import { runtimeConfig, serverRuntimeConfig } from './runtimeConfig';
 
@@ -12,7 +13,7 @@ import { runtimeConfig, serverRuntimeConfig } from './runtimeConfig';
 
 export type HealthState = 'operational' | 'degraded' | 'outage';
 
-export type DependencyName = 'blockchain' | 'database' | 'auth' | 'storage' | 'rateLimiting';
+export type DependencyName = 'blockchain' | 'database' | 'auth' | 'storage' | 'rateLimiting' | 'backgroundJobs';
 
 export interface HealthReport {
     /** The worst state that matters to users; see `overallState`. */
@@ -116,12 +117,16 @@ const probeStorage = supabaseProbe('/storage/v1/bucket', (response) => response.
  */
 const probeRateLimiting: Probe = async () => ((await probeRateLimiterHealth()) ? 'operational' : 'degraded');
 
+/** Emails and blockchain sync run on a schedule; late or failing ones need attention. */
+const probeBackgroundJobs: Probe = async () => ((await backgroundJobsHealthy()) ? 'operational' : 'degraded');
+
 const PROBES: Record<DependencyName, Probe> = {
     blockchain: probeBlockchain,
     database: probeDatabase,
     auth: probeAuth,
     storage: probeStorage,
     rateLimiting: probeRateLimiting,
+    backgroundJobs: probeBackgroundJobs,
 };
 
 /**

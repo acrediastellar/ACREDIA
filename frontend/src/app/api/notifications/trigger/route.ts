@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceRoleClient, requireAuthenticatedRequest } from '@/lib/serverAuth';
 import { getSiteUrl } from '@/lib/siteUrl';
-import { structuredLog } from '@/lib/debug';
+import { captureException } from '@/lib/debug';
+import { enqueueEmail, sendQueuedEmailsSoon, type EmailJobPayload } from '@/lib/emailQueue';
+import { runtimeConfig } from '@/lib/runtimeConfig';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { canWrite, resolveInstitutionForUser } from '@/lib/institutionMembership';
 import { shareUrl } from '@/lib/sharedCredential';
@@ -99,7 +101,7 @@ export async function POST(request: NextRequest) {
             : `${appUrl}/verify?token=${encodeURIComponent(tokenId)}`;
         const studentName = credential.metadata?.credentialData?.studentName || 'Student';
 
-        const jobPayload = {
+        const notice: EmailJobPayload = {
             to: studentEmail,
             subject: type === 'issued' ? 'New Credential Issued' : 'Credential Revoked',
             type,
@@ -111,20 +113,19 @@ export async function POST(request: NextRequest) {
             }
         };
 
-        const { error: jobError } = await supabase
-            .from('jobs')
-            .insert({
-                name: 'send_email',
-                payload: jobPayload
-            });
-
-        if (jobError) {
-            throw jobError;
-        }
+        // One notice per credential and event, however often this is called.
+        // The contract is part of the key because each one numbers from 1.
+        const queued = await enqueueEmail(
+            supabase,
+            notice,
+            `${type}:${runtimeConfig.contracts.CREDENTIAL_NFT}:${tokenId}`,
+        );
+        if (!queued.success) throw new Error(`Notice could not be queued: ${queued.error}`);
+        sendQueuedEmailsSoon();
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        structuredLog('ERROR', 'Failed to trigger notification', 'system', { error: String(error) });
+        captureException(error, { context: 'POST /api/notifications/trigger' });
         return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
     }
 }

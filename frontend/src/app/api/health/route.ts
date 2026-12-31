@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
  *   status: 'operational' | 'degraded' | 'outage',
  *   checkedAt: string,  // ISO 8601
  *   dependencies: {
- *     blockchain, database, auth, storage, rateLimiting:
+ *     blockchain, database, auth, storage, rateLimiting, backgroundJobs:
  *       'operational' | 'degraded' | 'outage'
  *   }
  * }

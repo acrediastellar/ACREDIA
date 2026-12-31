@@ -3,6 +3,7 @@ import {
     Building2,
     FileCode2,
     FileSpreadsheet,
+    HeartPulse,
     History,
     LayoutDashboard,
     List,
@@ -77,6 +78,12 @@ const ADMIN_NAV: ConsoleNav = {
             href: '/admin/messages',
             icon: MessageSquare,
             description: 'From the contact form',
+        },
+        {
+            label: 'System',
+            href: '/admin/system',
+            icon: HeartPulse,
+            description: 'Jobs, emails and errors',
         },
         {
             // Stays inside the admin console — sending admins to

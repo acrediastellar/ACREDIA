@@ -74,7 +74,9 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
                 return builder;
             },
             eq: (column: string, value: unknown) => {
-                filters.push((row) => row[column] === value);
+                // `payload->>type` reads a field inside a JSON column.
+                const [name, field] = column.split('->>');
+                filters.push((row) => (field ? (row[name] as Row)?.[field] : row[name]) === value);
                 return builder;
             },
             neq: (column: string, value: unknown) => {
@@ -97,6 +99,15 @@ export function createFakeSupabase(tables: Tables, options: FakeSupabaseOptions 
                 filters.push((row) => String(row[column]) > value);
                 return builder;
             },
+            gte: (column: string, value: string) => {
+                filters.push((row) => String(row[column]) >= value);
+                return builder;
+            },
+            lt: (column: string, value: string) => {
+                filters.push((row) => String(row[column]) < value);
+                return builder;
+            },
+            abortSignal: () => builder,
             contains: () => builder,
             order: () => builder,
             limit: (n: number) => {

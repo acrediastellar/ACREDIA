@@ -27,6 +27,9 @@ vi.mock('@/lib/runtimeConfig', () => ({
     },
 }));
 
+const jobsHealthy = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/backgroundJobs', () => ({ backgroundJobsHealthy: jobsHealthy }));
+
 const enforceRateLimit = vi.fn();
 vi.mock('@/lib/rateLimit', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@/lib/rateLimit')>();
@@ -93,6 +96,7 @@ async function get() {
 beforeEach(() => {
     resetServiceHealthCacheForTests();
     (serverRuntimeConfig as { stellar: { sorobanRpcFallbackUrls: string[] } }).stellar.sorobanRpcFallbackUrls = [];
+    jobsHealthy.mockReset().mockResolvedValue(true);
     enforceRateLimit.mockReset().mockResolvedValue(null);
     vi.stubEnv('UPSTASH_REDIS_REST_URL', REDIS_URL);
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'redis-token');
@@ -119,6 +123,7 @@ describe('GET /api/health', () => {
                 auth: 'operational',
                 storage: 'operational',
                 rateLimiting: 'operational',
+                backgroundJobs: 'operational',
             },
         });
 
@@ -203,13 +208,26 @@ describe('GET /api/health', () => {
         expect(body.dependencies.rateLimiting).toBe('degraded');
     });
 
+    it.each([
+        ['late or failing', async () => false],
+        ['unreadable', async () => { throw new Error('db.internal refused'); }],
+    ])('is degraded, not down, when the background jobs are %s', async (_name, answer) => {
+        jobsHealthy.mockImplementation(answer);
+        stubDependencies();
+        const { response, body } = await get();
+        expect(response.status).toBe(200);
+        expect(body.status).toBe('degraded');
+        expect(body.dependencies.backgroundJobs).not.toBe('operational');
+        expect(JSON.stringify(body)).not.toContain('db.internal');
+    });
+
     it('answers even when every dependency is down', async () => {
         stubDependencies({ rpc: 'error', rest: 'error', auth: 'error', storage: 'error', redis: 'error' });
         const { response, body } = await get();
 
         expect(response.status).toBe(503);
         expect(body.status).toBe('outage');
-        expect(Object.values(body.dependencies)).toEqual(['outage', 'outage', 'outage', 'outage', 'degraded']);
+        expect(Object.values(body.dependencies)).toEqual(['outage', 'outage', 'outage', 'outage', 'degraded', 'operational']);
     });
 
     it('reveals no hostnames, versions or error details', async () => {
@@ -338,7 +356,7 @@ describe('GET /api/health — RPC fallbacks (issue #313)', () => {
 
 describe('overallState', () => {
     const all = (state: 'operational' | 'degraded' | 'outage') => ({
-        blockchain: state, database: state, auth: state, storage: state, rateLimiting: state,
+        blockchain: state, database: state, auth: state, storage: state, rateLimiting: state, backgroundJobs: state,
     });
 
     it('is operational only when everything is', () => {

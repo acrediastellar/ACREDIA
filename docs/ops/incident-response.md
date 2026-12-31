@@ -396,7 +396,6 @@ This plan is decided; these pieces of it are not yet in place.
 - [ ] On-call roster and contact details recorded in the internal security registry.
 - [ ] A paging tool provisioned, with [runbook.md](./runbook.md#alerts) alerts and the keeper's independent monitor routed to it.
 - [ ] On-chain event monitoring that pages on `issuer_authorized`, `owner_transfer_proposed`, `upgrade_proposed`, `paused`, `unpaused` and `credential_revoked_by_owner` — today these are only noticed if someone looks.
-- [ ] A hosting and monitoring decision for the indexer (`npm run indexer`): verifiers' `issuerStatus` depends on it, and it has no documented home.
 - [x] A private security-report channel named in `SECURITY.md` (email, December 2026).
 - [x] A public status page: `/status` and `GET /api/health` (Issue #312). It shows automated dependency health only; written incident updates still go to the pinned issue (§8.1).
 - [ ] Owner multisig in place ([custody §5](../owner-key-custody.md#5-acceptance-criteria-tracking)) — until then one person can pull every lever in §5.1.

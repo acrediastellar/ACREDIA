@@ -29,7 +29,11 @@ vi.mock('@/lib/serverAuth', () => ({
     getServiceRoleClient: () => ({
         from: (table: string) => {
             if (table === 'jobs') {
-                return { insert: state.jobInsert };
+                return {
+                    insert: (rows: unknown[]) => ({
+                        select: () => ({ maybeSingle: () => state.jobInsert(rows[0]) }),
+                    }),
+                };
             }
             const query = {
                 select: () => query,
@@ -42,6 +46,12 @@ vi.mock('@/lib/serverAuth', () => ({
             return query;
         },
     }),
+}));
+
+const sendSoon = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/emailQueue', async (original) => ({
+    ...(await original<typeof import('@/lib/emailQueue')>()),
+    sendQueuedEmailsSoon: sendSoon,
 }));
 
 import { POST } from '@/app/api/notifications/trigger/route';
@@ -95,6 +105,21 @@ describe('credential notification links', () => {
         expect(existsSync(join(process.cwd(), 'src/app/credentials/[token]/page.tsx'))).toBe(true);
         // The old link's route never existed.
         expect(existsSync(join(process.cwd(), 'src/app/verify/[token]'))).toBe(false);
+    });
+
+    it('queues one notice per credential and event, and sends it straight away', async () => {
+        await notify('issued');
+        await notify('revoked');
+        const keys = state.jobInsert.mock.calls.map(([job]) => job.idempotency_key);
+        expect(keys[0]).toMatch(/^issued:.*:7$/);
+        expect(keys[1]).toMatch(/^revoked:.*:7$/);
+        expect(sendSoon).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports a failure when the notice cannot be queued', async () => {
+        state.jobInsert.mockResolvedValue({ data: null, error: { message: 'down' } });
+        expect((await notify('issued')).status).toBe(500);
+        expect(sendSoon).not.toHaveBeenCalled();
     });
 
     it('treats a student with no known email as nothing to send, not an error', async () => {

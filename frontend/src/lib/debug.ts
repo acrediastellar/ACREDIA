@@ -125,10 +125,32 @@ export function recordMetric(
     sendObservabilityEvent(payload);
 }
 
+export interface CapturedError {
+    message: string;
+    stack?: string;
+    context?: Record<string, unknown>;
+}
+
+// On globalThis because the server bundles this module more than once, and
+// every copy must reach the sink that `instrumentation.ts` registers.
+const SINK = Symbol.for('acredia.errorSink');
+type SinkHolder = { [SINK]?: (captured: CapturedError) => void };
+
+/** Where captured errors are also sent. The server saves them; a browser has none. */
+export function setErrorSink(sink: ((captured: CapturedError) => void) | undefined) {
+    (globalThis as SinkHolder)[SINK] = sink;
+}
+
+/** Supabase reports failures as plain objects with a `message`. */
+function errorText(error: unknown): string {
+    const message = (error as { message?: unknown } | null | undefined)?.message;
+    return typeof message === 'string' ? message : String(error);
+}
+
 export function captureException(error: unknown, context?: Record<string, unknown>) {
     try {
         const cleanContext = scrubSensitiveData(context);
-        const errorMessage = error instanceof Error ? error.message : String(error);
+        const errorMessage = errorText(error);
         const errorStack = error instanceof Error ? error.stack : undefined;
 
         const payload = {
@@ -142,6 +164,11 @@ export function captureException(error: unknown, context?: Record<string, unknow
 
         console.error(JSON.stringify(payload));
         sendObservabilityEvent(payload);
+        (globalThis as SinkHolder)[SINK]?.({
+            message: errorMessage,
+            stack: errorStack,
+            context: cleanContext as Record<string, unknown> | undefined,
+        });
     } catch (e) {
         console.error('Error in captureException:', e);
     }

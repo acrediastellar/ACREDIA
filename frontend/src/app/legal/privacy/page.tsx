@@ -225,6 +225,10 @@ export default function PrivacyPolicyPage() {
                                         <td className="px-4 py-3">24 months from the last correspondence, then deleted by the same nightly purge</td>
                                     </tr>
                                     <tr>
+                                        <td className="px-4 py-3">Email notices we send (address, name and subject)</td>
+                                        <td className="px-4 py-3">30 days after they are sent or fail, then deleted automatically</td>
+                                    </tr>
+                                    <tr>
                                         <td className="px-4 py-3">Erasure request records</td>
                                         <td className="px-4 py-3">7 years (legal compliance)</td>
                                     </tr>

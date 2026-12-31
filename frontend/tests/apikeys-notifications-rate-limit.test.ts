@@ -72,7 +72,7 @@ function supabaseStub() {
             }
             if (table === 'jobs') {
                 return {
-                    insert: async () => ({ error: null }),
+                    insert: () => ({ select: () => ({ maybeSingle: async () => ({ data: {}, error: null }) }) }),
                 };
             }
             throw new Error(`Unexpected table: ${table}`);

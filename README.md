@@ -204,7 +204,7 @@ flowchart LR
     N --> R[("Upstash Redis<br/>rate limits, status cache")]
     N -->|"reads status"| C["AcrediaCredential<br/>contract on Stellar"]
     U -->|"signed transactions"| C
-    J["Daily jobs<br/>data retention, storage renewal"] --> D
+    J["Scheduled jobs<br/>blockchain sync, emails, data retention, storage renewal"] --> D
     J --> C
 ```
 
@@ -273,8 +273,8 @@ Found a vulnerability? Please report it privately, as described in [SECURITY.md]
 
 | Suite | Tests | Command |
 |---|---:|---|
-| App logic and API | 1,280 | `npm test` |
-| Database access rules | 149 | `npm run test:rls` |
+| App logic and API | 1,341 | `npm test` |
+| Database access rules | 173 | `npm run test:rls` |
 | Real browser, with accessibility checks | 100 | `npm run test:browser` |
 | Smart contract | 102 | `cargo test` in `contracts/` |
 
@@ -282,16 +282,15 @@ Counted on 30 December 2026. The first three run in `frontend/`. [The test strat
 
 ## Roadmap
 
-1. **Background jobs and alerts:** email retries, the on-chain indexer, error tracking.
-2. **Signed credentials:** an Open Badges 3.0 proof, and separate keys for staff.
-3. **Independent audit, then mainnet.** The steps are in [mainnet-readiness.md](docs/mainnet-readiness.md).
+1. **Signed credentials:** an Open Badges 3.0 proof, and separate keys for staff.
+2. **Independent audit, then mainnet.** The steps are in [mainnet-readiness.md](docs/mainnet-readiness.md).
 
 ### What is not finished
 
 - There has been **no independent audit** of the contract or the app.
 - A single key owns the testnet contract. Mainnet needs [several signers](docs/owner-key-custody.md).
 - The live app does not have its own email domain yet, so the number of invitation emails is limited.
-- The indexer and the email worker exist in the code, but they are not hosted.
+- Credential emails need a mail provider to be set up; until then they wait and are dropped after 7 days.
 - A downloaded credential has no signature of its own. Check it on Acredia.
 
 ## Repository
@@ -303,7 +302,7 @@ frontend/
   src/components/     Screens and shared UI
   src/lib/            Credential hashing, wallets, Stellar, access checks
   supabase/           Database migrations and local setup
-  scripts/            Indexer, email worker, backups, build checks
+  scripts/            Backups and build checks
   tests/              Unit, database and browser tests
 docs/                 Architecture, decisions, operations, legal, deployments
 ```

@@ -20,12 +20,12 @@ finished, what is not, and what must be true before the switch is thrown.
 | Application and network switch | ✅ Ready | No |
 | Database schema, access rules, data integrity | ✅ Ready | No |
 | Contract code | ✅ Internal review closed; the owner is set at deploy | No |
-| Automated tests | ✅ 1,280 unit and integration, 149 database rule, 100 browser and 102 contract tests (30 Dec 2026) | No |
+| Automated tests | ✅ 1,341 unit and integration, 173 database rule, 100 browser and 102 contract tests (31 Dec 2026) | No |
 | **Independent contract audit** | ❌ Not started | **Yes** ([3.1](#31-independent-smart-contract-audit--scope-documented-engagement-pending)) |
 | **Contract owner key** | ⚠️ 2-of-3 multisig decided; not set up or rehearsed. Testnet uses one key | **Yes** ([3.2](#32-contract-owner-key-custody--decided-rehearsal-pending)) |
 | **Credential storage life (keeper)** | ⚠️ Scheduled daily; restore rehearsal, an independent alert and more capacity are missing | **Yes** ([3.3](#33-credential-ttl--keeper-strategy--code-verified-deployment-and-rehearsal-pending)) |
 | **Redis and RPC for mainnet** | ⚠️ Redis runs on the testnet deployment. Mainnet needs its own Redis and a paid RPC provider | **Yes** ([3.4](#34-rate-limiting-and-rpc--testnet-done-mainnet-to-set-up)) |
-| **Hosting for background jobs** | ❌ The indexer and the email worker have no host yet | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
+| **Background jobs and alerts** | ⚠️ Scheduled every 15 minutes, with saved errors and alerts; a paging tool and faster runs need paid plans | No ([3.5](#35-background-jobs-email-and-sign-in)) |
 | **Email sending** | ❌ Custom SMTP and an own domain are missing | **Yes** ([3.5](#35-background-jobs-email-and-sign-in)) |
 | Two-step login for admins and institutions | ✅ Required for every admin and institution member ([ADR 0013](decisions/0013-two-step-login.md)) | No |
 | Dependencies | ⚠️ No critical advisories; 18 lower ones from the wallet kit, browser only ([details](../SECURITY.md#dependencies)) | Reviewed at launch |
@@ -223,10 +223,10 @@ independent one in `SOROBAN_RPC_FALLBACK_URLS`.
 
 ### 3.5 Background jobs, email and sign-in
 
-- **Indexer and email worker.** Both are long-running processes that the web host
-  does not run. Without the indexer, changes made outside the app do not reach the
-  database. Without the email worker, issued and revoked notices are not sent. They
-  need a host, or a rewrite as scheduled jobs, and an alert when they stop.
+- **Background jobs.** Blockchain sync and email notices run every 15 minutes
+  ([ADR 0014](./decisions/0014-background-jobs-and-alerts.md)). On a paid plan they
+  can run every minute. Emails need a provider to be set
+  ([email configuration](./ops/email-configuration.md#6-credential-notices-and-alerts)).
 - **Email.** Invitations are the only way in for institutions and students, so
   they must arrive. That needs custom SMTP and a domain with SPF, DKIM and DMARC
   ([email configuration](./ops/email-configuration.md)).
@@ -298,7 +298,7 @@ the raw error institutions saw while paused, and recorded the open gaps below.
 
 **Remaining before mainnet** (plan §11): on-call roster recorded; a paging
 tool wired to the runbook and keeper alerts; on-chain event monitoring for
-owner events; a hosting decision for the indexer; and a tabletop with the real
+owner events; and a tabletop with the real
 on-call team. The status page (`/status`) and a private channel for security
 reports ([SECURITY.md](../SECURITY.md)) are in place.
 

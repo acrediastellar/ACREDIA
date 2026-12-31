@@ -28,7 +28,7 @@ flowchart TB
     subgraph Vercel["Next.js server (Vercel)"]
         PX["Proxy<br/>CSP nonce, session refresh"]
         API["API routes<br/>guards, validation, rate limits"]
-        CRON["Daily jobs<br/>retention, TTL keeper"]
+        CRON["Scheduled jobs<br/>sync, emails, retention, TTL keeper"]
     end
 
     subgraph Supabase
@@ -44,8 +44,6 @@ flowchart TB
         SC["AcrediaCredential contract"]
     end
 
-    IDX["Indexer<br/>separate process"]
-    EML["Email worker<br/>separate process"]
 
     V --> PUB
     ST --> CON
@@ -64,9 +62,6 @@ flowchart TB
     CRON --> DB
     CRON -->|"extends storage life"| RPC
     RPC --> SC
-    IDX -->|"reads events"| RPC
-    IDX --> DB
-    EML --> DB
 ```
 
 | Component | Technology | Responsibility |
@@ -78,8 +73,8 @@ flowchart TB
 | **Database** | Supabase Postgres with row level security | Accounts, rosters, the credentials' private content, and an index of what is on-chain. |
 | **Document storage** | Supabase Storage, private bucket `credential-documents` | Uploaded documents, opened only through links that expire after 5 minutes. |
 | **Redis** | Upstash | Rate limits shared by all server instances, and a short-lived cache of on-chain status. |
-| **Indexer** | `frontend/scripts/indexer.ts` | Copies contract events into the database. A separate process that is **not hosted yet**. |
-| **Email worker** | `frontend/scripts/emailWorker.ts` | Sends issued and revoked notices from a queue. A separate process that is **not hosted yet**. |
+| **Scheduled jobs** | `frontend/src/app/api/cron/jobs` | Every 15 minutes: copies contract events into the database (`src/lib/indexerRun.ts`), sends waiting emails (`src/lib/emailQueue.ts`) and removes old history. |
+| **Error reports** | `frontend/src/lib/errorReports.ts` | Saves server errors with private details removed and emails administrators about new ones. |
 
 ---
 
@@ -404,7 +399,8 @@ Postgres on Supabase, with row level security on every table.
 | `api_keys` | Hashed API keys of institutions |
 | `admin_audit_logs` | What admins did |
 | `contact_messages`, `erasure_requests` | Contact form messages, and account deletion requests |
-| `jobs` | Queue for the email worker |
+| `jobs` | Queue of emails to send |
+| `app_errors` | Server errors, one row per distinct error |
 | `indexer_state`, `cron_run_log`, `maintenance_runs`, `ttl_keeper_lock` | State and history of the background jobs |
 | `wallet_claim_nonces` | Single-use messages for proving a wallet |
 | `credential_pins` | Left over from IPFS, no longer used |
@@ -423,7 +419,6 @@ Postgres on Supabase, with row level security on every table.
 |---|---|---|---|
 | **TTL keeper** `/api/cron/ttl-keeper` | Daily at 02:00 UTC, Vercel Cron | Extends the life of the contract and its credentials on-chain | Scheduled ([runbook](ops/ttl-keeper-runbook.md)) |
 | **Retention** `/api/cron/retention` | Daily at 03:00 UTC, Vercel Cron | Deletes verification logs after 90 days and old contact messages | Scheduled ([runbook](ops/runbook.md#data-retention)) |
-| **Indexer** `npm run indexer` | All the time | Records contract events, also those made outside the app | **Not hosted yet** |
-| **Email worker** `npm run email-worker` | All the time | Sends issued and revoked notices through Resend | **Not hosted yet** |
+| **Background jobs** `/api/cron/jobs` | Every 15 minutes | Copies contract events, also those made outside the app; sends notices, with retries; removes finished jobs and runs after 30 days and errors after 90 | Vercel Schedules |
 
-Without the indexer the app still works: it saves what it issues and revokes itself, and verification reads the chain. Only changes made outside the app, such as with the Stellar CLI, are missing from its lists. Without the email worker, notices wait in the `jobs` table. Invitations and password resets do not use it: Supabase Auth sends those ([email configuration](ops/email-configuration.md)).
+Verification reads the chain, and the app saves what it issues and revokes itself, so a late run only delays emails and changes made outside the app. Invitations and password resets do not use this queue: Supabase Auth sends those ([email configuration](ops/email-configuration.md)). Decision: [ADR 0014](decisions/0014-background-jobs-and-alerts.md).
