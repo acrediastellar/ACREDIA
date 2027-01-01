@@ -14,7 +14,7 @@ Please test only with your own accounts and with testnet credentials you issued 
 
 Never send us a secret key, a recovery phrase or a password. We will never ask for one.
 
-**Supported version:** the `main` branch and the live testnet app at https://acredia.vercel.app. Acredia is not on mainnet yet, and the contract has **not** had an independent audit: see [mainnet readiness](docs/mainnet-readiness.md).
+**Supported version:** the `main` branch and the live testnet app at https://acredia.in. Acredia is not on mainnet yet, and the contract has **not** had an independent audit: see [mainnet readiness](docs/mainnet-readiness.md).
 
 ## How Acredia protects credentials
 

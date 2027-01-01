@@ -24,7 +24,7 @@ jobs:
         steps:
             - name: Check the site and its jobs
               env:
-                  SITE_URL: ${{ vars.SITE_URL || 'https://acredia.vercel.app' }}
+                  SITE_URL: ${{ vars.SITE_URL || 'https://acredia.in' }}
               run: |
                   # Three tries a minute apart, so one slow answer is not an alarm.
                   for attempt in 1 2 3; do
