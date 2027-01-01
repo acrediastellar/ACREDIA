@@ -15,7 +15,7 @@ Students share them with a link. Employers check them for free, without an accou
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-0a2540)
 ![Soroban contract in Rust](https://img.shields.io/badge/contract-Soroban_(Rust)-0a2540)
 
-[**Open the live app**](https://acredia.vercel.app) · [How to run](#run-it-on-your-computer) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Smart contract](#smart-contract) · [Architecture](#architecture) · [Documentation](#documentation)
+[**Open the live app**](https://acredia.in) · [How to run](#run-it-on-your-computer) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Smart contract](#smart-contract) · [Architecture](#architecture) · [Documentation](#documentation)
 
 <a href="https://youtu.be/k934mjH-7aA"><img src="docs/media/demo-preview.webp" alt="Preview of the demo: a university signs a new degree, it is recorded on Stellar, and an employer opens the student's link and sees that it is verified" width="860"></a>
 
@@ -247,19 +247,19 @@ WalletConnect lets staff sign with a phone wallet. It is built in and appears on
 **Check a credential's status** by token ID. No key is needed:
 
 ```bash
-curl https://acredia.vercel.app/api/verify/1
+curl https://acredia.in/api/verify/1
 ```
 
-The limit is 60 requests a minute for each IP address, or 600 with an `x-api-key`. The reference is at [/docs/api](https://acredia.vercel.app/docs/api).
+The limit is 60 requests a minute for each IP address, or 600 with an `x-api-key`. The reference is at [/docs/api](https://acredia.in/docs/api).
 
 **Add a "Verify" button** to a careers page or an applicant tracking system:
 
 ```html
 <div id="acredia-verify-widget" data-token="1"></div>
-<script src="https://acredia.vercel.app/widget/v1.js" async></script>
+<script src="https://acredia.in/widget/v1.js" async></script>
 ```
 
-See the [widget guide](docs/integrations/verify-widget.md). The state of the services is at [/status](https://acredia.vercel.app/status) and `/api/health`.
+See the [widget guide](docs/integrations/verify-widget.md). The state of the services is at [/status](https://acredia.in/status) and `/api/health`.
 
 ## Security and privacy
 
