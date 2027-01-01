@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import { SiteLink } from '@/components/marketing/SiteLink';
 import { NetworkBadge } from '@/components/marketing/NetworkBadge';
+import { XMark } from '@/components/marketing/XMark';
+import { X_HANDLE, X_URL } from '@/lib/contact';
 
 const footerNav: { heading: string; links: { label: string; href: string; external?: boolean }[] }[] = [
     {
@@ -63,6 +65,15 @@ export function SiteFooter() {
                             anyone can check, from any country.
                         </p>
                         <NetworkBadge className="mt-5" />
+                        <a
+                            href={X_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-5 flex w-fit items-center gap-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            <XMark className="h-4 w-4 shrink-0" />
+                            {X_HANDLE} on X
+                        </a>
                     </div>
 
                     {footerNav.map((column) => (

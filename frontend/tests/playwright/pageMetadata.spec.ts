@@ -59,8 +59,7 @@ for (const { path, title } of PAGES) {
         expect(new URL(imageUrl).pathname).toBe(cardPath);
         await expectSocialCard(request, imageUrl);
 
-        // No X account exists yet, so none is named (lib/contact.ts).
-        await expect(page.locator('meta[name="twitter:creator"]')).toHaveCount(0);
+        await expect(page.locator('meta[name="twitter:site"]')).toHaveAttribute('content', '@acrediastellar');
         await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
     });
 }

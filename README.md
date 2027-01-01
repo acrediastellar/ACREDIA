@@ -275,9 +275,9 @@ Found a vulnerability? Please report it privately, as described in [SECURITY.md]
 
 | Suite | Tests | Command |
 |---|---:|---|
-| App logic and API | 1,371 | `npm test` |
+| App logic and API | 1,370 | `npm test` |
 | Database access rules | 179 | `npm run test:rls` |
-| Real browser, with accessibility checks | 124 | `npm run test:browser` |
+| Real browser, with accessibility checks | 125 | `npm run test:browser` |
 | Smart contract | 124 | `cargo test` in `contracts/` |
 
 Counted on 31 December 2026. The first three run in `frontend/`. [The test strategy](frontend/tests/TEST_STRATEGY.md) explains what each suite covers, and what it does not.
@@ -326,7 +326,7 @@ docs/                 Architecture, decisions, operations, legal, deployments
 
 Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Questions: [acredia.stellar@gmail.com](mailto:acredia.stellar@gmail.com)
+Questions: [acredia.stellar@gmail.com](mailto:acredia.stellar@gmail.com). News: [@acrediastellar on X](https://x.com/acrediastellar).
 
 ## License
 

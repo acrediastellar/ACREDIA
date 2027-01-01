@@ -5,8 +5,9 @@ import { PageTransition } from '@/components/marketing/PageTransition';
 import { SiteLink } from '@/components/marketing/SiteLink';
 import { SiteNavbar } from '@/components/marketing/SiteNavbar';
 import { SiteFooter } from '@/components/marketing/SiteFooter';
+import { XMark } from '@/components/marketing/XMark';
 import { ContactForm } from '@/components/marketing/ContactForm';
-import { CONTACT_EMAIL, CONTACT_MAILTO, TWITTER_HANDLE, TWITTER_URL, hasTwitter } from '@/lib/contact';
+import { CONTACT_EMAIL, CONTACT_MAILTO, X_HANDLE, X_URL } from '@/lib/contact';
 import { pageMetadata } from '@/lib/pageMetadata';
 
 export const metadata: Metadata = pageMetadata({
@@ -16,14 +17,6 @@ export const metadata: Metadata = pageMetadata({
     path: '/contact',
     card: 'own',
 });
-
-function XMark({ className }: { className?: string }) {
-    return (
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
-            <path d="M18.9 2.2h3.4l-7.5 8.6 8.8 11.6h-6.9l-5.4-7-6.2 7H1.7l8-9.2L1.3 2.2h7.1l4.9 6.4 5.6-6.4Zm-1.2 18.2h1.9L6.4 4.1H4.4l13.3 16.3Z" />
-        </svg>
-    );
-}
 
 const reasons = [
     {
@@ -89,19 +82,15 @@ export default function ContactPage() {
                                         <span className="truncate">{CONTACT_EMAIL}</span>
                                     </a>
 
-                                    {/* Rendered only when a real handle is configured —
-                                        see hasTwitter in @/lib/contact. */}
-                                    {hasTwitter && (
-                                        <a
-                                            href={TWITTER_URL as string}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="flex min-w-0 items-center gap-4 font-medium text-primary underline-offset-4 hover:underline"
-                                        >
-                                            <XMark className="h-4 w-5 shrink-0 text-gold" />
-                                            <span className="truncate">{TWITTER_HANDLE} on X</span>
-                                        </a>
-                                    )}
+                                    <a
+                                        href={X_URL}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex min-w-0 items-center gap-4 font-medium text-primary underline-offset-4 hover:underline"
+                                    >
+                                        <XMark className="h-4 w-5 shrink-0 text-gold" />
+                                        <span className="truncate">{X_HANDLE} on X</span>
+                                    </a>
                                 </div>
 
                                 <p className="mt-8 leading-7 text-muted-foreground">

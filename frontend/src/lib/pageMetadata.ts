@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { TWITTER_HANDLE } from './contact';
+import { X_HANDLE } from './contact';
 import { cardAlt, OG_SIZE, SITE_CARD } from './og/cards';
 
 /** The brand the root layout's title template appends (`%s | Acredia`). */
@@ -10,16 +10,8 @@ export const SITE_TITLE = 'Acredia - Blockchain Academic Credentials';
 
 export const SITE_DESCRIPTION = 'Secure, tamper-proof academic credentials anchored on the Stellar blockchain.';
 
-/**
- * `twitter:site` / `twitter:creator`, only when a real X account is
- * configured (`NEXT_PUBLIC_TWITTER_HANDLE`, lib/contact.ts). It used to be a
- * hardcoded '@acredia', an account that does not exist (review §4.5).
- */
-export function twitterAccount(): { site: string; creator: string } | Record<string, never> {
-    if (!TWITTER_HANDLE) return {};
-    const handle = `@${TWITTER_HANDLE.replace(/^@/, '')}`;
-    return { site: handle, creator: handle };
-}
+/** `twitter:site` and `twitter:creator`: who X credits when a page is shared. */
+export const X_ACCOUNT = { site: X_HANDLE, creator: X_HANDLE };
 
 interface PageMetadataInput {
     /**
@@ -72,7 +64,7 @@ export function pageMetadata({ title, description, path, card }: PageMetadataInp
             card: 'summary_large_image',
             title: socialTitle,
             description,
-            ...twitterAccount(),
+            ...X_ACCOUNT,
         },
     };
 }

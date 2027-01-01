@@ -31,6 +31,16 @@ test.describe('without JavaScript', () => {
     });
 });
 
+test('the footer and the contact page link to the X account', async ({ page }) => {
+    await page.goto('/contact');
+    for (const area of ['contentinfo', 'main'] as const) {
+        await expect(page.getByRole(area).getByRole('link', { name: '@acrediastellar on X' })).toHaveAttribute(
+            'href',
+            'https://x.com/acrediastellar',
+        );
+    }
+});
+
 test('a new page opens at its top at once, without gliding up through it', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
