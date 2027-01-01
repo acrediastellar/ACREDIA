@@ -6,7 +6,7 @@ import { Toaster } from '@/components/ui/sonner';
 
 import { APP_IDENTITY_META_CONTENT, APP_IDENTITY_META_NAME } from '@/lib/appIdentity';
 import { getMetadataBase } from '@/lib/siteUrl';
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, twitterAccount } from '@/lib/pageMetadata';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, X_ACCOUNT } from '@/lib/pageMetadata';
 
 const inter = Inter({
     subsets: ['latin'],
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
         card: 'summary_large_image',
         title: SITE_TITLE,
         description: SITE_DESCRIPTION,
-        ...twitterAccount(),
+        ...X_ACCOUNT,
     },
     // Favicon/icons are provided by the file-based conventions in this directory
     // (favicon.ico, icon.svg and apple-icon.png in src/app), so the browser's default

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { pageMetadata, SITE_TITLE } from '../src/lib/pageMetadata';
 
 /**
  * Page titles, canonical URLs and social tags (review §4.5). Each public page
@@ -8,19 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * to the root layout made every page claim to be the home page.
  */
 
-async function load(twitterHandle?: string) {
-    vi.resetModules();
-    vi.stubEnv('NEXT_PUBLIC_TWITTER_HANDLE', twitterHandle ?? '');
-    return import('../src/lib/pageMetadata');
-}
-
-afterEach(() => {
-    vi.unstubAllEnvs();
-});
-
 describe('pageMetadata', () => {
-    it('gives the page its own title, canonical URL and og:url', async () => {
-        const { pageMetadata } = await load();
+    it('gives the page its own title, canonical URL and og:url', () => {
         const meta = pageMetadata({ title: 'About', description: 'What we do.', path: '/about', card: 'own' });
 
         // The root template adds " | Acredia" to the document title.
@@ -40,24 +30,21 @@ describe('pageMetadata', () => {
         });
     });
 
-    it('uses an absolute title as is, for the home page', async () => {
-        const { pageMetadata, SITE_TITLE } = await load();
+    it('uses an absolute title as is, for the home page', () => {
         const meta = pageMetadata({ title: { absolute: SITE_TITLE }, description: 'x', path: '/', card: 'own' });
 
         expect(meta.title).toEqual({ absolute: SITE_TITLE });
         expect(meta.openGraph?.title).toBe(SITE_TITLE);
     });
 
-    it('leaves the image to a route that has its own card', async () => {
-        const { pageMetadata } = await load();
+    it('leaves the image to a route that has its own card', () => {
         const meta = pageMetadata({ title: 'About', description: 'x', path: '/about', card: 'own' });
 
         // A page's metadata outranks a card file in its own folder.
         expect(meta.openGraph).not.toHaveProperty('images');
     });
 
-    it('names the site-wide 1200×630 card for a route without one', async () => {
-        const { pageMetadata } = await load();
+    it('names the site-wide 1200×630 card for a route without one', () => {
         const meta = pageMetadata({ title: 'Privacy Policy', description: 'x', path: '/legal/privacy', card: 'site' });
 
         expect(meta.openGraph?.images).toEqual([
@@ -72,23 +59,11 @@ describe('pageMetadata', () => {
 });
 
 describe('X account in the social tags', () => {
-    it('is omitted while no account is configured', async () => {
-        const { pageMetadata, twitterAccount } = await load();
-
-        expect(twitterAccount()).toEqual({});
-        expect(pageMetadata({ title: 'A', description: 'x', path: '/a', card: 'site' }).twitter).not.toHaveProperty(
-            'creator',
-        );
-    });
-
-    it('comes from NEXT_PUBLIC_TWITTER_HANDLE, with or without the @', async () => {
-        for (const handle of ['acredia_hq', '@acredia_hq']) {
-            const { pageMetadata } = await load(handle);
-            expect(pageMetadata({ title: 'A', description: 'x', path: '/a', card: 'site' }).twitter).toMatchObject({
-                site: '@acredia_hq',
-                creator: '@acredia_hq',
-            });
-        }
+    it('is the real one, on every page', () => {
+        expect(pageMetadata({ title: 'A', description: 'x', path: '/a', card: 'site' }).twitter).toMatchObject({
+            site: '@acrediastellar',
+            creator: '@acrediastellar',
+        });
     });
 });
 
